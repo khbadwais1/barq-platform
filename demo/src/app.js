@@ -564,7 +564,7 @@ document.addEventListener("mouseover", (ev) => {
     tipEl.className = "tip";
     document.body.appendChild(tipEl);
   }
-  tipEl.innerHTML = t.dataset.tip;
+  tipEl.textContent = t.dataset.tip; // نص فقط: يمنع تنفيذ أي كود داخل أسماء الحسابات أو الفئات (XSS)
 });
 document.addEventListener("mousemove", (ev) => {
   if (tipEl) {

@@ -16,6 +16,8 @@ const ctx = {
 ctx.window.qrSvg = () => "<svg/>";
 ctx.qrSvg = ctx.window.qrSvg;
 vm.createContext(ctx);
+// مكتبة ضغط ملف Excel (نفس السكربت المضمّن في الصفحة)
+vm.runInContext(scripts.find((x) => x.includes("fflate") && !x.includes("function seedState")), ctx);
 vm.runInContext(app + "\n;globalThis.__api={get S(){return S},seedState,runAcceptance,ROUTES,set ME(v){ME=v},UI,customerSummary,invRemaining,bal,balAll,accountBalance,S_counts:()=>({customers:S.customers.length,products:S.products.length,sales:S.sales.length,rentals:S.rentals.length,invoices:S.invoices.length,payments:S.payments.length,expenses:S.expenses.length,projects:S.projects.length})};", ctx);
 const api = ctx.__api;
 const t0 = Date.now();
@@ -31,7 +33,7 @@ failed.forEach((f) => console.log("  FAIL:", f.group, "|", f.name, "|", f.detail
 console.log("docs", r.docs.map((d) => d.join("=")).join(", "));
 // عرض كل الصفحات لكل الأدوار
 const ids = { sale: S.sales[0].id, rent: S.rentals[0].id, cust: S.customers[0].id, inv: S.invoices[0].id, pay: S.payments[0].id, prod: S.products[0].id, dn: S.deliveries[0].id, rn: S.returns[0].id, pn: S.promissory[0].id, acc: "a-cash" };
-const paths = ["/owner/dashboard", "/finance/dashboard", "/seller/dashboard", "/sales", "/sales/new", `/sales/${ids.sale}`, "/rentals", "/rentals/new", `/rentals/${ids.rent}`, "/customers", `/customers/${ids.cust}`, `/customers/${ids.cust}?project=${S.projects.find((p) => p.customerId === ids.cust).id}`, "/invoices", `/invoices/${ids.inv}`, "/payments", `/payments/${ids.pay}`, "/accounts", `/accounts/${ids.acc}`, "/expenses", "/approvals", "/daily", "/inventory", `/inventory/${ids.prod}`, "/reps", "/users", "/settings", "/audit", "/profile", `/print/invoice/${ids.inv}`, `/print/dn/${ids.dn}`, `/print/rn/${ids.rn}`, `/print/rv/${ids.pay}`, `/print/pn/${ids.pn}`, `/print/statement/${ids.cust}`, `/print/daily/2026-11-20`, "/acceptance", "/monthly", "/cashbook", `/print/rentbill/${ids.cust}`, `/print/acct/${ids.cust}`, `/print/rentbill/${S.customers.find((c) => c.name === "محمد").id}`];
+const paths = ["/owner/dashboard", "/finance/dashboard", "/seller/dashboard", "/sales", "/sales/new", `/sales/${ids.sale}`, "/rentals", "/rentals/new", `/rentals/${ids.rent}`, "/customers", `/customers/${ids.cust}`, `/customers/${ids.cust}?project=${S.projects.find((p) => p.customerId === ids.cust).id}`, "/invoices", `/invoices/${ids.inv}`, "/payments", `/payments/${ids.pay}`, "/accounts", `/accounts/${ids.acc}`, "/expenses", "/approvals", "/daily", "/inventory", `/inventory/${ids.prod}`, "/reps", "/users", "/settings", "/audit", "/profile", `/print/invoice/${ids.inv}`, `/print/dn/${ids.dn}`, `/print/rn/${ids.rn}`, `/print/rv/${ids.pay}`, `/print/pn/${ids.pn}`, `/print/statement/${ids.cust}`, `/print/daily/2026-11-20`, "/acceptance", "/backup", "/monthly", "/cashbook", `/print/rentbill/${ids.cust}`, `/print/acct/${ids.cust}`, `/print/rentbill/${S.customers.find((c) => c.name === "محمد").id}`];
 const tabs = ["overview", "custody", "sales", "rentals", "invoices", "payments", "docs", "files", "activity"];
 let errs = 0, renders = 0;
 for (const u of S.users) {

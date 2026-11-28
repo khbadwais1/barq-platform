@@ -827,8 +827,10 @@ jspdf/dist/jspdf.es.min.js:
    *)
 */
 </script>
+<script>"use strict";(()=>{var U=Uint8Array,B=Uint16Array,ur=Int32Array,lr=new U([0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0,0,0,0]),vr=new U([0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,0,0]),wr=new U([16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]),Sr=function(r,n){for(var e=new B(31),t=0;t<31;++t)e[t]=n+=1<<r[t-1];for(var a=new ur(e[30]),t=1;t<30;++t)for(var i=e[t];i<e[t+1];++i)a[i]=i-e[t]<<5|t;return{b:e,r:a}},Ur=Sr(lr,2),Or=Ur.b,or=Ur.r;Or[28]=258,or[258]=28;var Fr=Sr(vr,0),Kr=Fr.b,mr=Fr.r,sr=new B(32768);for(c=0;c<32768;++c)N=(c&43690)>>1|(c&21845)<<1,N=(N&52428)>>2|(N&13107)<<2,N=(N&61680)>>4|(N&3855)<<4,sr[c]=((N&65280)>>8|(N&255)<<8)>>1;var N,c,d=(function(r,n,e){for(var t=r.length,a=0,i=new B(n);a<t;++a)r[a]&&++i[r[a]-1];var s=new B(n);for(a=1;a<n;++a)s[a]=s[a-1]+i[a-1]<<1;var f;if(e){f=new B(1<<n);var v=15-n;for(a=0;a<t;++a)if(r[a])for(var h=a<<4|r[a],o=n-r[a],u=s[r[a]-1]++<<o,g=u|(1<<o)-1;u<=g;++u)f[sr[u]>>v]=h}else for(f=new B(t),a=0;a<t;++a)r[a]&&(f[a]=sr[s[r[a]-1]++]>>15-r[a]);return f}),W=new U(288);for(c=0;c<144;++c)W[c]=8;var c;for(c=144;c<256;++c)W[c]=9;var c;for(c=256;c<280;++c)W[c]=7;var c;for(c=280;c<288;++c)W[c]=8;var c,b=new U(32);for(c=0;c<32;++c)b[c]=5;var c,qr=d(W,9,0);var Lr=d(b,5,0);var Tr=function(r){return(r+7)/8|0},Dr=function(r,n,e){return(n==null||n<0)&&(n=0),(e==null||e>r.length)&&(e=r.length),new U(r.subarray(n,e))};var Pr=["unexpected EOF","invalid block type","invalid length/literal","invalid distance","stream finished","no stream handler",,"no callback","invalid UTF-8 data","extra field too long","date not in range 1980-2099","filename too long","stream finishing","invalid zip data"],rr=function(r,n,e){var t=new Error(n||Pr[r]);if(t.code=r,Error.captureStackTrace&&Error.captureStackTrace(t,rr),!e)throw t;return t};var R=function(r,n,e){e<<=n&7;var t=n/8|0;r[t]|=e,r[t+1]|=e>>8},X=function(r,n,e){e<<=n&7;var t=n/8|0;r[t]|=e,r[t+1]|=e>>8,r[t+2]|=e>>16},ar=function(r,n){for(var e=[],t=0;t<r.length;++t)r[t]&&e.push({s:t,f:r[t]});var a=e.length,i=e.slice();if(!a)return{t:Ir,l:0};if(a==1){var s=new U(e[0].s+1);return s[e[0].s]=1,{t:s,l:1}}e.sort(function(T,D){return T.f-D.f}),e.push({s:-1,f:25001});var f=e[0],v=e[1],h=0,o=1,u=2;for(e[0]={s:-1,f:f.f+v.f,l:f,r:v};o!=a-1;)f=e[e[h].f<e[u].f?h++:u++],v=e[h!=o&&e[h].f<e[u].f?h++:u++],e[o++]={s:-1,f:f.f+v.f,l:f,r:v};for(var g=i[0].s,t=1;t<a;++t)i[t].s>g&&(g=i[t].s);var y=new B(g+1),m=fr(e[o-1],y,0);if(m>n){var t=0,w=0,F=m-n,q=1<<F;for(i.sort(function(D,x){return y[x.s]-y[D.s]||D.f-x.f});t<a;++t){var Z=i[t].s;if(y[Z]>n)w+=q-(1<<m-y[Z]),y[Z]=n;else break}for(w>>=F;w>0;){var L=i[t].s;y[L]<n?w-=1<<n-y[L]++-1:++t}for(;t>=0&&w;--t){var z=i[t].s;y[z]==n&&(--y[z],++w)}m=n}return{t:new U(y),l:m}},fr=function(r,n,e){return r.s==-1?Math.max(fr(r.l,n,e+1),fr(r.r,n,e+1)):n[r.s]=e},xr=function(r){for(var n=r.length;n&&!r[--n];);for(var e=new B(++n),t=0,a=r[0],i=1,s=function(v){e[t++]=v},f=1;f<=n;++f)if(r[f]==a&&f!=n)++i;else{if(!a&&i>2){for(;i>138;i-=138)s(32754);i>2&&(s(i>10?i-11<<5|28690:i-3<<5|12305),i=0)}else if(i>3){for(s(a),--i;i>6;i-=6)s(8304);i>2&&(s(i-3<<5|8208),i=0)}for(;i--;)s(a);i=1,a=r[f]}return{c:e.subarray(0,t),n}},k=function(r,n){for(var e=0,t=0;t<n.length;++t)e+=r[t]*n[t];return e},Cr=function(r,n,e){var t=e.length,a=Tr(n+2);r[a]=t&255,r[a+1]=t>>8,r[a+2]=r[a]^255,r[a+3]=r[a+1]^255;for(var i=0;i<t;++i)r[a+i+4]=e[i];return(a+4+t)*8},zr=function(r,n,e,t,a,i,s,f,v,h,o){R(n,o++,e),++a[256];for(var u=ar(a,15),g=u.t,y=u.l,m=ar(i,15),w=m.t,F=m.l,q=xr(g),Z=q.c,L=q.n,z=xr(w),T=z.c,D=z.n,x=new B(19),p=0;p<Z.length;++p)++x[Z[p]&31];for(var p=0;p<T.length;++p)++x[T[p]&31];for(var l=ar(x,7),C=l.t,Y=l.l,I=19;I>4&&!C[wr[I-1]];--I);var j=h+5<<3,E=k(a,W)+k(i,b)+s,G=k(a,g)+k(i,w)+s+14+3*I+k(x,C)+2*x[16]+3*x[17]+7*x[18];if(v>=0&&j<=E&&j<=G)return Cr(n,o,r.subarray(v,v+h));var P,A,O,V;if(R(n,o,1+(G<E)),o+=2,G<E){P=d(g,y,0),A=g,O=d(w,F,0),V=w;var nr=d(C,Y,0);R(n,o,L-257),R(n,o+5,D-1),R(n,o+10,I-4),o+=14;for(var p=0;p<I;++p)R(n,o+3*p,C[wr[p]]);o+=3*I;for(var $=[Z,T],Q=0;Q<2;++Q)for(var J=$[Q],p=0;p<J.length;++p){var H=J[p]&31;R(n,o,nr[H]),o+=C[H],H>15&&(R(n,o,J[p]>>5&127),o+=J[p]>>12)}}else P=qr,A=W,O=Lr,V=b;for(var p=0;p<f;++p){var S=t[p];if(S>255){var H=S>>18&31;X(n,o,P[H+257]),o+=A[H+257],H>7&&(R(n,o,S>>23&31),o+=lr[H]);var K=S&31;X(n,o,O[K]),o+=V[K],K>3&&(X(n,o,S>>5&8191),o+=vr[K])}else X(n,o,P[S]),o+=A[S]}return X(n,o,P[256]),o+A[256]},$r=new ur([65540,131080,131088,131104,262176,1048704,1048832,2114560,2117632]),Ir=new U(0),Hr=function(r,n,e,t,a,i){var s=i.z||r.length,f=new U(t+s+5*(1+Math.ceil(s/7e3))+a),v=f.subarray(t,f.length-a),h=i.l,o=(i.r||0)&7;if(n){o&&(v[0]=i.r>>3);for(var u=$r[n-1],g=u>>13,y=u&8191,m=(1<<e)-1,w=i.p||new B(32768),F=i.h||new B(m+1),q=Math.ceil(e/3),Z=2*q,L=function(ir){return(r[ir]^r[ir+1]<<q^r[ir+2]<<Z)&m},z=new ur(25e3),T=new B(288),D=new B(32),x=0,p=0,l=i.i||0,C=0,Y=i.w||0,I=0;l+2<s;++l){var j=L(l),E=l&32767,G=F[j];if(w[E]=G,F[j]=E,Y<=l){var P=s-l;if((x>7e3||C>24576)&&(P>423||!h)){o=zr(r,v,0,z,T,D,p,C,I,l-I,o),C=x=p=0,I=l;for(var A=0;A<286;++A)T[A]=0;for(var A=0;A<30;++A)D[A]=0}var O=2,V=0,nr=y,$=E-G&32767;if(P>2&&j==L(l-$))for(var Q=Math.min(g,P)-1,J=Math.min(32767,l),H=Math.min(258,P);$<=J&&--nr&&E!=G;){if(r[l+O]==r[l+O-$]){for(var S=0;S<H&&r[l+S]==r[l+S-$];++S);if(S>O){if(O=S,V=$,S>Q)break;for(var K=Math.min($,S-2),cr=0,A=0;A<K;++A){var tr=l-$+A&32767,Gr=w[tr],pr=tr-Gr&32767;pr>cr&&(cr=pr,G=tr)}}}E=G,G=w[E],$+=E-G&32767}if(V){z[C++]=268435456|or[O]<<18|mr[V];var gr=or[O]&31,yr=mr[V]&31;p+=lr[gr]+vr[yr],++T[257+gr],++D[yr],Y=l+O,++x}else z[C++]=r[l],++T[r[l]]}}for(l=Math.max(l,Y);l<s;++l)z[C++]=r[l],++T[r[l]];o=zr(r,v,h,z,T,D,p,C,I,l-I,o),h||(i.r=o&7|v[o/8|0]<<3,o-=7,i.h=F,i.p=w,i.i=l,i.w=Y)}else{for(var l=i.w||0;l<s+h;l+=65535){var er=l+65535;er>=s&&(v[o/8|0]=h,er=s),o=Cr(v,o+1,r.subarray(l,er))}i.i=s}return Dr(f,0,t+Tr(o)+a)},Nr=(function(){for(var r=new Int32Array(256),n=0;n<256;++n){for(var e=n,t=9;--t;)e=(e&1&&-306674912)^e>>>1;r[n]=e}return r})(),Rr=function(){var r=-1;return{p:function(n){for(var e=r,t=0;t<n.length;++t)e=Nr[e&255^n[t]]^e>>>8;r=e},d:function(){return~r}}};var Vr=function(r,n,e,t,a){if(!a&&(a={l:1},n.dictionary)){var i=n.dictionary.subarray(-32768),s=new U(i.length+r.length);s.set(i),s.set(r,i.length),r=s,a.w=i.length}return Hr(r,n.level==null?6:n.level,n.mem==null?a.l?Math.ceil(Math.max(8,Math.min(13,Math.log(r.length)))*1.5):20:12+n.mem,e,t,a)},Br=function(r,n){var e={};for(var t in r)e[t]=r[t];for(var t in n)e[t]=n[t];return e};var M=function(r,n,e){for(;e;++n)r[n]=e,e>>>=8};function Wr(r,n){return Vr(r,n||{},0,0)}var Zr=function(r,n,e,t){for(var a in r){var i=r[a],s=n+a,f=t;Array.isArray(i)&&(f=Br(t,i[1]),i=i[0]),ArrayBuffer.isView(i)?e[s]=[i,f]:(e[s+="/"]=[new U(0),f],Zr(i,s,e,t))}},Ar=typeof TextEncoder<"u"&&new TextEncoder,Yr=typeof TextDecoder<"u"&&new TextDecoder,jr=0;try{Yr.decode(Ir,{stream:!0}),jr=1}catch{}function _(r,n){if(n){for(var e=new U(r.length),t=0;t<r.length;++t)e[t]=r.charCodeAt(t);return e}if(Ar)return Ar.encode(r);for(var a=r.length,i=new U(r.length+(r.length>>1)),s=0,f=function(o){i[s++]=o},t=0;t<a;++t){if(s+5>i.length){var v=new U(s+8+(a-t<<1));v.set(i),i=v}var h=r.charCodeAt(t);h<128||n?f(h):h<2048?(f(192|h>>6),f(128|h&63)):h>55295&&h<57344?(h=65536+(h&1047552)|r.charCodeAt(++t)&1023,f(240|h>>18),f(128|h>>12&63),f(128|h>>6&63),f(128|h&63)):(f(224|h>>12),f(128|h>>6&63),f(128|h&63))}return Dr(i,0,s)}var hr=function(r){var n=0;if(r)for(var e in r){var t=r[e].length;t>65535&&rr(9),n+=t+4}return n},Mr=function(r,n,e,t,a,i,s,f){var v=t.length,h=e.extra,o=f&&f.length,u=hr(h);M(r,n,s!=null?33639248:67324752),n+=4,s!=null&&(r[n++]=20,r[n++]=e.os),r[n]=20,n+=2,r[n++]=e.flag<<1|(i<0&&8),r[n++]=a&&8,r[n++]=e.compression&255,r[n++]=e.compression>>8;var g=new Date(e.mtime==null?Date.now():e.mtime),y=g.getFullYear()-1980;if((y<0||y>119)&&rr(10),M(r,n,y<<25|g.getMonth()+1<<21|g.getDate()<<16|g.getHours()<<11|g.getMinutes()<<5|g.getSeconds()>>1),n+=4,i!=-1&&(M(r,n,e.crc),M(r,n+4,i<0?-i-2:i),M(r,n+8,e.size)),M(r,n+12,v),M(r,n+14,u),n+=16,s!=null&&(M(r,n,o),M(r,n+6,e.attrs),M(r,n+10,s),n+=14),r.set(t,n),n+=v,u)for(var m in h){var w=h[m],F=w.length;M(r,n,+m),M(r,n+2,F),r.set(w,n+4),n+=4+F}return o&&(r.set(f,n),n+=o),n},Jr=function(r,n,e,t,a){M(r,n,101010256),M(r,n+8,e),M(r,n+10,e),M(r,n+12,t),M(r,n+16,a)};function Er(r,n){n||(n={});var e={},t=[];Zr(r,"",e,n);var a=0,i=0;for(var s in e){var f=e[s],v=f[0],h=f[1],o=h.level==0?0:8,u=_(s),g=u.length,y=h.comment,m=y&&_(y),w=m&&m.length,F=hr(h.extra);g>65535&&rr(11);var q=o?Wr(v,h):v,Z=q.length,L=Rr();L.p(v),t.push(Br(h,{size:v.length,crc:L.d(),c:q,f:u,m,u:g!=s.length||m&&y.length!=w,o:a,compression:o})),a+=30+g+F+Z,i+=76+2*(g+F)+(w||0)+Z}for(var z=new U(i+22),T=a,D=i-a,x=0;x<t.length;++x){var u=t[x];Mr(z,u.o,u,u.f,u.u,u.c.length);var p=30+u.f.length+hr(u.extra);z.set(u.c,u.o+p),Mr(z,a,u,u.f,u.u,u.c.length,u.o,u.m),a+=16+p+(u.m?u.m.length:0)}return Jr(z,a,t.length,D,T),z}window.fflate={zipSync:Er,strToU8:_};})();
+</script>
 <script>
-const QUALITY = {"gates":[{"id":"G01","name":"Build","status":"PASS","evidence":"next build exit 0"},{"id":"G02","name":"Lint","status":"PASS","evidence":"eslint exit 0 (src)؛ نسخة العرض: node --check"},{"id":"G03","name":"Secret Scan","status":"PASS","evidence":"86 ملفًا متتبعًا بلا أسرار"},{"id":"G04","name":"Dependency Scan","status":"PASS","evidence":"critical 0, high 0, moderate 0, low 0"},{"id":"G05","name":"Type Check","status":"PASS","evidence":"tsc --noEmit exit 0"},{"id":"G06","name":"Tests","status":"PASS","evidence":"unit 14 passed; demo acceptance 86/86; crawl 709 pages; fuzz invariant failures 0"},{"id":"G07","name":"Business Rule Coverage","status":"PASS","evidence":"23 قاعدة، لكل منها اختبار"},{"id":"G08","name":"SAST","status":"PASS","evidence":"eslint-plugin-security: 0 errors, 4 warnings (مراجعة في SECURITY.md)"},{"id":"G09","name":"Migration Check","status":"PASS","evidence":"schema valid؛ كل الترحيلات طُبّقت على قاعدة جديدة فارغة ثم حُذفت"},{"id":"G10","name":"API Contract","status":"N/A","evidence":"لا توجد واجهات API منشورة بعد"},{"id":"G11","name":"E2E","status":"PASS","evidence":"Playwright: 10 passed (دخول كل دور، 403، بيع 345 وتحصيل من نافذة أخرى، PDF، القبول، الجوال 390)"},{"id":"G12","name":"AI Eval","status":"N/A","evidence":"لا توجد ميزات ذكاء اصطناعي في النظام"},{"id":"G13","name":"Architecture Plan","status":"PASS","evidence":"المخطط معتمد"}],"meta":{"date":"2026-11-28T17:13:53.079Z","commit":"0adf91e","tier":"T3"}};
+const QUALITY = {"gates":[{"id":"G01","name":"Build","status":"PASS","evidence":"next build exit 0"},{"id":"G02","name":"Lint","status":"PASS","evidence":"eslint exit 0 (src)؛ نسخة العرض: node --check"},{"id":"G03","name":"Secret Scan","status":"PASS","evidence":"88 ملفًا متتبعًا بلا أسرار"},{"id":"G04","name":"Dependency Scan","status":"PASS","evidence":"critical 0, high 0, moderate 0, low 0"},{"id":"G05","name":"Type Check","status":"PASS","evidence":"tsc --noEmit exit 0"},{"id":"G06","name":"Tests","status":"PASS","evidence":"unit 14 passed; demo acceptance 94/94; crawl 710 pages; fuzz invariant failures 0"},{"id":"G07","name":"Business Rule Coverage","status":"PASS","evidence":"24 قاعدة، لكل منها اختبار"},{"id":"G08","name":"SAST","status":"PASS","evidence":"eslint-plugin-security: 0 errors, 4 warnings (مراجعة في SECURITY.md)"},{"id":"G09","name":"Migration Check","status":"PASS","evidence":"schema valid؛ كل الترحيلات طُبّقت على قاعدة جديدة فارغة ثم حُذفت"},{"id":"G10","name":"API Contract","status":"N/A","evidence":"لا توجد واجهات API منشورة بعد"},{"id":"G11","name":"E2E","status":"PASS","evidence":"Playwright: 12 passed (دخول كل دور، 403، بيع 345 وتحصيل من نافذة أخرى، PDF، القبول، الجوال 390)"},{"id":"G12","name":"AI Eval","status":"N/A","evidence":"لا توجد ميزات ذكاء اصطناعي في النظام"},{"id":"G13","name":"Architecture Plan","status":"PASS","evidence":"المخطط معتمد"}],"meta":{"date":"2026-11-28T22:01:45.905Z","commit":"e7bd6d3","tier":"T3"}};
 /* ── data.js ── */
 /* ═══════════ بيانات العرض — تُولَّد نسبة إلى تاريخ اليوم ═══════════
    كل المبالغ بالهللة (أعداد صحيحة) لتجنب أخطاء الكسور العشرية. */
@@ -2551,6 +2553,7 @@ const ICONS = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
   print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
   cols: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/>',
   truck: '<path d="M10 17h4V5H2v12h3M14 9h4l4 4v4h-2"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
@@ -3155,6 +3158,7 @@ function navItems(u) {
   add("الإدارة", "/users", "shield", "المستخدمون", u.role === "OWNER");
   add("الإدارة", "/settings", "settings", "الإعدادات", u.role === "OWNER");
   add("الإدارة", "/audit", "history", "سجل التدقيق", u.role === "OWNER");
+  add("الإدارة", "/backup", "layers", "النسخ الاحتياطي", u.role === "OWNER");
   add("العرض", "/acceptance", "checkc", "سيناريوهات القبول", true);
   return items;
 }
@@ -6505,6 +6509,195 @@ const msgInvoice = (i) =>
 const msgPayment = (p) => `السلام عليكم ${custName(p.customerId)}،\nاستلمنا منكم مبلغ ${nf2.format(p.amount / 100)} ر.س بسند قبض رقم ${p.no} بتاريخ ${fmtDate(p.at)}.\nشكرًا لكم.\n${COMPANY.name}`;
 const msgStatement = (c, bal) => `السلام عليكم ${c.name}،\nرصيد حسابكم المستحق حتى ${fmtDate(Date.now())}: ${nf2.format(bal / 100)} ر.س.\nللاستفسار يسعدنا تواصلكم.\n${COMPANY.name}`;
 
+/* ── backup.js ── */
+/* ═══════════ النسخ الاحتياطي والاستعادة (CR-005) — قاعدة الأعمال BR-045 ═══════════ */
+"use strict";
+
+const BACKUP_FORMAT = "barq-backup";
+
+/* بصمة سلامة الملف (FNV-1a 32bit): تكشف أي تعديل أو تلف في الملف — ليست تشفيرًا */
+function backupSum(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+
+const BACKUP_TABLES = ["customers", "projects", "products", "sales", "rentals", "invoices", "payments", "deposits", "expenses", "movements"];
+const BACKUP_REQUIRED = ["settings", "users", "accounts", "warehouses", "seq", "audit", ...BACKUP_TABLES];
+
+/** النسخة الكاملة: كل البيانات ما عدا كلمات المرور */
+function backupPayload(at = Date.now()) {
+  const data = JSON.parse(JSON.stringify(S));
+  for (const u of data.users) delete u.password;
+  const body = JSON.stringify(data);
+  const counts = Object.fromEntries(BACKUP_TABLES.map((k) => [k, (data[k] || []).length]));
+  return { format: BACKUP_FORMAT, version: data.version, createdAt: at, counts, sum: backupSum(body), data };
+}
+function backupFileText(at) {
+  return JSON.stringify(backupPayload(at));
+}
+
+/** يتحقق من الملف قبل أي تغيير: الصيغة، الإصدار، البصمة، والجداول الأساسية */
+function parseBackup(text) {
+  let f;
+  try {
+    f = JSON.parse(text);
+  } catch (e) {
+    throw new DomainError("الملف ليس نسخة احتياطية صالحة (تالف أو بصيغة أخرى)");
+  }
+  if (!f || f.format !== BACKUP_FORMAT || !f.data) throw new DomainError("الملف ليس نسخة احتياطية من نظام سقالات البرق");
+  if (f.version !== 6 || f.data.version !== 6) throw new DomainError(`إصدار النسخة (${f.version}) لا يطابق إصدار النظام (6)`);
+  if (backupSum(JSON.stringify(f.data)) !== f.sum) throw new DomainError("بصمة الملف لا تطابق محتواه — الملف معدّل أو تالف ولن يُستعاد");
+  for (const k of BACKUP_REQUIRED) if (f.data[k] == null) throw new DomainError(`النسخة ناقصة: لا يوجد جدول ${k}`);
+  if (!f.data.users.some((u) => u.role === "OWNER" && u.active)) throw new DomainError("النسخة لا تحتوي مالكًا نشطًا");
+  return f;
+}
+
+/** الاستعادة: للمالك فقط، تستبدل البيانات كاملة، وتبقي كلمات المرور الحالية */
+function restoreBackup(text, actor) {
+  if (!actor || actor.role !== "OWNER") throw new DomainError("الاستعادة للمالك فقط");
+  const f = parseBackup(text);
+  const pw = Object.fromEntries(S.users.map((u) => [u.id, u.password]));
+  const data = f.data;
+  for (const u of data.users) if (pw[u.id] !== undefined) u.password = pw[u.id];
+  const auditBefore = S.audit;
+  S = data;
+  // سجل التدقيق لا يُفقد: يُدمج ما حدث بعد تاريخ النسخة مع سجل النسخة
+  const seen = new Set(S.audit.map((a) => a.id));
+  for (const a of auditBefore) if (!seen.has(a.id)) S.audit.push(a);
+  VER++;
+  audit(actor, "BACKUP_RESTORE", "Backup", String(f.createdAt), null, { createdAt: f.createdAt, counts: f.counts });
+  touch();
+  return f;
+}
+
+/* ─── ملف Excel مقروء للمحاسب: ورقة لكل جدول ─── */
+const h2 = (x) => (x == null ? "" : Math.round(x) / 100);
+const dt = (t) => (t ? isoDay(t) : "");
+const stLabel = (s) => BADGES[s]?.[0] || s || "";
+function backupSheets() {
+  const whs = S.warehouses;
+  return [
+    { name: "العملاء", rows: [["الكود", "الاسم", "النوع", "الهوية/الإقامة", "السجل التجاري", "الرقم الضريبي", "الجوال", "المدينة", "الكفيل الغارم", "هوية الكفيل", "جوال الكفيل", "الرصيد المستحق"], ...S.customers.map((c) => [c.code, c.name, c.type === "COMPANY" ? "منشأة" : "فرد", c.nationalId || c.iqama || "", c.cr || "", c.vat || "", c.mobile, c.city || "", c.guarantor || "", c.guarantorId || "", c.guarantorMobile || "", h2(customerSummary(c.id).balance)])] },
+    { name: "المشاريع", rows: [["الكود", "المشروع", "العميل", "الموقع"], ...S.projects.map((p) => [p.code, p.name, custName(p.customerId), p.location || ""])] },
+    { name: "الأصناف والمخزون", rows: [["الرمز", "الصنف", "سعر البيع", "الإيجار الشهري", ...whs.map((w) => "متاح " + w.name), "مؤجر", "تالف"], ...S.products.map((p) => [p.sku, p.name, h2(p.price), h2(p.rentM), ...whs.map((w) => bal(p.id, w.id).AVAILABLE), whs.reduce((a, w) => a + bal(p.id, w.id).RENTED, 0), whs.reduce((a, w) => a + bal(p.id, w.id).DAMAGED, 0)])] },
+    { name: "المبيعات", rows: [["الرقم", "التاريخ", "العميل", "المشروع", "البائع", "الدفع", "قبل الضريبة", "الضريبة", "الإجمالي", "الحالة"], ...S.sales.map((s) => [s.no, dt(s.at), custName(s.customerId), projName(s.projectId), userName(s.sellerId), TERM[s.term] || s.term, h2(s.taxable), h2(s.vat), h2(s.total), stLabel(s.status)])] },
+    { name: "عقود الإيجار", rows: [["العقد", "التاريخ", "العميل", "المشروع", "الصنف", "المطلوب", "المسلّم", "المرتجع", "العهدة الحالية", "السعر", "الحالة"], ...S.rentals.flatMap((r) => r.lines.map((l) => [r.no, dt(r.at), custName(r.customerId), projName(r.projectId), l.name, l.qty, l.delivered, l.returned, l.delivered - l.returned, h2(l.rate), stLabel(r.status)]))] },
+    { name: "الفواتير", rows: [["الرقم", "التاريخ", "الاستحقاق", "العميل", "المشروع", "قبل الضريبة", "الضريبة", "الإجمالي", "المدفوع", "المتبقي", "الحالة"], ...S.invoices.map((i) => [i.no, dt(i.at), dt(i.due), custName(i.customerId), projName(i.projectId), h2(i.taxable), h2(i.vat), h2(i.total), h2(invPaid(i)), h2(invRemaining(i)), stLabel(invStatus(i))])] },
+    { name: "سندات القبض", rows: [["الرقم", "التاريخ", "العميل", "المبلغ", "الطريقة", "الحساب", "المرجع", "المندوب", "الفواتير"], ...S.payments.map((p) => [p.no, dt(p.at), custName(p.customerId), h2(p.amount), METHOD[p.method] || p.method, accName(p.accountId), p.ref || "", p.repName || "", p.allocations.map((a) => byId(S.invoices, a.invoiceId)?.no).join("، ")])] },
+    { name: "المصروفات وسندات الصرف", rows: [["الرقم", "سند الصرف", "التاريخ", "النوع", "المستفيد", "المبلغ", "الحساب", "الطريقة", "رقم الشيك", "البيان", "الحالة"], ...S.expenses.map((e) => [e.no, e.pvNo || "", dt(e.at), e.cat, e.payee || "", h2(e.amount), accName(e.accountId), METHOD[e.method] || e.method || "", e.chequeNo || "", e.desc || "", stLabel(e.status)])] },
+    { name: "التأمينات", rows: [["العقد", "العميل", "المبلغ", "الحالة", "التاريخ"], ...S.deposits.map((d) => [byId(S.rentals, d.rentalId)?.no || "", custName(byId(S.rentals, d.rentalId)?.customerId), h2(d.amount), ({ RECEIVED: "مستلم", REFUNDED: "مسترد للعميل", FORFEITED: "مصادر" })[d.kind] || d.kind || "", dt(d.at)])] },
+    { name: "الصندوق والبنوك", rows: [["الحساب", "النوع", "الافتتاحي", "الرصيد الحالي"], ...S.accounts.map((a) => [a.name, a.type === "CASH" ? "صندوق" : "بنك", h2(a.opening), h2(accountBalance(a.id))])] },
+  ];
+}
+
+const xmlEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+function colName(i) {
+  let s = "";
+  for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
+  return s;
+}
+function sheetXml(rows) {
+  const body = rows
+    .map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
+      const ref = colName(ci) + (ri + 1);
+      const st = ri === 0 ? ' s="1"' : "";
+      return typeof v === "number" && isFinite(v) ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${xmlEsc(v ?? "")}</t></is></c>`;
+    }).join("")}</row>`)
+    .join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="${Math.max(1, rows[0]?.length || 1)}" width="18" customWidth="1"/></cols><sheetData>${body}</sheetData></worksheet>`;
+}
+/** يبني ملف xlsx حقيقي يفتح في Excel مع ورقة لكل جدول */
+function buildXlsx(sheets) {
+  const enc = window.fflate.strToU8;
+  const names = sheets.map((s) => s.name.replace(/[\[\]:*?\/\\]/g, " ").slice(0, 31));
+  const files = {
+    "[Content_Types].xml": enc(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${names.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`),
+    "_rels/.rels": enc(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
+    "xl/workbook.xml": enc(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView rightToLeft="1"/></bookViews><sheets>${names.map((n, i) => `<sheet name="${xmlEsc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`),
+    "xl/_rels/workbook.xml.rels": enc(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${names.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${names.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
+    "xl/styles.xml": enc(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14266B"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0" fillId="0" borderId="0"/><xf fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>`),
+  };
+  sheets.forEach((s, i) => (files[`xl/worksheets/sheet${i + 1}.xml`] = enc(sheetXml(s.rows))));
+  return window.fflate.zipSync(files, { level: 6 });
+}
+
+function saveBlob(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const backupStamp = () => new Date(Date.now() + RIYADH).toISOString().slice(0, 16).replace("T", "-").replace(":", "");
+
+/* ─── الصفحة ─── */
+route("/backup", ["*"], () => {
+  const hist = S.audit.filter((a) => a.action.startsWith("BACKUP_")).sort((a, b) => b.at - a.at).slice(0, 15);
+  const counts = BACKUP_TABLES.filter((k) => k !== "movements").map((k) => [k, S[k].length]);
+  const LABEL = { customers: "عميل", projects: "مشروع", products: "صنف", sales: "بيع", rentals: "عقد إيجار", invoices: "فاتورة", payments: "سند قبض", deposits: "تأمين", expenses: "مصروف" };
+  const ACT = { BACKUP_EXCEL: "تنزيل Excel", BACKUP_FULL: "نسخة كاملة", BACKUP_RESTORE: "استعادة" };
+  return `${pageHead("النسخ الاحتياطي", "نزّل نسخة من بيانات المؤسسة متى شئت، واحفظها في مكان آمن")}
+  <div class="alert" style="margin-bottom:14px">${ic("shield")}<div>في النظام الفعلي تُؤخذ <b>نسخة تلقائية يوميًا</b> على خادم منفصل. هذه الأزرار نسخة إضافية بيدك. الملفات فيها بيانات العملاء الشخصية، فلا ترسلها لأحد.</div></div>
+  <div class="grid g3">
+    <div class="card card-b col" style="gap:10px"><b>${ic("file")} نسخة Excel للقراءة</b><div class="small muted">ملف واحد فيه ورقة لكل جدول: العملاء، المشاريع، المخزون، المبيعات، العقود والعهد، الفواتير، السندات، المصروفات، التأمينات، والحسابات. يفتحه المحاسب ويطبعه.</div><button class="btn primary" data-act="bkExcel">${ic("download")}تنزيل Excel</button></div>
+    <div class="card card-b col" style="gap:10px"><b>${ic("layers")} نسخة كاملة للاستعادة</b><div class="small muted">كل بيانات النظام في ملف واحد مع بصمة سلامة. يُستعاد منه النظام كما كان بالضبط. لا يحتوي كلمات المرور.</div><button class="btn primary" data-act="bkFull">${ic("download")}تنزيل النسخة الكاملة</button></div>
+    <div class="card card-b col" style="gap:10px"><b>${ic("repeat")} استعادة من نسخة</b><div class="small muted">تستبدل كل البيانات الحالية بالنسخة المختارة. قبلها تُنزَّل تلقائيًا نسخة من البيانات الحالية احتياطًا.</div><label class="btn danger" style="justify-content:center">${ic("upload")}اختيار ملف النسخة<input type="file" accept=".json,application/json" id="bk-file" data-act-change="bkPick" hidden></label></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><div class="card-h"><h3>محتوى النسخة الآن</h3></div><div class="card-b col" style="gap:6px">${counts.map(([k, n]) => `<div class="row between small"><span class="muted">${LABEL[k]}</span><b class="num">${n.toLocaleString("en-US")}</b></div>`).join("")}</div></div>
+    <div class="card"><div class="card-h"><h3>سجل النسخ</h3></div>${hist.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>الوقت</th><th>العملية</th><th>المستخدم</th></tr></thead><tbody>${hist.map((a) => `<tr><td class="num">${fmtDT(a.at)}</td><td>${ACT[a.action] || a.action}</td><td>${esc(userName(a.userId))}</td></tr>`).join("")}</tbody></table></div>` : emptyBox("لم تُنزَّل أي نسخة بعد", "history")}</div>
+  </div>`;
+});
+ACTIONS.bkExcel = () => {
+  saveBlob(new Blob([buildXlsx(backupSheets())], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `سقالات-البرق-بيانات-${backupStamp()}.xlsx`);
+  audit(ME, "BACKUP_EXCEL", "Backup", "xlsx");
+  touch();
+  toast("تم تنزيل ملف Excel");
+  render();
+};
+ACTIONS.bkFull = () => {
+  saveBlob(new Blob([backupFileText()], { type: "application/json" }), `سقالات-البرق-نسخة-كاملة-${backupStamp()}.json`);
+  audit(ME, "BACKUP_FULL", "Backup", "json");
+  touch();
+  toast("تم تنزيل النسخة الكاملة — احفظها في مكان آمن");
+  render();
+};
+ACTIONS.bkPick = async (el) => {
+  const file = el.files && el.files[0];
+  el.value = "";
+  if (!file) return;
+  let f;
+  try {
+    const text = await file.text();
+    f = parseBackup(text);
+    f._text = text;
+  } catch (e) {
+    return toast(e.message, "err");
+  }
+  const n = f.counts || {};
+  confirmDialog(
+    "استعادة النسخة الاحتياطية",
+    `نسخة بتاريخ <b class="num">${fmtDT(f.createdAt)}</b> فيها ${n.customers ?? 0} عميل و${n.invoices ?? 0} فاتورة و${n.payments ?? 0} سند قبض.<br>ستُستبدل كل البيانات الحالية بها. تُنزَّل أولًا نسخة من البيانات الحالية احتياطًا.`,
+    () => {
+      saveBlob(new Blob([backupFileText()], { type: "application/json" }), `سقالات-البرق-قبل-الاستعادة-${backupStamp()}.json`);
+      try {
+        restoreBackup(f._text, ME);
+      } catch (e) {
+        return toast(e.message, "err");
+      }
+      toast("تمت الاستعادة بنجاح");
+      render();
+    },
+    { yes: "استعادة" },
+  );
+};
+
 /* ── acceptance.js ── */
 /* ═══════════ سيناريوهات القبول: تُنفَّذ آليًا على نسخة معزولة من البيانات ═══════════ */
 "use strict";
@@ -6752,6 +6945,31 @@ function runAcceptance() {
     check(G13, "رسالة واتساب للفاتورة تحمل المتبقي الصحيح ورقمها", msgInvoice(invW).includes(nf2.format(invRemaining(invW) / 100)) && msgInvoice(invW).includes(invW.no));
     check(G13, "التفقيط: 16,902.50", tafqeet(1690250).includes("ستة عشر ألف") && tafqeet(1690250).includes("خمسون هللة"));
 
+    /* ١٤. النسخ الاحتياطي والاستعادة */
+    // قواعد الأعمال: BR-045
+    const G14 = "١٤. النسخ الاحتياطي والاستعادة";
+    const snap = () => JSON.stringify({ acc: S.accounts.map((a) => accountBalance(a.id)), cus: S.customers.map((c) => customerSummary(c.id).balance), inv: S.invoices.map((i) => invRemaining(i)), stock: S.products.map((p) => S.warehouses.map((w) => bal(p.id, w.id))), n: BACKUP_TABLES.map((k) => S[k].length) });
+    const fileText = backupFileText();
+    const before = snap();
+    check(G14, "النسخة الكاملة لا تحتوي أي كلمة مرور", !fileText.includes('"password"'));
+    const payInv = S.invoices.find((i) => invRemaining(i) > 1000);
+    recordPayment({ customerId: payInv.customerId, allocations: [{ invoiceId: payInv.id, amount: 1000 }], method: "CASH", accountId: "a-cash", idemKey: "acc-bk-pay" }, fin);
+    const afterPay = snap();
+    check(G14, "بعد عملية جديدة تتغير الأرصدة عن النسخة", afterPay !== before);
+    check(G14, "غير المالك لا يستطيع الاستعادة", !!expectErr(() => restoreBackup(fileText, fin)));
+    const tampered = fileText.replace(/"amount":(\d)/, (m, d) => `"amount":${(+d + 1) % 10}`);
+    check(G14, "الملف المعدّل يُرفض (البصمة لا تطابق) ولا يتغير شيء", tampered !== fileText && !!expectErr(() => restoreBackup(tampered, owner)) && snap() === afterPay);
+    check(G14, "الملف الغريب أو التالف يُرفض", !!expectErr(() => parseBackup("{}")) && !!expectErr(() => parseBackup("not json")));
+    const ownerPw = owner.password;
+    restoreBackup(fileText, U("sulaiman"));
+    check(G14, "الاستعادة ترجع كل الأرصدة والمخزون والذمم كما كانت بالهللة", snap() === before);
+    check(G14, "كلمات المرور الحالية تبقى بعد الاستعادة، والعملية مسجلة في التدقيق", U("sulaiman").password === ownerPw && S.audit.some((a) => a.action === "BACKUP_RESTORE"));
+    if (typeof window !== "undefined" && window.fflate) {
+      const sheets = backupSheets();
+      const x = buildXlsx(sheets);
+      check(G14, "ملف Excel حقيقي (xlsx) بورقة لكل جدول، وعدد صفوف العملاء صحيح", x[0] === 0x50 && x[1] === 0x4b && sheets.length === 10 && sheets[0].rows.length === S.customers.length + 1, `${sheets.length} أوراق`);
+    }
+
     /* ١٠. المطابقة */
     // قواعد الأعمال: BR-005
     const G10 = "١٠. المطابقة بين الدفاتر";
@@ -6791,7 +7009,7 @@ route("/acceptance", [], () => {
   <div class="grid g3"><div class="span2 col" style="gap:12px">${groups.map((g) => `<div class="card"><div class="card-h"><h3>${g}</h3><span class="chip">${R.results.filter((r) => r.group === g && r.ok).length}/${R.results.filter((r) => r.group === g).length}</span></div><div class="card-b col" style="gap:6px">${R.results.filter((r) => r.group === g).map((r) => `<div class="row between small"><span class="row">${r.ok ? `<span style="color:var(--green)">${ic("checkc").replace("<svg", '<svg style="width:17px;height:17px"')}</span>` : `<span style="color:var(--red)">${ic("x").replace("<svg", '<svg style="width:17px;height:17px"')}</span>`}${esc(r.name)}</span><span class="xs muted num">${esc(r.detail || "")}</span></div>`).join("")}</div></div>`).join("")}</div>
   <div class="card" style="align-self:start"><div class="card-h"><h3>أرقام المستندات المقاسة</h3></div><div class="card-b col" style="gap:6px">${R.docs.map(([k, v]) => `<div class="row between small"><span class="muted">${k}</span><b class="num">${v}</b></div>`).join("")}<div class="xs faint" style="margin-top:6px">أُنشئت أثناء الاختبار على النسخة المعزولة ثم أُزيلت.</div></div></div></div>` : `<div class="card">${emptyBox("اضغط «تشغيل الاختبارات» لتنفيذ سيناريوهات المواصفات تلقائيًا", "checkc")}</div>`}
   ${typeof QUALITY !== "undefined" && QUALITY.gates.length ? `<div class="section-title">${ic("shield")} مبنية وفق معايير <bdi dir="ltr">3 TECH Engineering Standards v1.4</bdi> — مستوى <bdi dir="ltr">${QUALITY.meta.tier}</bdi></div>
-  <div class="card"><div class="card-h"><h3>بوابات الجودة الآلية</h3><span class="chip">آخر فحص ${fmtDT(QUALITY.meta.date)} · إصدار <span class="num">${esc(QUALITY.meta.commit)}</span></span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>البوابة</th><th>الفحص</th><th>النتيجة</th><th>الدليل</th></tr></thead><tbody>${QUALITY.gates.map((g) => `<tr><td class="num">${g.id}</td><td>${esc(g.name)}</td><td>${g.status === "PASS" ? badge("APPROVED", "ناجح") : g.status === "N/A" ? badge("CLOSED", "لا ينطبق") : badge("REJECTED", esc(g.status))}</td><td class="small" style="white-space:normal">${esc(g.evidence)}</td></tr>`).join("")}</tbody></table></div><div class="card-b small muted">التقرير الكامل ومخطط البنية وقواعد الأعمال الـ22 وسجل الاستثناءات في مستودع المشروع على GitHub. النسخة للعرض والمراجعة؛ النظام الفعلي يُبنى بنفس البوابات.</div></div>` : ""}
+  <div class="card"><div class="card-h"><h3>بوابات الجودة الآلية</h3><span class="chip">آخر فحص ${fmtDT(QUALITY.meta.date)} · إصدار <span class="num">${esc(QUALITY.meta.commit)}</span></span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>البوابة</th><th>الفحص</th><th>النتيجة</th><th>الدليل</th></tr></thead><tbody>${QUALITY.gates.map((g) => `<tr><td class="num">${g.id}</td><td>${esc(g.name)}</td><td>${g.status === "PASS" ? badge("APPROVED", "ناجح") : g.status === "N/A" ? badge("CLOSED", "لا ينطبق") : badge("REJECTED", esc(g.status))}</td><td class="small" style="white-space:normal">${esc(g.evidence)}</td></tr>`).join("")}</tbody></table></div><div class="card-b small muted">التقرير الكامل ومخطط البنية وقواعد الأعمال وسجل الاستثناءات في مستودع المشروع على GitHub. النسخة للعرض والمراجعة؛ النظام الفعلي يُبنى بنفس البوابات.</div></div>` : ""}
   <div class="section-title">جرّب المسار الأهم يدويًا (من نافذتين)</div>
   <div class="card card-b"><ol style="line-height:2.1;margin:0;padding-right:20px">
     <li>افتح هذا الملف في <b>نافذتين</b>. في الأولى ادخل بـ <span class="num">seller1</span> وفي الثانية بـ <span class="num">finance</span>. (للتبديل استخدم قائمة المستخدم ← تبديل المستخدم.)</li>

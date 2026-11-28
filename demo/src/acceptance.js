@@ -244,6 +244,31 @@ function runAcceptance() {
     check(G13, "رسالة واتساب للفاتورة تحمل المتبقي الصحيح ورقمها", msgInvoice(invW).includes(nf2.format(invRemaining(invW) / 100)) && msgInvoice(invW).includes(invW.no));
     check(G13, "التفقيط: 16,902.50", tafqeet(1690250).includes("ستة عشر ألف") && tafqeet(1690250).includes("خمسون هللة"));
 
+    /* ١٤. النسخ الاحتياطي والاستعادة */
+    // قواعد الأعمال: BR-045
+    const G14 = "١٤. النسخ الاحتياطي والاستعادة";
+    const snap = () => JSON.stringify({ acc: S.accounts.map((a) => accountBalance(a.id)), cus: S.customers.map((c) => customerSummary(c.id).balance), inv: S.invoices.map((i) => invRemaining(i)), stock: S.products.map((p) => S.warehouses.map((w) => bal(p.id, w.id))), n: BACKUP_TABLES.map((k) => S[k].length) });
+    const fileText = backupFileText();
+    const before = snap();
+    check(G14, "النسخة الكاملة لا تحتوي أي كلمة مرور", !fileText.includes('"password"'));
+    const payInv = S.invoices.find((i) => invRemaining(i) > 1000);
+    recordPayment({ customerId: payInv.customerId, allocations: [{ invoiceId: payInv.id, amount: 1000 }], method: "CASH", accountId: "a-cash", idemKey: "acc-bk-pay" }, fin);
+    const afterPay = snap();
+    check(G14, "بعد عملية جديدة تتغير الأرصدة عن النسخة", afterPay !== before);
+    check(G14, "غير المالك لا يستطيع الاستعادة", !!expectErr(() => restoreBackup(fileText, fin)));
+    const tampered = fileText.replace(/"amount":(\d)/, (m, d) => `"amount":${(+d + 1) % 10}`);
+    check(G14, "الملف المعدّل يُرفض (البصمة لا تطابق) ولا يتغير شيء", tampered !== fileText && !!expectErr(() => restoreBackup(tampered, owner)) && snap() === afterPay);
+    check(G14, "الملف الغريب أو التالف يُرفض", !!expectErr(() => parseBackup("{}")) && !!expectErr(() => parseBackup("not json")));
+    const ownerPw = owner.password;
+    restoreBackup(fileText, U("sulaiman"));
+    check(G14, "الاستعادة ترجع كل الأرصدة والمخزون والذمم كما كانت بالهللة", snap() === before);
+    check(G14, "كلمات المرور الحالية تبقى بعد الاستعادة، والعملية مسجلة في التدقيق", U("sulaiman").password === ownerPw && S.audit.some((a) => a.action === "BACKUP_RESTORE"));
+    if (typeof window !== "undefined" && window.fflate) {
+      const sheets = backupSheets();
+      const x = buildXlsx(sheets);
+      check(G14, "ملف Excel حقيقي (xlsx) بورقة لكل جدول، وعدد صفوف العملاء صحيح", x[0] === 0x50 && x[1] === 0x4b && sheets.length === 10 && sheets[0].rows.length === S.customers.length + 1, `${sheets.length} أوراق`);
+    }
+
     /* ١٠. المطابقة */
     // قواعد الأعمال: BR-005
     const G10 = "١٠. المطابقة بين الدفاتر";
@@ -283,7 +308,7 @@ route("/acceptance", [], () => {
   <div class="grid g3"><div class="span2 col" style="gap:12px">${groups.map((g) => `<div class="card"><div class="card-h"><h3>${g}</h3><span class="chip">${R.results.filter((r) => r.group === g && r.ok).length}/${R.results.filter((r) => r.group === g).length}</span></div><div class="card-b col" style="gap:6px">${R.results.filter((r) => r.group === g).map((r) => `<div class="row between small"><span class="row">${r.ok ? `<span style="color:var(--green)">${ic("checkc").replace("<svg", '<svg style="width:17px;height:17px"')}</span>` : `<span style="color:var(--red)">${ic("x").replace("<svg", '<svg style="width:17px;height:17px"')}</span>`}${esc(r.name)}</span><span class="xs muted num">${esc(r.detail || "")}</span></div>`).join("")}</div></div>`).join("")}</div>
   <div class="card" style="align-self:start"><div class="card-h"><h3>أرقام المستندات المقاسة</h3></div><div class="card-b col" style="gap:6px">${R.docs.map(([k, v]) => `<div class="row between small"><span class="muted">${k}</span><b class="num">${v}</b></div>`).join("")}<div class="xs faint" style="margin-top:6px">أُنشئت أثناء الاختبار على النسخة المعزولة ثم أُزيلت.</div></div></div></div>` : `<div class="card">${emptyBox("اضغط «تشغيل الاختبارات» لتنفيذ سيناريوهات المواصفات تلقائيًا", "checkc")}</div>`}
   ${typeof QUALITY !== "undefined" && QUALITY.gates.length ? `<div class="section-title">${ic("shield")} مبنية وفق معايير <bdi dir="ltr">3 TECH Engineering Standards v1.4</bdi> — مستوى <bdi dir="ltr">${QUALITY.meta.tier}</bdi></div>
-  <div class="card"><div class="card-h"><h3>بوابات الجودة الآلية</h3><span class="chip">آخر فحص ${fmtDT(QUALITY.meta.date)} · إصدار <span class="num">${esc(QUALITY.meta.commit)}</span></span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>البوابة</th><th>الفحص</th><th>النتيجة</th><th>الدليل</th></tr></thead><tbody>${QUALITY.gates.map((g) => `<tr><td class="num">${g.id}</td><td>${esc(g.name)}</td><td>${g.status === "PASS" ? badge("APPROVED", "ناجح") : g.status === "N/A" ? badge("CLOSED", "لا ينطبق") : badge("REJECTED", esc(g.status))}</td><td class="small" style="white-space:normal">${esc(g.evidence)}</td></tr>`).join("")}</tbody></table></div><div class="card-b small muted">التقرير الكامل ومخطط البنية وقواعد الأعمال الـ22 وسجل الاستثناءات في مستودع المشروع على GitHub. النسخة للعرض والمراجعة؛ النظام الفعلي يُبنى بنفس البوابات.</div></div>` : ""}
+  <div class="card"><div class="card-h"><h3>بوابات الجودة الآلية</h3><span class="chip">آخر فحص ${fmtDT(QUALITY.meta.date)} · إصدار <span class="num">${esc(QUALITY.meta.commit)}</span></span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>البوابة</th><th>الفحص</th><th>النتيجة</th><th>الدليل</th></tr></thead><tbody>${QUALITY.gates.map((g) => `<tr><td class="num">${g.id}</td><td>${esc(g.name)}</td><td>${g.status === "PASS" ? badge("APPROVED", "ناجح") : g.status === "N/A" ? badge("CLOSED", "لا ينطبق") : badge("REJECTED", esc(g.status))}</td><td class="small" style="white-space:normal">${esc(g.evidence)}</td></tr>`).join("")}</tbody></table></div><div class="card-b small muted">التقرير الكامل ومخطط البنية وقواعد الأعمال وسجل الاستثناءات في مستودع المشروع على GitHub. النسخة للعرض والمراجعة؛ النظام الفعلي يُبنى بنفس البوابات.</div></div>` : ""}
   <div class="section-title">جرّب المسار الأهم يدويًا (من نافذتين)</div>
   <div class="card card-b"><ol style="line-height:2.1;margin:0;padding-right:20px">
     <li>افتح هذا الملف في <b>نافذتين</b>. في الأولى ادخل بـ <span class="num">seller1</span> وفي الثانية بـ <span class="num">finance</span>. (للتبديل استخدم قائمة المستخدم ← تبديل المستخدم.)</li>

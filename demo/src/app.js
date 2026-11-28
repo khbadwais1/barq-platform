@@ -308,6 +308,7 @@ function navItems(u) {
   add("الإدارة", "/users", "shield", "المستخدمون", u.role === "OWNER");
   add("الإدارة", "/settings", "settings", "الإعدادات", u.role === "OWNER");
   add("الإدارة", "/audit", "history", "سجل التدقيق", u.role === "OWNER");
+  add("الإدارة", "/backup", "layers", "النسخ الاحتياطي", u.role === "OWNER");
   add("العرض", "/acceptance", "checkc", "سيناريوهات القبول", true);
   return items;
 }

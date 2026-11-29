@@ -495,3 +495,8 @@ kbd{display:inline-block;min-width:28px;text-align:center;border:1px solid var(-
 :root[data-theme="dark"] .print-wrap{background:#0b1020}
 :root[data-theme="dark"] .print-sheet{color:#1e3a8a;background:#fff}
 :root[data-theme="dark"] .chart .gl{stroke:#26324d}
+/* كرت الحساب كما في الورق: أعمدة أصناف ضيقة بعناوين عمودية */
+.card-table{font-size:11px;table-layout:auto}
+.card-table th,.card-table td{padding:3px 2px;height:22px}
+.card-table th.vt{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;height:78px;min-width:22px;padding:4px 1px}
+.card-table td:nth-child(-n+5),.card-table th:nth-child(-n+5){white-space:nowrap}

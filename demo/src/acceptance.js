@@ -311,6 +311,22 @@ function runAcceptance() {
     const custodyPast = S.movements.filter((m) => m.at < pastDay && m.rentalId && (m.to === "RENTED" || m.from === "RENTED")).reduce((s, m) => s + (m.to === "RENTED" ? m.qty : 0) - (m.from === "RENTED" ? m.qty : 0), 0);
     check(G17, "«بره» قبل 30 يومًا = مجموع العهد عند العملاء في ذلك اليوم", rentedPast === custodyPast && rentedPast >= 0, `${rentedPast} قطعة`);
 
+    /* ١٨. النماذج الورقية: كرت الحديد وكرت الأخشاب وكشف دخول الأخشاب */
+    // قواعد الأعمال: BR-053
+    const G18 = "١٨. كروت الحساب وكشف الدخول كما في الورق";
+    let okSplit = true, okPieces = true;
+    for (const c of S.customers) {
+      const st = paperCardRows(c.id, null, "steel"), tb = paperCardRows(c.id, null, "timber");
+      if (st.balance + tb.balance !== customerSummary(c.id).balance) okSplit = false;
+      const onSite = (card) => S.rentals.filter((r) => r.customerId === c.id).flatMap((r) => r.lines).filter((l) => cardOfPid(l.pid) === card).reduce((a, l) => a + l.delivered - l.returned, 0);
+      const cardTot = (x) => x.tot.reduce((a, v) => a + v, 0) + Object.values(x.otherTot).reduce((a, v) => a + v, 0);
+      if (cardTot(st) !== onSite("steel") || cardTot(tb) !== onSite("timber")) okPieces = false;
+    }
+    check(G18, "رصيد كرت الحديد + رصيد كرت الأخشاب = ذمة العميل (لكل العملاء)", okSplit);
+    check(G18, "عهدة كل كرت (أعمدته + «أخرى») = القطع عند العميل من أصنافه — لا قطعة تضيع", okPieces);
+    const rnT = S.returns.find((x) => x.lines.some((l) => isTimber(l.pid)));
+    check(G18, "كشف الدخول الذي فيه أخشاب يُطبع على نموذج «كشف دخول اخشاب»", !!rnT && timberReturnSheet(rnT, byId(S.customers, rnT.customerId), byId(S.rentals, rnT.rentalId)).includes("إجمالي الطويل"));
+
     /* ١٤. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
     const G14 = "١٤. النسخ الاحتياطي والاستعادة";

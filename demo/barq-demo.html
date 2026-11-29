@@ -581,6 +581,11 @@ kbd{display:inline-block;min-width:28px;text-align:center;border:1px solid var(-
 :root[data-theme="dark"] .print-wrap{background:#0b1020}
 :root[data-theme="dark"] .print-sheet{color:#1e3a8a;background:#fff}
 :root[data-theme="dark"] .chart .gl{stroke:#26324d}
+/* كرت الحساب كما في الورق: أعمدة أصناف ضيقة بعناوين عمودية */
+.card-table{font-size:11px;table-layout:auto}
+.card-table th,.card-table td{padding:3px 2px;height:22px}
+.card-table th.vt{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;height:78px;min-width:22px;padding:4px 1px}
+.card-table td:nth-child(-n+5),.card-table th:nth-child(-n+5){white-space:nowrap}
 </style>
 </head>
 <body>
@@ -830,7 +835,7 @@ jspdf/dist/jspdf.es.min.js:
 <script>"use strict";(()=>{var U=Uint8Array,B=Uint16Array,ur=Int32Array,lr=new U([0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0,0,0,0]),vr=new U([0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,0,0]),wr=new U([16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]),Sr=function(r,n){for(var e=new B(31),t=0;t<31;++t)e[t]=n+=1<<r[t-1];for(var a=new ur(e[30]),t=1;t<30;++t)for(var i=e[t];i<e[t+1];++i)a[i]=i-e[t]<<5|t;return{b:e,r:a}},Ur=Sr(lr,2),Or=Ur.b,or=Ur.r;Or[28]=258,or[258]=28;var Fr=Sr(vr,0),Kr=Fr.b,mr=Fr.r,sr=new B(32768);for(c=0;c<32768;++c)N=(c&43690)>>1|(c&21845)<<1,N=(N&52428)>>2|(N&13107)<<2,N=(N&61680)>>4|(N&3855)<<4,sr[c]=((N&65280)>>8|(N&255)<<8)>>1;var N,c,d=(function(r,n,e){for(var t=r.length,a=0,i=new B(n);a<t;++a)r[a]&&++i[r[a]-1];var s=new B(n);for(a=1;a<n;++a)s[a]=s[a-1]+i[a-1]<<1;var f;if(e){f=new B(1<<n);var v=15-n;for(a=0;a<t;++a)if(r[a])for(var h=a<<4|r[a],o=n-r[a],u=s[r[a]-1]++<<o,g=u|(1<<o)-1;u<=g;++u)f[sr[u]>>v]=h}else for(f=new B(t),a=0;a<t;++a)r[a]&&(f[a]=sr[s[r[a]-1]++]>>15-r[a]);return f}),W=new U(288);for(c=0;c<144;++c)W[c]=8;var c;for(c=144;c<256;++c)W[c]=9;var c;for(c=256;c<280;++c)W[c]=7;var c;for(c=280;c<288;++c)W[c]=8;var c,b=new U(32);for(c=0;c<32;++c)b[c]=5;var c,qr=d(W,9,0);var Lr=d(b,5,0);var Tr=function(r){return(r+7)/8|0},Dr=function(r,n,e){return(n==null||n<0)&&(n=0),(e==null||e>r.length)&&(e=r.length),new U(r.subarray(n,e))};var Pr=["unexpected EOF","invalid block type","invalid length/literal","invalid distance","stream finished","no stream handler",,"no callback","invalid UTF-8 data","extra field too long","date not in range 1980-2099","filename too long","stream finishing","invalid zip data"],rr=function(r,n,e){var t=new Error(n||Pr[r]);if(t.code=r,Error.captureStackTrace&&Error.captureStackTrace(t,rr),!e)throw t;return t};var R=function(r,n,e){e<<=n&7;var t=n/8|0;r[t]|=e,r[t+1]|=e>>8},X=function(r,n,e){e<<=n&7;var t=n/8|0;r[t]|=e,r[t+1]|=e>>8,r[t+2]|=e>>16},ar=function(r,n){for(var e=[],t=0;t<r.length;++t)r[t]&&e.push({s:t,f:r[t]});var a=e.length,i=e.slice();if(!a)return{t:Ir,l:0};if(a==1){var s=new U(e[0].s+1);return s[e[0].s]=1,{t:s,l:1}}e.sort(function(T,D){return T.f-D.f}),e.push({s:-1,f:25001});var f=e[0],v=e[1],h=0,o=1,u=2;for(e[0]={s:-1,f:f.f+v.f,l:f,r:v};o!=a-1;)f=e[e[h].f<e[u].f?h++:u++],v=e[h!=o&&e[h].f<e[u].f?h++:u++],e[o++]={s:-1,f:f.f+v.f,l:f,r:v};for(var g=i[0].s,t=1;t<a;++t)i[t].s>g&&(g=i[t].s);var y=new B(g+1),m=fr(e[o-1],y,0);if(m>n){var t=0,w=0,F=m-n,q=1<<F;for(i.sort(function(D,x){return y[x.s]-y[D.s]||D.f-x.f});t<a;++t){var Z=i[t].s;if(y[Z]>n)w+=q-(1<<m-y[Z]),y[Z]=n;else break}for(w>>=F;w>0;){var L=i[t].s;y[L]<n?w-=1<<n-y[L]++-1:++t}for(;t>=0&&w;--t){var z=i[t].s;y[z]==n&&(--y[z],++w)}m=n}return{t:new U(y),l:m}},fr=function(r,n,e){return r.s==-1?Math.max(fr(r.l,n,e+1),fr(r.r,n,e+1)):n[r.s]=e},xr=function(r){for(var n=r.length;n&&!r[--n];);for(var e=new B(++n),t=0,a=r[0],i=1,s=function(v){e[t++]=v},f=1;f<=n;++f)if(r[f]==a&&f!=n)++i;else{if(!a&&i>2){for(;i>138;i-=138)s(32754);i>2&&(s(i>10?i-11<<5|28690:i-3<<5|12305),i=0)}else if(i>3){for(s(a),--i;i>6;i-=6)s(8304);i>2&&(s(i-3<<5|8208),i=0)}for(;i--;)s(a);i=1,a=r[f]}return{c:e.subarray(0,t),n}},k=function(r,n){for(var e=0,t=0;t<n.length;++t)e+=r[t]*n[t];return e},Cr=function(r,n,e){var t=e.length,a=Tr(n+2);r[a]=t&255,r[a+1]=t>>8,r[a+2]=r[a]^255,r[a+3]=r[a+1]^255;for(var i=0;i<t;++i)r[a+i+4]=e[i];return(a+4+t)*8},zr=function(r,n,e,t,a,i,s,f,v,h,o){R(n,o++,e),++a[256];for(var u=ar(a,15),g=u.t,y=u.l,m=ar(i,15),w=m.t,F=m.l,q=xr(g),Z=q.c,L=q.n,z=xr(w),T=z.c,D=z.n,x=new B(19),p=0;p<Z.length;++p)++x[Z[p]&31];for(var p=0;p<T.length;++p)++x[T[p]&31];for(var l=ar(x,7),C=l.t,Y=l.l,I=19;I>4&&!C[wr[I-1]];--I);var j=h+5<<3,E=k(a,W)+k(i,b)+s,G=k(a,g)+k(i,w)+s+14+3*I+k(x,C)+2*x[16]+3*x[17]+7*x[18];if(v>=0&&j<=E&&j<=G)return Cr(n,o,r.subarray(v,v+h));var P,A,O,V;if(R(n,o,1+(G<E)),o+=2,G<E){P=d(g,y,0),A=g,O=d(w,F,0),V=w;var nr=d(C,Y,0);R(n,o,L-257),R(n,o+5,D-1),R(n,o+10,I-4),o+=14;for(var p=0;p<I;++p)R(n,o+3*p,C[wr[p]]);o+=3*I;for(var $=[Z,T],Q=0;Q<2;++Q)for(var J=$[Q],p=0;p<J.length;++p){var H=J[p]&31;R(n,o,nr[H]),o+=C[H],H>15&&(R(n,o,J[p]>>5&127),o+=J[p]>>12)}}else P=qr,A=W,O=Lr,V=b;for(var p=0;p<f;++p){var S=t[p];if(S>255){var H=S>>18&31;X(n,o,P[H+257]),o+=A[H+257],H>7&&(R(n,o,S>>23&31),o+=lr[H]);var K=S&31;X(n,o,O[K]),o+=V[K],K>3&&(X(n,o,S>>5&8191),o+=vr[K])}else X(n,o,P[S]),o+=A[S]}return X(n,o,P[256]),o+A[256]},$r=new ur([65540,131080,131088,131104,262176,1048704,1048832,2114560,2117632]),Ir=new U(0),Hr=function(r,n,e,t,a,i){var s=i.z||r.length,f=new U(t+s+5*(1+Math.ceil(s/7e3))+a),v=f.subarray(t,f.length-a),h=i.l,o=(i.r||0)&7;if(n){o&&(v[0]=i.r>>3);for(var u=$r[n-1],g=u>>13,y=u&8191,m=(1<<e)-1,w=i.p||new B(32768),F=i.h||new B(m+1),q=Math.ceil(e/3),Z=2*q,L=function(ir){return(r[ir]^r[ir+1]<<q^r[ir+2]<<Z)&m},z=new ur(25e3),T=new B(288),D=new B(32),x=0,p=0,l=i.i||0,C=0,Y=i.w||0,I=0;l+2<s;++l){var j=L(l),E=l&32767,G=F[j];if(w[E]=G,F[j]=E,Y<=l){var P=s-l;if((x>7e3||C>24576)&&(P>423||!h)){o=zr(r,v,0,z,T,D,p,C,I,l-I,o),C=x=p=0,I=l;for(var A=0;A<286;++A)T[A]=0;for(var A=0;A<30;++A)D[A]=0}var O=2,V=0,nr=y,$=E-G&32767;if(P>2&&j==L(l-$))for(var Q=Math.min(g,P)-1,J=Math.min(32767,l),H=Math.min(258,P);$<=J&&--nr&&E!=G;){if(r[l+O]==r[l+O-$]){for(var S=0;S<H&&r[l+S]==r[l+S-$];++S);if(S>O){if(O=S,V=$,S>Q)break;for(var K=Math.min($,S-2),cr=0,A=0;A<K;++A){var tr=l-$+A&32767,Gr=w[tr],pr=tr-Gr&32767;pr>cr&&(cr=pr,G=tr)}}}E=G,G=w[E],$+=E-G&32767}if(V){z[C++]=268435456|or[O]<<18|mr[V];var gr=or[O]&31,yr=mr[V]&31;p+=lr[gr]+vr[yr],++T[257+gr],++D[yr],Y=l+O,++x}else z[C++]=r[l],++T[r[l]]}}for(l=Math.max(l,Y);l<s;++l)z[C++]=r[l],++T[r[l]];o=zr(r,v,h,z,T,D,p,C,I,l-I,o),h||(i.r=o&7|v[o/8|0]<<3,o-=7,i.h=F,i.p=w,i.i=l,i.w=Y)}else{for(var l=i.w||0;l<s+h;l+=65535){var er=l+65535;er>=s&&(v[o/8|0]=h,er=s),o=Cr(v,o+1,r.subarray(l,er))}i.i=s}return Dr(f,0,t+Tr(o)+a)},Nr=(function(){for(var r=new Int32Array(256),n=0;n<256;++n){for(var e=n,t=9;--t;)e=(e&1&&-306674912)^e>>>1;r[n]=e}return r})(),Rr=function(){var r=-1;return{p:function(n){for(var e=r,t=0;t<n.length;++t)e=Nr[e&255^n[t]]^e>>>8;r=e},d:function(){return~r}}};var Vr=function(r,n,e,t,a){if(!a&&(a={l:1},n.dictionary)){var i=n.dictionary.subarray(-32768),s=new U(i.length+r.length);s.set(i),s.set(r,i.length),r=s,a.w=i.length}return Hr(r,n.level==null?6:n.level,n.mem==null?a.l?Math.ceil(Math.max(8,Math.min(13,Math.log(r.length)))*1.5):20:12+n.mem,e,t,a)},Br=function(r,n){var e={};for(var t in r)e[t]=r[t];for(var t in n)e[t]=n[t];return e};var M=function(r,n,e){for(;e;++n)r[n]=e,e>>>=8};function Wr(r,n){return Vr(r,n||{},0,0)}var Zr=function(r,n,e,t){for(var a in r){var i=r[a],s=n+a,f=t;Array.isArray(i)&&(f=Br(t,i[1]),i=i[0]),ArrayBuffer.isView(i)?e[s]=[i,f]:(e[s+="/"]=[new U(0),f],Zr(i,s,e,t))}},Ar=typeof TextEncoder<"u"&&new TextEncoder,Yr=typeof TextDecoder<"u"&&new TextDecoder,jr=0;try{Yr.decode(Ir,{stream:!0}),jr=1}catch{}function _(r,n){if(n){for(var e=new U(r.length),t=0;t<r.length;++t)e[t]=r.charCodeAt(t);return e}if(Ar)return Ar.encode(r);for(var a=r.length,i=new U(r.length+(r.length>>1)),s=0,f=function(o){i[s++]=o},t=0;t<a;++t){if(s+5>i.length){var v=new U(s+8+(a-t<<1));v.set(i),i=v}var h=r.charCodeAt(t);h<128||n?f(h):h<2048?(f(192|h>>6),f(128|h&63)):h>55295&&h<57344?(h=65536+(h&1047552)|r.charCodeAt(++t)&1023,f(240|h>>18),f(128|h>>12&63),f(128|h>>6&63),f(128|h&63)):(f(224|h>>12),f(128|h>>6&63),f(128|h&63))}return Dr(i,0,s)}var hr=function(r){var n=0;if(r)for(var e in r){var t=r[e].length;t>65535&&rr(9),n+=t+4}return n},Mr=function(r,n,e,t,a,i,s,f){var v=t.length,h=e.extra,o=f&&f.length,u=hr(h);M(r,n,s!=null?33639248:67324752),n+=4,s!=null&&(r[n++]=20,r[n++]=e.os),r[n]=20,n+=2,r[n++]=e.flag<<1|(i<0&&8),r[n++]=a&&8,r[n++]=e.compression&255,r[n++]=e.compression>>8;var g=new Date(e.mtime==null?Date.now():e.mtime),y=g.getFullYear()-1980;if((y<0||y>119)&&rr(10),M(r,n,y<<25|g.getMonth()+1<<21|g.getDate()<<16|g.getHours()<<11|g.getMinutes()<<5|g.getSeconds()>>1),n+=4,i!=-1&&(M(r,n,e.crc),M(r,n+4,i<0?-i-2:i),M(r,n+8,e.size)),M(r,n+12,v),M(r,n+14,u),n+=16,s!=null&&(M(r,n,o),M(r,n+6,e.attrs),M(r,n+10,s),n+=14),r.set(t,n),n+=v,u)for(var m in h){var w=h[m],F=w.length;M(r,n,+m),M(r,n+2,F),r.set(w,n+4),n+=4+F}return o&&(r.set(f,n),n+=o),n},Jr=function(r,n,e,t,a){M(r,n,101010256),M(r,n+8,e),M(r,n+10,e),M(r,n+12,t),M(r,n+16,a)};function Er(r,n){n||(n={});var e={},t=[];Zr(r,"",e,n);var a=0,i=0;for(var s in e){var f=e[s],v=f[0],h=f[1],o=h.level==0?0:8,u=_(s),g=u.length,y=h.comment,m=y&&_(y),w=m&&m.length,F=hr(h.extra);g>65535&&rr(11);var q=o?Wr(v,h):v,Z=q.length,L=Rr();L.p(v),t.push(Br(h,{size:v.length,crc:L.d(),c:q,f:u,m,u:g!=s.length||m&&y.length!=w,o:a,compression:o})),a+=30+g+F+Z,i+=76+2*(g+F)+(w||0)+Z}for(var z=new U(i+22),T=a,D=i-a,x=0;x<t.length;++x){var u=t[x];Mr(z,u.o,u,u.f,u.u,u.c.length);var p=30+u.f.length+hr(u.extra);z.set(u.c,u.o+p),Mr(z,a,u,u.f,u.u,u.c.length,u.o,u.m),a+=16+p+(u.m?u.m.length:0)}return Jr(z,a,t.length,D,T),z}window.fflate={zipSync:Er,strToU8:_};})();
 </script>
 <script>
-const QUALITY = {"gates":[{"id":"G01","name":"Build","status":"PASS","evidence":"next build exit 0"},{"id":"G02","name":"Lint","status":"PASS","evidence":"eslint exit 0 (src)؛ نسخة العرض: node --check"},{"id":"G03","name":"Secret Scan","status":"PASS","evidence":"96 ملفًا متتبعًا بلا أسرار"},{"id":"G04","name":"Dependency Scan","status":"PASS","evidence":"critical 0, high 0, moderate 0, low 0"},{"id":"G05","name":"Type Check","status":"PASS","evidence":"tsc --noEmit exit 0"},{"id":"G06","name":"Tests","status":"PASS","evidence":"unit 14 passed; demo acceptance 118/118; crawl 897 pages; fuzz invariant failures 0"},{"id":"G07","name":"Business Rule Coverage","status":"PASS","evidence":"31 قاعدة، لكل منها اختبار"},{"id":"G08","name":"SAST","status":"PASS","evidence":"eslint-plugin-security: 0 errors, 4 warnings (مراجعة في SECURITY.md)"},{"id":"G09","name":"Migration Check","status":"PASS","evidence":"schema valid؛ كل الترحيلات طُبّقت على قاعدة جديدة فارغة ثم حُذفت"},{"id":"G10","name":"API Contract","status":"N/A","evidence":"لا توجد واجهات API منشورة بعد"},{"id":"G11","name":"E2E","status":"PASS","evidence":"Playwright: 22 passed (دخول كل دور، 403، بيع 345 وتحصيل من نافذة أخرى، PDF، القبول، الجوال 390)"},{"id":"G12","name":"AI Eval","status":"N/A","evidence":"لا توجد ميزات ذكاء اصطناعي في النظام"},{"id":"G13","name":"Architecture Plan","status":"PASS","evidence":"المخطط معتمد"}],"meta":{"date":"2026-11-29T16:45:01.152Z","commit":"d0d333d","tier":"T3"}};
+const QUALITY = {"gates":[{"id":"G01","name":"Build","status":"PASS","evidence":"next build exit 0"},{"id":"G02","name":"Lint","status":"PASS","evidence":"eslint exit 0 (src)؛ نسخة العرض: node --check"},{"id":"G03","name":"Secret Scan","status":"PASS","evidence":"96 ملفًا متتبعًا بلا أسرار"},{"id":"G04","name":"Dependency Scan","status":"PASS","evidence":"critical 0, high 0, moderate 0, low 0"},{"id":"G05","name":"Type Check","status":"PASS","evidence":"tsc --noEmit exit 0"},{"id":"G06","name":"Tests","status":"PASS","evidence":"unit 14 passed; demo acceptance 121/121; crawl 897 pages; fuzz invariant failures 0"},{"id":"G07","name":"Business Rule Coverage","status":"PASS","evidence":"32 قاعدة، لكل منها اختبار"},{"id":"G08","name":"SAST","status":"PASS","evidence":"eslint-plugin-security: 0 errors, 4 warnings (مراجعة في SECURITY.md)"},{"id":"G09","name":"Migration Check","status":"PASS","evidence":"schema valid؛ كل الترحيلات طُبّقت على قاعدة جديدة فارغة ثم حُذفت"},{"id":"G10","name":"API Contract","status":"N/A","evidence":"لا توجد واجهات API منشورة بعد"},{"id":"G11","name":"E2E","status":"PASS","evidence":"Playwright: 23 passed (دخول كل دور، 403، بيع 345 وتحصيل من نافذة أخرى، PDF، القبول، الجوال 390)"},{"id":"G12","name":"AI Eval","status":"N/A","evidence":"لا توجد ميزات ذكاء اصطناعي في النظام"},{"id":"G13","name":"Architecture Plan","status":"PASS","evidence":"المخطط معتمد"}],"meta":{"date":"2026-11-29T16:59:22.228Z","commit":"bf7e2ab","tier":"T3"}};
 /* ── data.js ── */
 /* ═══════════ بيانات العرض — تُولَّد نسبة إلى تاريخ اليوم ═══════════
    كل المبالغ بالهللة (أعداد صحيحة) لتجنب أخطاء الكسور العشرية. */
@@ -5793,7 +5798,9 @@ function sheetHead(no, title, extra = "") {
 const sheetFoot = () => `<div class="ps-foot">${COMPANY.address} - س.ت / ${COMPANY.cr} — الرقم الضريبي ${COMPANY.vat}<br>جوال: ${COMPANY.phones}</div>`;
 const tplStamp = (at) => `<div class="xs" style="margin-top:22px;color:#94a3b8">نموذج v1 · أُصدر ${fmtDT(at)} · أعيدت طباعته ${fmtDT(Date.now())} — الأرقام مطابقة للأصل</div>`;
 function printWrap(sheet, back, note = "") {
-  return `<div class="content" style="max-width:1150px">${pageHead("معاينة الطباعة", note || "قالب RTL مطابق لأوراق المؤسسة الحالية — يُعتمد شكله النهائي بعد مراجعة العميل", `${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="${back}">رجوع</a>`)}<div class="alert warn" style="margin-bottom:14px">${ic("info")}<div>بند اعتماد: «تعديل وتغير على الورق المرابيع الخ» — هذه نسخة رقمية من النموذج الحالي، والمطلوب من المؤسسة تحديد التعديلات على كل ورقة.</div></div><div class="print-wrap">${sheet}</div></div>`;
+  const multi = (sheet.match(/class="print-sheet/g) || []).length > 1;
+  if (multi) sheet = `<div id="ps-all">${sheet}</div>`;
+  return `<div class="content" style="max-width:1150px">${pageHead("معاينة الطباعة", note || "قالب RTL مطابق لأوراق المؤسسة الحالية — يُعتمد شكله النهائي بعد مراجعة العميل", `${multi ? pdfBtn("#ps-all") : pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="${back}">رجوع</a>`)}<div class="alert warn" style="margin-bottom:14px">${ic("info")}<div>بند اعتماد: «تعديل وتغير على الورق المرابيع الخ» — هذه نسخة رقمية من النموذج الحالي، والمطلوب من المؤسسة تحديد التعديلات على كل ورقة.</div></div><div class="print-wrap">${sheet}</div></div>`;
 }
 const box = (on) => `<span style="display:inline-block;width:16px;height:16px;border:1.5px solid #1e3a8a;vertical-align:-3px;text-align:center;line-height:14px;font-weight:800">${on ? "✓" : ""}</span>`;
 
@@ -5837,34 +5844,6 @@ route("/print/dn/:id", [], ({ id }) => {
   );
 });
 
-/* كشف دخول حديد/أخشاب: مصفوفة صنف × طول كما في النموذج */
-route("/print/rn/:id", [], ({ id }) => {
-  const rn = byId(S.returns, id);
-  const r = byId(S.rentals, rn.rentalId);
-  if (!canSeeRental(ME, r)) throw new DomainError("خارج نطاق صلاحيتك");
-  const c = byId(S.customers, rn.customerId);
-  const fams = [...new Set(S.products.filter((p) => p.len).map((p) => p.family))];
-  const lens = [...new Set(S.products.filter((p) => p.len).map((p) => p.len))].sort((a, b) => a - b);
-  const cell = (fam, len) => {
-    const qs = rn.lines.filter((l) => {
-      const p = byId(S.products, l.pid);
-      return p.family === fam && p.len === len;
-    });
-    if (!qs.length) return "";
-    return qs.map((l) => `${l.qty}${l.cond !== "GOOD" ? `<sup style="color:#b91c1c">${COND_LABEL[l.cond][0]}</sup>` : ""}`).join("+");
-  };
-  const singles = rn.lines.filter((l) => !byId(S.products, l.pid).len);
-  return printWrap(
-    `<div class="print-sheet land">${sheetHead(rn.no, "كشف دخول حديد / أخشاب")}
-    <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> — الموافق <b class="num">${fmtDate(rn.at)}</b> م</div><div>الكفيل الغارم: <b>${esc(c.guarantor || "—")}</b>${c.guarantorId ? ` · <span class="num">${c.guarantorId}</span>` : ""}</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "—")}</b></div><div>المشروع: <b>${esc(projName(rn.projectId))}</b> · العقد <b class="num">${r.no}</b></div><div>شراء ${box(false)} &nbsp; إيجار ${box(true)}</div></div>
-    <table class="ps-table"><thead><tr><th>صنف / طول</th>${lens.map((l) => `<th class="num">${l.toFixed(2)}</th>`).join("")}<th>ملاحظات</th></tr></thead><tbody>${fams.map((f) => `<tr><td style="font-weight:700;text-align:right">${esc(f)}</td>${lens.map((l) => `<td class="num">${cell(f, l)}</td>`).join("")}<td></td></tr>`).join("")}</tbody></table>
-    ${singles.length ? `<table class="ps-table" style="margin-top:8px"><tr>${singles.map((l) => `<th>${esc(l.name)}</th>`).join("")}</tr><tr>${singles.map((l) => `<td class="num">${l.qty} ${l.cond !== "GOOD" ? `(${COND_LABEL[l.cond]})` : ""}</td>`).join("")}</tr></table>` : ""}
-    <div class="xs" style="margin-top:6px;color:#475569">الرموز: ي = يحتاج صيانة، ت = تالف، م = مفقود. الإجمالي: ${nf0.format(rn.lines.reduce((a, l) => a + l.qty, 0))} قطعة.</div>
-    <div class="ps-sign"><div>مسؤول العدد: ${esc(rn.counter || "")}</div><div>مسؤول البوابة: ${esc(rn.gate || "")}</div><div>السائق: ${esc(rn.driver || "")}<br>مبلغ الصيانة: <b class="num">${nf2.format(rn.fee / 100)}</b> ريال</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`,
-    "#/rentals/" + r.id,
-  );
-});
-
 route("/print/rv/:id", ["payments", "payments.own"], ({ id }) => {
   const p = byId(S.payments, id);
   if (!canSeePayment(ME, p)) throw new DomainError("خارج نطاق صلاحيتك");
@@ -5895,41 +5874,211 @@ route("/print/pn/:id", ["promissory", "dash.seller", "customers.viewAll"], ({ id
   <div class="card card-b"><b>النسخة المرفقة</b>${n.attachment ? `<div class="print-wrap" style="margin-top:10px;padding:12px"><div style="background:#fff;border:2px dashed #94a3b8;border-radius:10px;padding:28px;text-align:center;color:#475569">${ic("doc").replace("<svg", '<svg style="width:40px;height:40px"')}<div>صورة السند لأمر ${esc(n.no)}.pdf</div><div class="xs">يُعرض بعد التحقق من صلاحية المستخدم</div></div></div>` : `<div class="alert warn" style="margin-top:10px">${ic("alert")}<div>لا يوجد مرفق لهذا السند.</div></div>`}</div></div>`;
 });
 
+route("/print/daily/:d", ["daily"], ({ d }) => {
+  const html = ROUTES.find((r) => r.re.test("/daily")).fn({}, { d });
+  return `<div class="content">${pageHead("طباعة اليومية", "", `${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="#/daily?d=${d}">رجوع</a>`)}<div class="print-wrap"><div class="print-sheet land" style="color:var(--text)">${sheetHead(d, "الحركة اليومية للصندوق — فرع المدينة")}<style>.print-sheet .page-head{display:none}</style>${html}</div></div></div>`;
+});
+
+/* ── paper-forms.js ── */
+/* ═══════════ مطابقة النماذج الورقية: كرت حساب الحديد، كرت حساب الأخشاب، كشف دخول الأخشاب (CR-011) ═══════════
+   الأعمدة كما في أوراق المؤسسة حرفيًا (docs/forms وملف «سقالات البرق (3).pdf»). كل عمود يطابق صنفًا بالاسم والطول،
+   وما لا يطابق أي عمود يظهر في عمود «أخرى» حتى لا تضيع أي قطعة. قاعدة الأعمال: BR-053 */
+"use strict";
+
+/* عمود = عنوان + الأصناف التي يجمعها (بالاسم وأحيانًا الطول). الأسماء البديلة لأن الورق يكتب «تايرود/بلته» والنظام «تايبرود/بلتة» */
+const col = (h, fams, len) => ({ h, fams: [].concat(fams), len });
+const STEEL_CARD = [
+  col("برواز البرق", "برواز البرق"),
+  col("مائل", "مائل"),
+  col("افقي", "أفقي"),
+  col("بنطي", "بنطي"),
+  { g: "ماسورة", subs: [col("٣ متر", "ماسورة", 3), col("٦ متر", "ماسورة", 6)] },
+  col("كلبس", "كلبس"),
+  col("ميزانية", ["ميزانية مسننة", "ميزانية"]),
+  col("برواز ١م", ["برواز 1م", "برواز ١م"]),
+  col("بلته", ["بلتة", "بلته"]),
+  { g: "دعامات", subs: [col("٢.٠م", "دعامة", 2), col("٤.٠م", "دعامة", 4), col("٥.٠م", "دعامة", 5)] },
+  { g: "تايرود", subs: [col("سيخ", ["تايبرود", "تايرود", "سيخ"]), col("عصفورة", "عصفورة"), col("بلته", ["بلتة تايرود", "بلته تايرود"])] },
+  col("عامود دائري", ["عامود دائري", "عمود دائري"]),
+  col("خزان", "خزان"),
+  col("قمطة", "قمطة"),
+  col("زرجينة", ["ماكينة زر جينه", "زر جينه", "زرجينة"]),
+];
+const TIMBER_CARD = [
+  // «ج/م» على الورق: معناها ينتظر تأكيد المؤسسة — يظهر عدد البلايود في خلية واحدة تحت العنوانين
+  { g: "بلايود", merged: true, subs: [col("ج", "بلايود"), col("م", "بلايود")] },
+  { g: "مرابيع ط", subs: [col("٣م", "مرابيع 8×8", 3), col("٤م", "مرابيع 8×8", 4)] },
+  { g: "مرابيع ق", subs: [col("١.٠", "مرابيع 8×8", 1), col("١.٥٠", "مرابيع 8×8", 1.5), col("٢.٠", "مرابيع 8×8", 2)] },
+];
+const CARD_DEF = { steel: { title: "كرت حساب — حديد", cols: STEEL_CARD }, timber: { title: "كرت حساب — أخشاب", cols: TIMBER_CARD } };
+
+const timberCatId = () => S.categories.find((c) => c.name === "أخشاب")?.id;
+const isTimber = (pid) => byId(S.products, pid)?.cat === timberCatId();
+const cardOfPid = (pid) => (isTimber(pid) ? "timber" : "steel");
+/** المستند المالي يتبع كرت أصنافه: كله أخشاب → كرت الأخشاب، وغير ذلك → كرت الحديد */
+function cardOfInvoice(inv) {
+  const src = byId(S.sales, inv.refId) || byId(S.rentals, inv.refId);
+  const pids = (src?.lines || []).map((l) => l.pid);
+  return pids.length && pids.every(isTimber) ? "timber" : "steel";
+}
+const leafCols = (cols) => cols.flatMap((c) => (c.subs ? c.subs.map((s) => ({ ...s, merged: c.merged, group: c })) : [c]));
+function colIndexFor(cols, pid) {
+  const p = byId(S.products, pid);
+  const leaves = leafCols(cols);
+  const i = leaves.findIndex((c) => c.fams.includes(p.family) && (c.len == null || c.len === p.len));
+  return i;
+}
+
+/** صفوف الكرت: حركات المعدات (+ تسليم، − رد) لأصناف هذا الكرت فقط، والمبالغ لمستندات هذا الكرت فقط */
+function paperCardRows(cid, pid, card) {
+  const cols = CARD_DEF[card].cols;
+  const n = leafCols(cols).length;
+  const inP = (x) => x.customerId === cid && (!pid || x.projectId === pid);
+  const rows = [];
+  const qtyRow = (lines, sign, getQty) => {
+    const q = Array(n).fill(0),
+      other = {};
+    let any = false;
+    for (const l of lines) {
+      if (cardOfPid(l.pid) !== card) continue;
+      any = true;
+      const i = colIndexFor(cols, l.pid);
+      const v = sign * getQty(l);
+      if (i >= 0) q[i] += v;
+      else other[byId(S.products, l.pid).name] = (other[byId(S.products, l.pid).name] || 0) + v;
+    }
+    return any ? { q, other } : null;
+  };
+  for (const d of S.deliveries.filter((d) => inP(d) && d.kind === "RENTAL")) {
+    const x = qtyRow(d.lines, 1, (l) => l.count);
+    if (x) rows.push({ at: d.at, desc: `تسليم — ${projName(d.projectId)}`, no: d.no, debit: 0, credit: 0, ...x });
+  }
+  for (const r of S.returns.filter(inP)) {
+    const x = qtyRow(r.lines, -1, (l) => l.qty);
+    if (x) rows.push({ at: r.at, desc: `كشف دخول — ${projName(r.projectId)}`, no: r.no, debit: 0, credit: 0, ...x });
+  }
+  for (const i of S.invoices.filter((i) => inP(i) && i.status !== "CANCELLED" && cardOfInvoice(i) === card))
+    rows.push({ at: i.at, desc: i.kind === "SALE" ? "فاتورة بيع" : i.kind === "FEES" ? "فاتورة صيانة/تعويض" : i.periodFrom ? `إيجار ${fmtDate(i.periodFrom)} — ${fmtDate(i.periodTo - DAY)}` : "فاتورة إيجار", no: i.no, debit: i.total, credit: 0 });
+  for (const p of S.payments.filter((p) => p.customerId === cid && p.status !== "VOID")) {
+    const amt = p.allocations.filter((a) => { const inv = byId(S.invoices, a.invoiceId); return (!pid || inv.projectId === pid) && cardOfInvoice(inv) === card; }).reduce((s, a) => s + a.amount, 0);
+    if (amt) rows.push({ at: p.at, desc: `سند قبض — ${METHOD[p.method]}`, no: p.no, debit: 0, credit: amt });
+  }
+  rows.sort((a, b) => a.at - b.at);
+  let bal = 0;
+  for (const r of rows) r.balance = bal += r.debit - r.credit;
+  const tot = Array(n).fill(0),
+    otherTot = {};
+  for (const r of rows) {
+    r.q?.forEach((v, i) => (tot[i] += v));
+    for (const k in r.other || {}) otherTot[k] = (otherTot[k] || 0) + r.other[k];
+  }
+  return { rows, tot, otherTot, balance: bal };
+}
+/** الكرت الافتراضي للعميل: الأخشاب فقط إن لم يتعامل إلا بالأخشاب */
+function defaultCard(cid) {
+  const pids = [...S.deliveries.filter((d) => d.customerId === cid).flatMap((d) => d.lines.map((l) => l.pid))];
+  return pids.length && pids.every(isTimber) ? "timber" : "steel";
+}
+
 route("/print/statement/:id", [], ({ id }, query) => {
   const c = byId(S.customers, id);
   if (!canSeeCustomer(ME, c)) throw new DomainError("خارج نطاق صلاحيتك");
   const pid = query.project || null;
-  const rows = statementRows(id, pid).reverse();
-  // أعمدة الأصناف كما في الكرت الورقي: العائلات التي تعامل بها العميل
-  const famOf = (pidd) => byId(S.products, pidd).family;
-  const famSet = new Set();
-  const famQty = {};
-  for (const d of S.deliveries.filter((d) => d.customerId === id && d.kind === "RENTAL" && (!pid || d.projectId === pid))) for (const l of d.lines) famSet.add(famOf(l.pid));
-  const fams = [...famSet].slice(0, 6);
-  const rowFam = (r) => {
-    const out = {};
-    if (r.link.startsWith("/print/dn/")) for (const l of byId(S.deliveries, r.link.split("/").pop()).lines) out[famOf(l.pid)] = (out[famOf(l.pid)] || 0) + l.count;
-    if (r.link.startsWith("/print/rn/")) for (const l of byId(S.returns, r.link.split("/").pop()).lines) out[famOf(l.pid)] = (out[famOf(l.pid)] || 0) - l.qty;
-    for (const k in out) famQty[k] = (famQty[k] || 0) + out[k];
+  const card = CARD_DEF[query.card] ? query.card : defaultCard(id);
+  const def = CARD_DEF[card];
+  const leaves = leafCols(def.cols);
+  const { rows, tot, otherTot, balance } = paperCardRows(id, pid, card);
+  const hasOther = Object.keys(otherTot).length > 0 || rows.some((r) => r.other && Object.keys(r.other).length);
+  const sgn = (v) => (v ? (v > 0 ? "" : "−") + nf0.format(Math.abs(v)) : "");
+  const otherTxt = (o) => Object.entries(o || {}).filter(([, v]) => v).map(([k, v]) => `${esc(k)} ${sgn(v)}`).join("، ");
+  // خلايا الكميات: البلايود «ج/م» خلية واحدة مدموجة
+  const qtyCells = (q, tag = "td") => {
+    let out = "";
+    for (let i = 0; i < leaves.length; i++) {
+      const L = leaves[i];
+      if (L.merged) {
+        const span = L.group.subs.length;
+        out += `<${tag} class="num" colspan="${span}">${sgn(q[i])}</${tag}>`;
+        i += span - 1;
+      } else out += `<${tag} class="num">${sgn(q[i])}</${tag}>`;
+    }
     return out;
   };
+  const head1 = def.cols.map((cc) => (cc.subs ? `<th colspan="${cc.subs.length}">${cc.g}</th>` : `<th rowspan="2" class="vt">${cc.h}</th>`)).join("");
+  const head2 = def.cols.filter((cc) => cc.subs).map((cc) => cc.subs.map((s) => `<th>${s.h}</th>`).join("")).join("");
+  const rep = byId(S.reps, c.repId)?.name || "—";
+  const other = card === "steel" ? "timber" : "steel";
+  const qs = (k) => `#/print/statement/${id}?card=${k}${pid ? "&project=" + pid : ""}`;
   return printWrap(
-    `<div class="print-sheet land">${sheetHead(c.fileNo ? "ملف " + c.fileNo : c.code, "كرت حساب العميل — معدات ومبالغ")}
-    <div class="ps-fields"><div>رقم الملف: <b class="num">${esc(c.fileNo || c.code)}</b></div><div>اسم المندوب: <b>${esc(byId(S.reps, c.repId)?.name || "—")}</b></div><div>اسم العميل: <b>${esc(c.name)}</b></div><div>تليفون: <b class="num">${c.mobile}</b></div><div>الكفيل الغارم: <b>${esc(c.guarantor || "—")}</b>${c.guarantorId ? ` · <span class="num">${c.guarantorId}</span>` : ""}</div><div>المشروع: <b>${pid ? esc(projName(pid)) : "كل المشاريع"}</b></div></div>
-    <table class="ps-table"><thead><tr>${fams.map((f) => `<th>${esc(f)}</th>`).join("")}<th style="width:28%">البيــان</th><th>التاريخ</th><th>رقم السند</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>${rows
-      .map((r) => {
-        const fq = rowFam(r);
-        return `<tr>${fams.map((f) => `<td class="num">${fq[f] ? (fq[f] > 0 ? "+" : "") + fq[f] : ""}</td>`).join("")}<td style="text-align:right">${esc(r.desc)} <span style="color:#64748b">— ${esc(projName(r.projectId))}</span></td><td class="num">${fmtDate(r.at)}</td><td class="num">${r.no}</td><td class="num">${r.debit ? nf2.format(r.debit / 100) : ""}</td><td class="num">${r.credit ? nf2.format(r.credit / 100) : ""}</td><td class="num"><b>${nf2.format(r.balance / 100)}</b></td></tr>`;
-      })
-      .join("")}</tbody><tfoot><tr>${fams.map((f) => `<th class="num">${famQty[f] || 0}</th>`).join("")}<th colspan="3">الرصيد: المعدات بالعهدة (أعلاه) / المبلغ المستحق ←</th><th colspan="3" class="num">${nf2.format(customerSummary(id, pid).balance / 100)} ر.س</th></tr></tfoot></table>${tplStamp(Date.now())}${sheetFoot()}</div>`,
+    `<div class="print-sheet land">${sheetHead(c.fileNo ? c.fileNo : c.code, def.title)}
+    <div class="ps-fields"><div>رقم الملف: <b class="num">${esc(c.fileNo || c.code)}</b></div><div>اسم المندوب: <b>${esc(rep)}</b></div><div>اسم العميل: <b>${esc(c.name)}</b>${pid ? ` — مشروع ${esc(projName(pid))}` : ""}</div><div>تليفون: <b class="num">${c.mobile}</b></div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b></div><div></div></div>
+    <table class="ps-table card-table"><thead><tr><th rowspan="2">دائن</th><th rowspan="2">مدين</th><th rowspan="2">الرصيد</th><th rowspan="2">رقم السند</th><th rowspan="2">التاريخ</th><th rowspan="2" style="width:16%">البيــان</th>${head1}${hasOther ? '<th rowspan="2">أخرى</th>' : ""}</tr><tr>${head2}</tr></thead>
+    <tbody>${rows.map((r) => `<tr><td class="num">${r.credit ? nf2.format(r.credit / 100) : ""}</td><td class="num">${r.debit ? nf2.format(r.debit / 100) : ""}</td><td class="num">${nf2.format(r.balance / 100)}</td><td class="num">${r.no}</td><td class="num">${fmtDate(r.at)}</td><td style="text-align:right">${esc(r.desc)}</td>${qtyCells(r.q || Array(leaves.length).fill(0))}${hasOther ? `<td style="font-size:11px">${otherTxt(r.other)}</td>` : ""}</tr>`).join("") || `<tr><td colspan="${7 + leaves.length}">لا حركات على هذا الكرت</td></tr>`}</tbody>
+    <tfoot><tr><th colspan="2">الرصيد المستحق</th><th class="num">${nf2.format(balance / 100)}</th><th colspan="3" style="text-align:right">المعدات بالعهدة الآن ←</th>${qtyCells(tot, "th")}${hasOther ? `<th style="font-size:11px">${otherTxt(otherTot)}</th>` : ""}</tr></tfoot></table>
+    <div class="xs" style="margin-top:6px;color:#475569">الكميات: الرقم الموجب تسليم للعميل والسالب مرتجع. ${card === "timber" ? "«بلايود ج/م» تُعرض مجموعة حتى تؤكد المؤسسة معنى العمودين." : "أصناف الحديد غير الموجودة في أعمدة الكرت تظهر في «أخرى»."}</div>
+    ${tplStamp(Date.now())}${sheetFoot()}</div>`,
     "#/customers/" + id + (pid ? "?project=" + pid : ""),
-    "كرت العميل المزدوج: أعمدة كميات الأصناف (كما في الكرت الورقي) بجانب المدين والدائن والرصيد",
+    `<a class="btn sm" href="${qs(other)}">عرض ${CARD_DEF[other].title}</a> — كرت ${card === "steel" ? "الحديد" : "الأخشاب"} كما في الورق: أعمدة الأصناف ثابتة، والمبالغ لمستندات هذا الكرت فقط`,
   );
 });
 
-route("/print/daily/:d", ["daily"], ({ d }) => {
-  const html = ROUTES.find((r) => r.re.test("/daily")).fn({}, { d });
-  return `<div class="content">${pageHead("طباعة اليومية", "", `${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="#/daily?d=${d}">رجوع</a>`)}<div class="print-wrap"><div class="print-sheet land" style="color:var(--text)">${sheetHead(d, "الحركة اليومية للصندوق — فرع المدينة")}<style>.print-sheet .page-head{display:none}</style>${html}</div></div></div>`;
+/* ─── كشف دخول: الأخشاب بنموذجها والحديد بنموذجه، ويُطبعان معًا إن جمع الرد بينهما ─── */
+const SHORT_LENS = [1, 1.5, 2, 2.5],
+  LONG_LENS = [3, 4];
+function timberReturnSheet(rn, c, r) {
+  const lines = rn.lines.filter((l) => isTimber(l.pid));
+  const mr = (len) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family === "مرابيع 8×8" && p.len === len; });
+  const condTxt = (ls) => {
+    const bad = ls.filter((l) => l.cond !== "GOOD");
+    return ls.length ? (bad.length ? bad.map((l) => `${l.qty} ${COND_LABEL[l.cond]}`).join("، ") : "سليم") : "";
+  };
+  const row = (label, ls, len, bold) => {
+    const n = ls.reduce((s, l) => s + l.qty, 0);
+    return `<tr${bold ? ' style="background:#f5f7ff;font-weight:800"' : ""}><td>${label}</td><td class="num">${n || ""}</td><td class="num">${n ? nf2.format(len != null ? n * len : ls.reduce((s, l) => s + l.qty * byId(S.products, l.pid).len, 0)) : ""}</td><td style="font-size:11px">${bold ? "" : condTxt(ls)}</td></tr>`;
+  };
+  const shortLs = SHORT_LENS.flatMap(mr),
+    longLs = LONG_LENS.flatMap(mr);
+  const ply = (cm) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family === "بلايود" && Math.round(p.len * 100) === cm; }).reduce((s, l) => s + l.qty, 0);
+  const otherT = lines.filter((l) => { const p = byId(S.products, l.pid); return !(p.family === "مرابيع 8×8" && [...SHORT_LENS, ...LONG_LENS].includes(p.len)) && p.family !== "بلايود"; });
+  const fmtM = (v) => nf2.format(v);
+  return `<div class="print-sheet">${sheetHead(rn.no, "كشف دخول اخشاب")}
+    <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> هـ</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b></div><div>الموافق: <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b></div><div>شراء ${box(false)} &nbsp; إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>
+    <table class="ps-table"><thead><tr><th rowspan="2">المقياس</th><th colspan="3">مرابيع ٨×٨</th><th rowspan="2" style="width:34%">ملاحظات</th></tr><tr><th>العدد</th><th>الكمية</th><th>الحالة</th></tr></thead>
+    <tbody>${SHORT_LENS.map((L, i) => row(fmtM(L), mr(L), L).replace("</tr>", i === 0 ? `<td rowspan="9" style="text-align:right;vertical-align:top;font-size:12px">${otherT.map((l) => `${esc(byId(S.products, l.pid).name)}: ${l.qty} ${l.cond !== "GOOD" ? COND_LABEL[l.cond] : ""}`).join("<br>")}</td></tr>` : "</tr>")).join("")}
+    ${row("إجمالي القصير", shortLs, null, true)}${LONG_LENS.map((L) => row(nf1(L) + "م", mr(L), L)).join("")}<tr><td style="height:26px"></td><td></td><td></td><td></td></tr>${row("إجمالي الطويل", longLs, null, true)}</tbody></table>
+    <div style="margin-top:10px;font-weight:800;color:#1e3a8a">ملخص إجماليات</div>
+    <table class="ps-table" style="margin-top:4px"><thead><tr><th colspan="2">مرابيــــع</th><th colspan="3">بلايود</th></tr><tr><th>ط</th><th>ق</th><th>٥٠ سم</th><th>٦٠ سم</th><th>٧٠ سم</th></tr></thead>
+    <tbody><tr><td class="num">${longLs.reduce((s, l) => s + l.qty, 0) || ""}</td><td class="num">${shortLs.reduce((s, l) => s + l.qty, 0) || ""}</td><td class="num">${ply(50) || ""}</td><td class="num">${ply(60) || ""}</td><td class="num">${ply(70) || ""}</td></tr></tbody></table>
+    <div class="ps-line" style="margin-top:10px"><span>ملاحظات :</span><b>${rn.fee ? `مبلغ الصيانة ${nf2.format(rn.fee / 100)} ريال` : ""}</b></div>
+    <div class="ps-sign"><div>العدد: ${esc(rn.counter || "")}</div><div>البوابة: ${esc(rn.gate || "")}</div><div>اسم السائق: ${esc(rn.driver || "")}</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
+}
+const nf1 = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
+
+/* كشف دخول حديد: مصفوفة صنف × طول كما في النموذج (أصناف الحديد فقط) */
+function steelReturnSheet(rn, c, r) {
+  const lines = rn.lines.filter((l) => !isTimber(l.pid));
+  const steel = S.products.filter((p) => p.len && !isTimber(p.id));
+  const fams = [...new Set(steel.map((p) => p.family))];
+  const lens = [...new Set(steel.map((p) => p.len))].sort((a, b) => a - b);
+  const cell = (fam, len) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family === fam && p.len === len; }).map((l) => `${l.qty}${l.cond !== "GOOD" ? `<sup style="color:#b91c1c">${COND_LABEL[l.cond][0]}</sup>` : ""}`).join("+");
+  const singles = lines.filter((l) => !byId(S.products, l.pid).len);
+  return `<div class="print-sheet land">${sheetHead(rn.no, "كشف دخول حديد")}
+    <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> — الموافق <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b>${c.guarantorId ? ` · <span class="num">${c.guarantorId}</span>` : ""}</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b> · شراء ${box(false)} إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>
+    <table class="ps-table"><thead><tr><th>صنف / طول</th>${lens.map((l) => `<th class="num">${l.toFixed(2)}</th>`).join("")}<th>ملاحظات</th></tr></thead><tbody>${fams.map((f) => `<tr><td style="font-weight:700;text-align:right">${esc(f)}</td>${lens.map((l) => `<td class="num">${cell(f, l)}</td>`).join("")}<td></td></tr>`).join("")}</tbody></table>
+    ${singles.length ? `<table class="ps-table" style="margin-top:8px"><tr>${singles.map((l) => `<th>${esc(l.name)}</th>`).join("")}</tr><tr>${singles.map((l) => `<td class="num">${l.qty} ${l.cond !== "GOOD" ? `(${COND_LABEL[l.cond]})` : ""}</td>`).join("")}</tr></table>` : ""}
+    <div class="xs" style="margin-top:6px;color:#475569">الرموز: ي = يحتاج صيانة، ت = تالف، م = مفقود. الإجمالي: ${nf0.format(lines.reduce((a, l) => a + l.qty, 0))} قطعة.</div>
+    <div class="ps-sign"><div>مسؤول العدد: ${esc(rn.counter || "")}</div><div>مسؤول البوابة: ${esc(rn.gate || "")}</div><div>السائق: ${esc(rn.driver || "")}<br>مبلغ الصيانة: <b class="num">${nf2.format(rn.fee / 100)}</b> ريال</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
+}
+
+route("/print/rn/:id", [], ({ id }) => {
+  const rn = byId(S.returns, id);
+  const r = byId(S.rentals, rn.rentalId);
+  if (!canSeeRental(ME, r)) throw new DomainError("خارج نطاق صلاحيتك");
+  const c = byId(S.customers, rn.customerId);
+  const hasT = rn.lines.some((l) => isTimber(l.pid)),
+    hasS = rn.lines.some((l) => !isTimber(l.pid));
+  const sheets = `${hasS ? steelReturnSheet(rn, c, r) : ""}${hasT ? timberReturnSheet(rn, c, r) : ""}`;
+  return printWrap(sheets, "#/rentals/" + r.id, hasS && hasT ? "هذا الرد فيه حديد وأخشاب: يُطبع على نموذجين كما في الورق (كشف دخول حديد + كشف دخول اخشاب)" : "");
 });
 
 /* ── pages-reports.js ── */
@@ -7766,6 +7915,22 @@ function runAcceptance() {
     const rentedPast = S.products.reduce((s, p) => s + (past[p.id]?.RENTED || 0), 0);
     const custodyPast = S.movements.filter((m) => m.at < pastDay && m.rentalId && (m.to === "RENTED" || m.from === "RENTED")).reduce((s, m) => s + (m.to === "RENTED" ? m.qty : 0) - (m.from === "RENTED" ? m.qty : 0), 0);
     check(G17, "«بره» قبل 30 يومًا = مجموع العهد عند العملاء في ذلك اليوم", rentedPast === custodyPast && rentedPast >= 0, `${rentedPast} قطعة`);
+
+    /* ١٨. النماذج الورقية: كرت الحديد وكرت الأخشاب وكشف دخول الأخشاب */
+    // قواعد الأعمال: BR-053
+    const G18 = "١٨. كروت الحساب وكشف الدخول كما في الورق";
+    let okSplit = true, okPieces = true;
+    for (const c of S.customers) {
+      const st = paperCardRows(c.id, null, "steel"), tb = paperCardRows(c.id, null, "timber");
+      if (st.balance + tb.balance !== customerSummary(c.id).balance) okSplit = false;
+      const onSite = (card) => S.rentals.filter((r) => r.customerId === c.id).flatMap((r) => r.lines).filter((l) => cardOfPid(l.pid) === card).reduce((a, l) => a + l.delivered - l.returned, 0);
+      const cardTot = (x) => x.tot.reduce((a, v) => a + v, 0) + Object.values(x.otherTot).reduce((a, v) => a + v, 0);
+      if (cardTot(st) !== onSite("steel") || cardTot(tb) !== onSite("timber")) okPieces = false;
+    }
+    check(G18, "رصيد كرت الحديد + رصيد كرت الأخشاب = ذمة العميل (لكل العملاء)", okSplit);
+    check(G18, "عهدة كل كرت (أعمدته + «أخرى») = القطع عند العميل من أصنافه — لا قطعة تضيع", okPieces);
+    const rnT = S.returns.find((x) => x.lines.some((l) => isTimber(l.pid)));
+    check(G18, "كشف الدخول الذي فيه أخشاب يُطبع على نموذج «كشف دخول اخشاب»", !!rnT && timberReturnSheet(rnT, byId(S.customers, rnT.customerId), byId(S.rentals, rnT.rentalId)).includes("إجمالي الطويل"));
 
     /* ١٤. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045

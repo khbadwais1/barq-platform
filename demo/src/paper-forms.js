@@ -1,0 +1,200 @@
+/* ═══════════ مطابقة النماذج الورقية: كرت حساب الحديد، كرت حساب الأخشاب، كشف دخول الأخشاب (CR-011) ═══════════
+   الأعمدة كما في أوراق المؤسسة حرفيًا (docs/forms وملف «سقالات البرق (3).pdf»). كل عمود يطابق صنفًا بالاسم والطول،
+   وما لا يطابق أي عمود يظهر في عمود «أخرى» حتى لا تضيع أي قطعة. قاعدة الأعمال: BR-053 */
+"use strict";
+
+/* عمود = عنوان + الأصناف التي يجمعها (بالاسم وأحيانًا الطول). الأسماء البديلة لأن الورق يكتب «تايرود/بلته» والنظام «تايبرود/بلتة» */
+const col = (h, fams, len) => ({ h, fams: [].concat(fams), len });
+const STEEL_CARD = [
+  col("برواز البرق", "برواز البرق"),
+  col("مائل", "مائل"),
+  col("افقي", "أفقي"),
+  col("بنطي", "بنطي"),
+  { g: "ماسورة", subs: [col("٣ متر", "ماسورة", 3), col("٦ متر", "ماسورة", 6)] },
+  col("كلبس", "كلبس"),
+  col("ميزانية", ["ميزانية مسننة", "ميزانية"]),
+  col("برواز ١م", ["برواز 1م", "برواز ١م"]),
+  col("بلته", ["بلتة", "بلته"]),
+  { g: "دعامات", subs: [col("٢.٠م", "دعامة", 2), col("٤.٠م", "دعامة", 4), col("٥.٠م", "دعامة", 5)] },
+  { g: "تايرود", subs: [col("سيخ", ["تايبرود", "تايرود", "سيخ"]), col("عصفورة", "عصفورة"), col("بلته", ["بلتة تايرود", "بلته تايرود"])] },
+  col("عامود دائري", ["عامود دائري", "عمود دائري"]),
+  col("خزان", "خزان"),
+  col("قمطة", "قمطة"),
+  col("زرجينة", ["ماكينة زر جينه", "زر جينه", "زرجينة"]),
+];
+const TIMBER_CARD = [
+  // «ج/م» على الورق: معناها ينتظر تأكيد المؤسسة — يظهر عدد البلايود في خلية واحدة تحت العنوانين
+  { g: "بلايود", merged: true, subs: [col("ج", "بلايود"), col("م", "بلايود")] },
+  { g: "مرابيع ط", subs: [col("٣م", "مرابيع 8×8", 3), col("٤م", "مرابيع 8×8", 4)] },
+  { g: "مرابيع ق", subs: [col("١.٠", "مرابيع 8×8", 1), col("١.٥٠", "مرابيع 8×8", 1.5), col("٢.٠", "مرابيع 8×8", 2)] },
+];
+const CARD_DEF = { steel: { title: "كرت حساب — حديد", cols: STEEL_CARD }, timber: { title: "كرت حساب — أخشاب", cols: TIMBER_CARD } };
+
+const timberCatId = () => S.categories.find((c) => c.name === "أخشاب")?.id;
+const isTimber = (pid) => byId(S.products, pid)?.cat === timberCatId();
+const cardOfPid = (pid) => (isTimber(pid) ? "timber" : "steel");
+/** المستند المالي يتبع كرت أصنافه: كله أخشاب → كرت الأخشاب، وغير ذلك → كرت الحديد */
+function cardOfInvoice(inv) {
+  const src = byId(S.sales, inv.refId) || byId(S.rentals, inv.refId);
+  const pids = (src?.lines || []).map((l) => l.pid);
+  return pids.length && pids.every(isTimber) ? "timber" : "steel";
+}
+const leafCols = (cols) => cols.flatMap((c) => (c.subs ? c.subs.map((s) => ({ ...s, merged: c.merged, group: c })) : [c]));
+function colIndexFor(cols, pid) {
+  const p = byId(S.products, pid);
+  const leaves = leafCols(cols);
+  const i = leaves.findIndex((c) => c.fams.includes(p.family) && (c.len == null || c.len === p.len));
+  return i;
+}
+
+/** صفوف الكرت: حركات المعدات (+ تسليم، − رد) لأصناف هذا الكرت فقط، والمبالغ لمستندات هذا الكرت فقط */
+function paperCardRows(cid, pid, card) {
+  const cols = CARD_DEF[card].cols;
+  const n = leafCols(cols).length;
+  const inP = (x) => x.customerId === cid && (!pid || x.projectId === pid);
+  const rows = [];
+  const qtyRow = (lines, sign, getQty) => {
+    const q = Array(n).fill(0),
+      other = {};
+    let any = false;
+    for (const l of lines) {
+      if (cardOfPid(l.pid) !== card) continue;
+      any = true;
+      const i = colIndexFor(cols, l.pid);
+      const v = sign * getQty(l);
+      if (i >= 0) q[i] += v;
+      else other[byId(S.products, l.pid).name] = (other[byId(S.products, l.pid).name] || 0) + v;
+    }
+    return any ? { q, other } : null;
+  };
+  for (const d of S.deliveries.filter((d) => inP(d) && d.kind === "RENTAL")) {
+    const x = qtyRow(d.lines, 1, (l) => l.count);
+    if (x) rows.push({ at: d.at, desc: `تسليم — ${projName(d.projectId)}`, no: d.no, debit: 0, credit: 0, ...x });
+  }
+  for (const r of S.returns.filter(inP)) {
+    const x = qtyRow(r.lines, -1, (l) => l.qty);
+    if (x) rows.push({ at: r.at, desc: `كشف دخول — ${projName(r.projectId)}`, no: r.no, debit: 0, credit: 0, ...x });
+  }
+  for (const i of S.invoices.filter((i) => inP(i) && i.status !== "CANCELLED" && cardOfInvoice(i) === card))
+    rows.push({ at: i.at, desc: i.kind === "SALE" ? "فاتورة بيع" : i.kind === "FEES" ? "فاتورة صيانة/تعويض" : i.periodFrom ? `إيجار ${fmtDate(i.periodFrom)} — ${fmtDate(i.periodTo - DAY)}` : "فاتورة إيجار", no: i.no, debit: i.total, credit: 0 });
+  for (const p of S.payments.filter((p) => p.customerId === cid && p.status !== "VOID")) {
+    const amt = p.allocations.filter((a) => { const inv = byId(S.invoices, a.invoiceId); return (!pid || inv.projectId === pid) && cardOfInvoice(inv) === card; }).reduce((s, a) => s + a.amount, 0);
+    if (amt) rows.push({ at: p.at, desc: `سند قبض — ${METHOD[p.method]}`, no: p.no, debit: 0, credit: amt });
+  }
+  rows.sort((a, b) => a.at - b.at);
+  let bal = 0;
+  for (const r of rows) r.balance = bal += r.debit - r.credit;
+  const tot = Array(n).fill(0),
+    otherTot = {};
+  for (const r of rows) {
+    r.q?.forEach((v, i) => (tot[i] += v));
+    for (const k in r.other || {}) otherTot[k] = (otherTot[k] || 0) + r.other[k];
+  }
+  return { rows, tot, otherTot, balance: bal };
+}
+/** الكرت الافتراضي للعميل: الأخشاب فقط إن لم يتعامل إلا بالأخشاب */
+function defaultCard(cid) {
+  const pids = [...S.deliveries.filter((d) => d.customerId === cid).flatMap((d) => d.lines.map((l) => l.pid))];
+  return pids.length && pids.every(isTimber) ? "timber" : "steel";
+}
+
+route("/print/statement/:id", [], ({ id }, query) => {
+  const c = byId(S.customers, id);
+  if (!canSeeCustomer(ME, c)) throw new DomainError("خارج نطاق صلاحيتك");
+  const pid = query.project || null;
+  const card = CARD_DEF[query.card] ? query.card : defaultCard(id);
+  const def = CARD_DEF[card];
+  const leaves = leafCols(def.cols);
+  const { rows, tot, otherTot, balance } = paperCardRows(id, pid, card);
+  const hasOther = Object.keys(otherTot).length > 0 || rows.some((r) => r.other && Object.keys(r.other).length);
+  const sgn = (v) => (v ? (v > 0 ? "" : "−") + nf0.format(Math.abs(v)) : "");
+  const otherTxt = (o) => Object.entries(o || {}).filter(([, v]) => v).map(([k, v]) => `${esc(k)} ${sgn(v)}`).join("، ");
+  // خلايا الكميات: البلايود «ج/م» خلية واحدة مدموجة
+  const qtyCells = (q, tag = "td") => {
+    let out = "";
+    for (let i = 0; i < leaves.length; i++) {
+      const L = leaves[i];
+      if (L.merged) {
+        const span = L.group.subs.length;
+        out += `<${tag} class="num" colspan="${span}">${sgn(q[i])}</${tag}>`;
+        i += span - 1;
+      } else out += `<${tag} class="num">${sgn(q[i])}</${tag}>`;
+    }
+    return out;
+  };
+  const head1 = def.cols.map((cc) => (cc.subs ? `<th colspan="${cc.subs.length}">${cc.g}</th>` : `<th rowspan="2" class="vt">${cc.h}</th>`)).join("");
+  const head2 = def.cols.filter((cc) => cc.subs).map((cc) => cc.subs.map((s) => `<th>${s.h}</th>`).join("")).join("");
+  const rep = byId(S.reps, c.repId)?.name || "—";
+  const other = card === "steel" ? "timber" : "steel";
+  const qs = (k) => `#/print/statement/${id}?card=${k}${pid ? "&project=" + pid : ""}`;
+  return printWrap(
+    `<div class="print-sheet land">${sheetHead(c.fileNo ? c.fileNo : c.code, def.title)}
+    <div class="ps-fields"><div>رقم الملف: <b class="num">${esc(c.fileNo || c.code)}</b></div><div>اسم المندوب: <b>${esc(rep)}</b></div><div>اسم العميل: <b>${esc(c.name)}</b>${pid ? ` — مشروع ${esc(projName(pid))}` : ""}</div><div>تليفون: <b class="num">${c.mobile}</b></div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b></div><div></div></div>
+    <table class="ps-table card-table"><thead><tr><th rowspan="2">دائن</th><th rowspan="2">مدين</th><th rowspan="2">الرصيد</th><th rowspan="2">رقم السند</th><th rowspan="2">التاريخ</th><th rowspan="2" style="width:16%">البيــان</th>${head1}${hasOther ? '<th rowspan="2">أخرى</th>' : ""}</tr><tr>${head2}</tr></thead>
+    <tbody>${rows.map((r) => `<tr><td class="num">${r.credit ? nf2.format(r.credit / 100) : ""}</td><td class="num">${r.debit ? nf2.format(r.debit / 100) : ""}</td><td class="num">${nf2.format(r.balance / 100)}</td><td class="num">${r.no}</td><td class="num">${fmtDate(r.at)}</td><td style="text-align:right">${esc(r.desc)}</td>${qtyCells(r.q || Array(leaves.length).fill(0))}${hasOther ? `<td style="font-size:11px">${otherTxt(r.other)}</td>` : ""}</tr>`).join("") || `<tr><td colspan="${7 + leaves.length}">لا حركات على هذا الكرت</td></tr>`}</tbody>
+    <tfoot><tr><th colspan="2">الرصيد المستحق</th><th class="num">${nf2.format(balance / 100)}</th><th colspan="3" style="text-align:right">المعدات بالعهدة الآن ←</th>${qtyCells(tot, "th")}${hasOther ? `<th style="font-size:11px">${otherTxt(otherTot)}</th>` : ""}</tr></tfoot></table>
+    <div class="xs" style="margin-top:6px;color:#475569">الكميات: الرقم الموجب تسليم للعميل والسالب مرتجع. ${card === "timber" ? "«بلايود ج/م» تُعرض مجموعة حتى تؤكد المؤسسة معنى العمودين." : "أصناف الحديد غير الموجودة في أعمدة الكرت تظهر في «أخرى»."}</div>
+    ${tplStamp(Date.now())}${sheetFoot()}</div>`,
+    "#/customers/" + id + (pid ? "?project=" + pid : ""),
+    `<a class="btn sm" href="${qs(other)}">عرض ${CARD_DEF[other].title}</a> — كرت ${card === "steel" ? "الحديد" : "الأخشاب"} كما في الورق: أعمدة الأصناف ثابتة، والمبالغ لمستندات هذا الكرت فقط`,
+  );
+});
+
+/* ─── كشف دخول: الأخشاب بنموذجها والحديد بنموذجه، ويُطبعان معًا إن جمع الرد بينهما ─── */
+const SHORT_LENS = [1, 1.5, 2, 2.5],
+  LONG_LENS = [3, 4];
+function timberReturnSheet(rn, c, r) {
+  const lines = rn.lines.filter((l) => isTimber(l.pid));
+  const mr = (len) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family === "مرابيع 8×8" && p.len === len; });
+  const condTxt = (ls) => {
+    const bad = ls.filter((l) => l.cond !== "GOOD");
+    return ls.length ? (bad.length ? bad.map((l) => `${l.qty} ${COND_LABEL[l.cond]}`).join("، ") : "سليم") : "";
+  };
+  const row = (label, ls, len, bold) => {
+    const n = ls.reduce((s, l) => s + l.qty, 0);
+    return `<tr${bold ? ' style="background:#f5f7ff;font-weight:800"' : ""}><td>${label}</td><td class="num">${n || ""}</td><td class="num">${n ? nf2.format(len != null ? n * len : ls.reduce((s, l) => s + l.qty * byId(S.products, l.pid).len, 0)) : ""}</td><td style="font-size:11px">${bold ? "" : condTxt(ls)}</td></tr>`;
+  };
+  const shortLs = SHORT_LENS.flatMap(mr),
+    longLs = LONG_LENS.flatMap(mr);
+  const ply = (cm) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family === "بلايود" && Math.round(p.len * 100) === cm; }).reduce((s, l) => s + l.qty, 0);
+  const otherT = lines.filter((l) => { const p = byId(S.products, l.pid); return !(p.family === "مرابيع 8×8" && [...SHORT_LENS, ...LONG_LENS].includes(p.len)) && p.family !== "بلايود"; });
+  const fmtM = (v) => nf2.format(v);
+  return `<div class="print-sheet">${sheetHead(rn.no, "كشف دخول اخشاب")}
+    <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> هـ</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b></div><div>الموافق: <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b></div><div>شراء ${box(false)} &nbsp; إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>
+    <table class="ps-table"><thead><tr><th rowspan="2">المقياس</th><th colspan="3">مرابيع ٨×٨</th><th rowspan="2" style="width:34%">ملاحظات</th></tr><tr><th>العدد</th><th>الكمية</th><th>الحالة</th></tr></thead>
+    <tbody>${SHORT_LENS.map((L, i) => row(fmtM(L), mr(L), L).replace("</tr>", i === 0 ? `<td rowspan="9" style="text-align:right;vertical-align:top;font-size:12px">${otherT.map((l) => `${esc(byId(S.products, l.pid).name)}: ${l.qty} ${l.cond !== "GOOD" ? COND_LABEL[l.cond] : ""}`).join("<br>")}</td></tr>` : "</tr>")).join("")}
+    ${row("إجمالي القصير", shortLs, null, true)}${LONG_LENS.map((L) => row(nf1(L) + "م", mr(L), L)).join("")}<tr><td style="height:26px"></td><td></td><td></td><td></td></tr>${row("إجمالي الطويل", longLs, null, true)}</tbody></table>
+    <div style="margin-top:10px;font-weight:800;color:#1e3a8a">ملخص إجماليات</div>
+    <table class="ps-table" style="margin-top:4px"><thead><tr><th colspan="2">مرابيــــع</th><th colspan="3">بلايود</th></tr><tr><th>ط</th><th>ق</th><th>٥٠ سم</th><th>٦٠ سم</th><th>٧٠ سم</th></tr></thead>
+    <tbody><tr><td class="num">${longLs.reduce((s, l) => s + l.qty, 0) || ""}</td><td class="num">${shortLs.reduce((s, l) => s + l.qty, 0) || ""}</td><td class="num">${ply(50) || ""}</td><td class="num">${ply(60) || ""}</td><td class="num">${ply(70) || ""}</td></tr></tbody></table>
+    <div class="ps-line" style="margin-top:10px"><span>ملاحظات :</span><b>${rn.fee ? `مبلغ الصيانة ${nf2.format(rn.fee / 100)} ريال` : ""}</b></div>
+    <div class="ps-sign"><div>العدد: ${esc(rn.counter || "")}</div><div>البوابة: ${esc(rn.gate || "")}</div><div>اسم السائق: ${esc(rn.driver || "")}</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
+}
+const nf1 = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
+
+/* كشف دخول حديد: مصفوفة صنف × طول كما في النموذج (أصناف الحديد فقط) */
+function steelReturnSheet(rn, c, r) {
+  const lines = rn.lines.filter((l) => !isTimber(l.pid));
+  const steel = S.products.filter((p) => p.len && !isTimber(p.id));
+  const fams = [...new Set(steel.map((p) => p.family))];
+  const lens = [...new Set(steel.map((p) => p.len))].sort((a, b) => a - b);
+  const cell = (fam, len) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family === fam && p.len === len; }).map((l) => `${l.qty}${l.cond !== "GOOD" ? `<sup style="color:#b91c1c">${COND_LABEL[l.cond][0]}</sup>` : ""}`).join("+");
+  const singles = lines.filter((l) => !byId(S.products, l.pid).len);
+  return `<div class="print-sheet land">${sheetHead(rn.no, "كشف دخول حديد")}
+    <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> — الموافق <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b>${c.guarantorId ? ` · <span class="num">${c.guarantorId}</span>` : ""}</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b> · شراء ${box(false)} إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>
+    <table class="ps-table"><thead><tr><th>صنف / طول</th>${lens.map((l) => `<th class="num">${l.toFixed(2)}</th>`).join("")}<th>ملاحظات</th></tr></thead><tbody>${fams.map((f) => `<tr><td style="font-weight:700;text-align:right">${esc(f)}</td>${lens.map((l) => `<td class="num">${cell(f, l)}</td>`).join("")}<td></td></tr>`).join("")}</tbody></table>
+    ${singles.length ? `<table class="ps-table" style="margin-top:8px"><tr>${singles.map((l) => `<th>${esc(l.name)}</th>`).join("")}</tr><tr>${singles.map((l) => `<td class="num">${l.qty} ${l.cond !== "GOOD" ? `(${COND_LABEL[l.cond]})` : ""}</td>`).join("")}</tr></table>` : ""}
+    <div class="xs" style="margin-top:6px;color:#475569">الرموز: ي = يحتاج صيانة، ت = تالف، م = مفقود. الإجمالي: ${nf0.format(lines.reduce((a, l) => a + l.qty, 0))} قطعة.</div>
+    <div class="ps-sign"><div>مسؤول العدد: ${esc(rn.counter || "")}</div><div>مسؤول البوابة: ${esc(rn.gate || "")}</div><div>السائق: ${esc(rn.driver || "")}<br>مبلغ الصيانة: <b class="num">${nf2.format(rn.fee / 100)}</b> ريال</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
+}
+
+route("/print/rn/:id", [], ({ id }) => {
+  const rn = byId(S.returns, id);
+  const r = byId(S.rentals, rn.rentalId);
+  if (!canSeeRental(ME, r)) throw new DomainError("خارج نطاق صلاحيتك");
+  const c = byId(S.customers, rn.customerId);
+  const hasT = rn.lines.some((l) => isTimber(l.pid)),
+    hasS = rn.lines.some((l) => !isTimber(l.pid));
+  const sheets = `${hasS ? steelReturnSheet(rn, c, r) : ""}${hasT ? timberReturnSheet(rn, c, r) : ""}`;
+  return printWrap(sheets, "#/rentals/" + r.id, hasS && hasT ? "هذا الرد فيه حديد وأخشاب: يُطبع على نموذجين كما في الورق (كشف دخول حديد + كشف دخول اخشاب)" : "");
+});

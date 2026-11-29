@@ -295,6 +295,21 @@ function runAcceptance() {
     const payToday = recordPayment({ customerId: invOpen.customerId, allocations: [{ invoiceId: invOpen.id, amount: 100 }], method: "CASH", accountId: "a-cash", idemKey: "acc-after-close" }, fin);
     check(G16, "عمليات اليوم مسموحة بعد الإقفال، وإعادة الفتح تحتاج سببًا وتُسجَّل", !!payToday && !!expectErr(() => reopenPeriod("", U("sulaiman"))) && reopenPeriod("تصحيح اختبار", U("sulaiman")) === null && S.audit.some((a) => a.action === "PERIOD_REOPEN"));
 
+    /* ١٧. المخزون كما في تاريخ */
+    // قواعد الأعمال: BR-052
+    const G17 = "١٧. المخزون كما في تاريخ (داخل المستودع / بره عند العملاء)";
+    const nowAll = balancesAsOf(Infinity);
+    check(G17, "رصيد «كما في اليوم» من الدفتر = الرصيد الحالي لكل صنف", S.products.every((p) => STATES.every((k) => (nowAll[p.id]?.[k] || 0) === balAll(p.id)[k])));
+    const sAt = r1.sale.at;
+    const beforeSale = balancesAsOf(sAt, "w1")[frame.id].AVAILABLE,
+      afterSale = balancesAsOf(sAt + 1, "w1")[frame.id].AVAILABLE;
+    check(G17, "قبل بيع 3 إطارات كان المتاح أكثر بـ 3، وبعده أقل بـ 3", beforeSale - afterSale === 3, `${beforeSale} ← ${afterSale}`);
+    const pastDay = dayStart(dayNo(Date.now()) - 30);
+    const past = balancesAsOf(pastDay);
+    const rentedPast = S.products.reduce((s, p) => s + (past[p.id]?.RENTED || 0), 0);
+    const custodyPast = S.movements.filter((m) => m.at < pastDay && m.rentalId && (m.to === "RENTED" || m.from === "RENTED")).reduce((s, m) => s + (m.to === "RENTED" ? m.qty : 0) - (m.from === "RENTED" ? m.qty : 0), 0);
+    check(G17, "«بره» قبل 30 يومًا = مجموع العهد عند العملاء في ذلك اليوم", rentedPast === custodyPast && rentedPast >= 0, `${rentedPast} قطعة`);
+
     /* ١٤. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
     const G14 = "١٤. النسخ الاحتياطي والاستعادة";

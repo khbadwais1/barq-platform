@@ -2,18 +2,18 @@
 
 - المشروع: barq-platform
 - مستوى الإلزام: **T3**
-- التاريخ: 2026-11-29T12:16:20.386Z
-- الإصدار: f7ec3e0
+- التاريخ: 2026-11-29T12:34:47.809Z
+- الإصدار: dbf557c
 - الأداة: scripts/quality-gates.mjs (حزمة 3 TECH الرسمية غير مثبتة)
 
 | البوابة | الاسم | الحالة | الدليل |
 |---|---|---|---|
 | G01 | Build | PASS | next build exit 0 |
 | G02 | Lint | PASS | eslint exit 0 (src)؛ نسخة العرض: node --check |
-| G03 | Secret Scan | PASS | 91 ملفًا متتبعًا بلا أسرار |
+| G03 | Secret Scan | PASS | 93 ملفًا متتبعًا بلا أسرار |
 | G04 | Dependency Scan | PASS | critical 0, high 0, moderate 0, low 0 |
 | G05 | Type Check | PASS | tsc --noEmit exit 0 |
-| G06 | Tests | PASS | unit 14 passed; demo acceptance 105/105; crawl 960 pages; fuzz invariant failures 0 |
+| G06 | Tests | PASS | unit 14 passed; demo acceptance 106/106; crawl 888 pages; fuzz invariant failures 0 |
 | G07 | Business Rule Coverage | PASS | 27 قاعدة، لكل منها اختبار |
 | G08 | SAST | PASS | eslint-plugin-security: 0 errors, 4 warnings (مراجعة في SECURITY.md) |
 | G09 | Migration Check | PASS | schema valid؛ كل الترحيلات طُبّقت على قاعدة جديدة فارغة ثم حُذفت |

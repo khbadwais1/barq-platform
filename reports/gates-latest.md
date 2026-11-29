@@ -2,15 +2,15 @@
 
 - المشروع: barq-platform
 - مستوى الإلزام: **T3**
-- التاريخ: 2026-11-29T12:48:32.401Z
-- الإصدار: ee02a8f
+- التاريخ: 2026-11-29T14:45:12.713Z
+- الإصدار: 80a3f65
 - الأداة: scripts/quality-gates.mjs (حزمة 3 TECH الرسمية غير مثبتة)
 
 | البوابة | الاسم | الحالة | الدليل |
 |---|---|---|---|
 | G01 | Build | PASS | next build exit 0 |
 | G02 | Lint | PASS | eslint exit 0 (src)؛ نسخة العرض: node --check |
-| G03 | Secret Scan | PASS | 93 ملفًا متتبعًا بلا أسرار |
+| G03 | Secret Scan | PASS | 94 ملفًا متتبعًا بلا أسرار |
 | G04 | Dependency Scan | PASS | critical 0, high 0, moderate 0, low 0 |
 | G05 | Type Check | PASS | tsc --noEmit exit 0 |
 | G06 | Tests | PASS | unit 14 passed; demo acceptance 114/114; crawl 896 pages; fuzz invariant failures 0 |
@@ -18,7 +18,7 @@
 | G08 | SAST | PASS | eslint-plugin-security: 0 errors, 4 warnings (مراجعة في SECURITY.md) |
 | G09 | Migration Check | PASS | schema valid؛ كل الترحيلات طُبّقت على قاعدة جديدة فارغة ثم حُذفت |
 | G10 | API Contract | N/A | لا توجد واجهات API منشورة بعد |
-| G11 | E2E | PASS | Playwright: 15 passed (دخول كل دور، 403، بيع 345 وتحصيل من نافذة أخرى، PDF، القبول، الجوال 390) |
+| G11 | E2E | PASS | Playwright: 20 passed (دخول كل دور، 403، بيع 345 وتحصيل من نافذة أخرى، PDF، القبول، الجوال 390) |
 | G12 | AI Eval | N/A | لا توجد ميزات ذكاء اصطناعي في النظام |
 | G13 | Architecture Plan | PASS | المخطط معتمد |
 

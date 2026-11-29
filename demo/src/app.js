@@ -651,7 +651,13 @@ Object.assign(ACTIONS, {
   periodFrom: (el) => setRange(el.value, null),
   periodTo: (el) => setRange(null, el.value),
   gsearch: (el) => ((UI.search = el.value), render()),
-  closeSearch: () => (UI.search = ""),
+  // نتيجة البحث رابط: نغلق البحث ثم ننتقل (المعالج العام يمنع الانتقال الافتراضي للروابط ذات الإجراء)
+  closeSearch: (el) => {
+    UI.search = "";
+    const s = document.getElementById("gsearch");
+    if (s) s.value = "";
+    go(el.getAttribute("href").replace(/^#/, ""));
+  },
   readNotif: (el) => {
     S.readNotifs[ME.id + el.dataset.k] = true;
     UI.menu = null;

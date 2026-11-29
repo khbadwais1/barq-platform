@@ -23,8 +23,8 @@ const STEEL_CARD = [
   col("زرجينة", ["ماكينة زر جينه", "زر جينه", "زرجينة"]),
 ];
 const TIMBER_CARD = [
-  // «ج/م» على الورق: معناها ينتظر تأكيد المؤسسة — يظهر عدد البلايود في خلية واحدة تحت العنوانين
-  { g: "بلايود", merged: true, subs: [col("ج", "بلايود"), col("م", "بلايود")] },
+  // ج = جديد، م = مستعمل، ووجه واحد (تأكيد خالد 2026-11-29)
+  { g: "بلايود", subs: [col("ج", "بلايود جديد"), col("م", "بلايود مستعمل"), col("وجه واحد", "بلايود وجه واحد")] },
   { g: "مرابيع ط", subs: [col("٣م", "مرابيع 8×8", 3), col("٤م", "مرابيع 8×8", 4)] },
   { g: "مرابيع ق", subs: [col("١.٠", "مرابيع 8×8", 1), col("١.٥٠", "مرابيع 8×8", 1.5), col("٢.٠", "مرابيع 8×8", 2)] },
 ];
@@ -133,7 +133,7 @@ route("/print/statement/:id", [], ({ id }, query) => {
     <table class="ps-table card-table"><thead><tr><th rowspan="2">دائن</th><th rowspan="2">مدين</th><th rowspan="2">الرصيد</th><th rowspan="2">رقم السند</th><th rowspan="2">التاريخ</th><th rowspan="2" style="width:16%">البيــان</th>${head1}${hasOther ? '<th rowspan="2">أخرى</th>' : ""}</tr><tr>${head2}</tr></thead>
     <tbody>${rows.map((r) => `<tr><td class="num">${r.credit ? nf2.format(r.credit / 100) : ""}</td><td class="num">${r.debit ? nf2.format(r.debit / 100) : ""}</td><td class="num">${nf2.format(r.balance / 100)}</td><td class="num">${r.no}</td><td class="num">${fmtDate(r.at)}</td><td style="text-align:right">${esc(r.desc)}</td>${qtyCells(r.q || Array(leaves.length).fill(0))}${hasOther ? `<td style="font-size:11px">${otherTxt(r.other)}</td>` : ""}</tr>`).join("") || `<tr><td colspan="${7 + leaves.length}">لا حركات على هذا الكرت</td></tr>`}</tbody>
     <tfoot><tr><th colspan="2">الرصيد المستحق</th><th class="num">${nf2.format(balance / 100)}</th><th colspan="3" style="text-align:right">المعدات بالعهدة الآن ←</th>${qtyCells(tot, "th")}${hasOther ? `<th style="font-size:11px">${otherTxt(otherTot)}</th>` : ""}</tr></tfoot></table>
-    <div class="xs" style="margin-top:6px;color:#475569">الكميات: الرقم الموجب تسليم للعميل والسالب مرتجع. ${card === "timber" ? "«بلايود ج/م» تُعرض مجموعة حتى تؤكد المؤسسة معنى العمودين." : "أصناف الحديد غير الموجودة في أعمدة الكرت تظهر في «أخرى»."}</div>
+    <div class="xs" style="margin-top:6px;color:#475569">الكميات: الرقم الموجب تسليم للعميل والسالب مرتجع. ${card === "timber" ? "بلايود: ج = جديد، م = مستعمل." : "أصناف الحديد غير الموجودة في أعمدة الكرت تظهر في «أخرى»."}</div>
     ${tplStamp(Date.now())}${sheetFoot()}</div>`,
     "#/customers/" + id + (pid ? "?project=" + pid : ""),
     `<a class="btn sm" href="${qs(other)}">عرض ${CARD_DEF[other].title}</a> — كرت ${card === "steel" ? "الحديد" : "الأخشاب"} كما في الورق: أعمدة الأصناف ثابتة، والمبالغ لمستندات هذا الكرت فقط`,
@@ -156,8 +156,8 @@ function timberReturnSheet(rn, c, r) {
   };
   const shortLs = SHORT_LENS.flatMap(mr),
     longLs = LONG_LENS.flatMap(mr);
-  const ply = (cm) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family === "بلايود" && Math.round(p.len * 100) === cm; }).reduce((s, l) => s + l.qty, 0);
-  const otherT = lines.filter((l) => { const p = byId(S.products, l.pid); return !(p.family === "مرابيع 8×8" && [...SHORT_LENS, ...LONG_LENS].includes(p.len)) && p.family !== "بلايود"; });
+  const ply = (cm) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family.startsWith("بلايود") && Math.round(p.len * 100) === cm; }).reduce((s, l) => s + l.qty, 0);
+  const otherT = lines.filter((l) => { const p = byId(S.products, l.pid); return !(p.family === "مرابيع 8×8" && [...SHORT_LENS, ...LONG_LENS].includes(p.len)) && !p.family.startsWith("بلايود"); });
   const fmtM = (v) => nf2.format(v);
   return `<div class="print-sheet">${sheetHead(rn.no, "كشف دخول اخشاب")}
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> هـ</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b></div><div>الموافق: <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b></div><div>شراء ${box(false)} &nbsp; إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>

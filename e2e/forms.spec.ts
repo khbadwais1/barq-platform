@@ -27,7 +27,7 @@ test("كرت الحديد وكرت الأخشاب بأعمدة الورق، وك
   await page.getByRole("link", { name: /كرت حساب — أخشاب/ }).click();
   const timber = page.locator(".print-sheet");
   await expect(timber).toContainText("كرت حساب — أخشاب");
-  for (const h of ["بلايود", "مرابيع ط", "مرابيع ق"]) await expect(timber).toContainText(h);
+  for (const h of ["بلايود", "وجه واحد", "مرابيع ط", "مرابيع ق", "ج = جديد، م = مستعمل"]) await expect(timber).toContainText(h);
 
   await page.goto(`/#/print/rn/${ids.rn}`);
   const rn = page.locator(".print-sheet").last();

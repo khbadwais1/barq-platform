@@ -28,7 +28,7 @@ test("المالك ينزّل Excel ونسخة كاملة ثم يستعيدها"
   expect(backup.format).toBe("barq-backup");
 
   // ملف معدّل يُرفض
-  await page.locator("#bk-file").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from(text.replace('"version":6', '"version":5')) });
+  await page.locator("#bk-file").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from(text.replace(/"version":\d+/, '"version":5')) });
   await expect(page.locator(".toast").last()).toContainText("إصدار");
 
   // الاستعادة من الملف الصحيح

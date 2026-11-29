@@ -324,6 +324,16 @@ function runAcceptance() {
     }
     check(G18, "رصيد كرت الحديد + رصيد كرت الأخشاب = ذمة العميل (لكل العملاء)", okSplit);
     check(G18, "عهدة كل كرت (أعمدته + «أخرى») = القطع عند العميل من أصنافه — لا قطعة تضيع", okPieces);
+    const plyCols = leafCols(TIMBER_CARD).filter((c) => c.group?.g === "بلايود").map((c) => c.h + "=" + c.fams[0]).join("، ");
+    check(G18, "كرت الأخشاب: بلايود ج = جديد، م = مستعمل، ووجه واحد — كل نوع عمود", plyCols === "ج=بلايود جديد، م=بلايود مستعمل، وجه واحد=بلايود وجه واحد", plyCols);
+    check(G18, "أصناف الورق موجودة في القائمة: برواز 1م، خزان، قمطة، عامود دائري، وبلايود مستعمل ووجه واحد", ["برواز 1م", "خزان", "قمطة", "عامود دائري", "بلايود مستعمل", "بلايود وجه واحد"].every((f) => S.products.some((x) => x.family === f)));
+    const old = JSON.parse(JSON.stringify(S));
+    old.version = 6;
+    old.products = old.products.filter((x) => !["برواز 1م", "خزان", "قمطة", "عامود دائري", "بلايود مستعمل", "بلايود وجه واحد"].includes(x.family));
+    for (const x of old.products) if (x.family === "بلايود جديد") { x.family = "بلايود"; x.name = x.name.replace("بلايود جديد", "بلايود"); }
+    const nOld = old.products.length, movN = old.movements.length;
+    const mig = migrateState(old);
+    check(G18, "بيانات محفوظة قديمة (إصدار 6) تُرقّى بلا فقد: البلايود يصير «جديد» وتُضاف الأصناف الجديدة برصيد صفر", mig.version === 7 && !mig.products.some((x) => x.family === "بلايود") && mig.products.length === nOld + buildProducts().filter((x) => x.late).length && mig.movements.length === movN && new Set(mig.products.map((x) => x.id)).size === mig.products.length, `${nOld} ← ${mig.products.length}`);
     const rnT = S.returns.find((x) => x.lines.some((l) => isTimber(l.pid)));
     check(G18, "كشف الدخول الذي فيه أخشاب يُطبع على نموذج «كشف دخول اخشاب»", !!rnT && timberReturnSheet(rnT, byId(S.customers, rnT.customerId), byId(S.rentals, rnT.rentalId)).includes("إجمالي الطويل"));
 

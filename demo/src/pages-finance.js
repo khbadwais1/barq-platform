@@ -343,17 +343,21 @@ Object.assign(ACTIONS, {
 route("/approvals", ["*"], () => {
   const pending = S.approvals.filter((a) => a.status === "PENDING").sort((a, b) => b.at - a.at);
   const done = S.approvals.filter((a) => a.status !== "PENDING").sort((a, b) => b.decidedAt - a.decidedAt);
-  const TYPE = { EXPENSE: "مصروف فوق الحد", SALE_DISCOUNT: "خصم فوق صلاحية البائع" };
+  const TYPE = { EXPENSE: "مصروف فوق الحد", SALE_DISCOUNT: "خصم فوق صلاحية البائع", JOURNAL: "قيد يومية يدوي" };
   const impact = (a) => {
     if (a.type === "EXPENSE") {
       const e = byId(S.expenses, a.entityId);
       return `عند الاعتماد: يُخصم ${money(e.amount)} مرة واحدة من <b>${esc(accName(e.accountId))}</b> (الرصيد الآن ${money(accountBalance(e.accountId))}). عند الرفض: لا أثر.`;
     }
+    if (a.type === "JOURNAL") {
+      const e = byId(S.ledger.entries, a.entityId);
+      return `عند الاعتماد: يُرحّل القيد ${esc(e.no)} (${e.lines.map((l) => esc(accLabel(l.acc)) + " " + (l.dr ? "مدين " + money(l.dr) : "دائن " + money(l.cr))).join("، ")}). عند الرفض: لا أثر.`;
+    }
     const s = byId(S.sales, a.entityId);
     return `عند الاعتماد: يُخصم المخزون وتصدر فاتورة ${money(s.total)} على ${esc(custName(s.customerId))}. عند الرفض: يُلغى البيع دون أثر.`;
   };
   return `${pageHead("مركز الموافقات", "كل قرار يحفظ الأثر قبل/بعد ومن نفّذه ومتى — ولا يتكرر أثره لو أُرسل مرتين")}
-  <div class="grid g2">${pending.map((a) => `<div class="card card-b"><div class="row between"><span class="chip">${TYPE[a.type]}</span><span class="xs muted num">${fmtDT(a.at)}</span></div><div class="bold" style="margin:8px 0">${esc(a.summary)}</div><div class="small muted">طلبه: ${esc(userName(a.requestedBy))} · <a class="link" href="#/${a.type === "EXPENSE" ? "expenses" : "sales/" + a.entityId}">فتح المستند</a></div><div class="alert info" style="margin-top:8px">${ic("info")}<div>${impact(a)}</div></div><div class="field" style="margin-top:10px"><input class="input" id="apr-${a.id}" placeholder="سبب القرار (إلزامي عند الرفض)"></div><div class="row" style="margin-top:10px"><button class="btn success" data-act="decide" data-a="${a.id}" data-d="APPROVED" data-label="اعتماد">${ic("check")}اعتماد</button><button class="btn danger" data-act="decide" data-a="${a.id}" data-d="REJECTED" data-label="رفض">${ic("x")}رفض</button></div></div>`).join("") || `<div class="card span2">${emptyBox("لا طلبات معلقة", "approve")}</div>`}</div>
+  <div class="grid g2">${pending.map((a) => `<div class="card card-b"><div class="row between"><span class="chip">${TYPE[a.type]}</span><span class="xs muted num">${fmtDT(a.at)}</span></div><div class="bold" style="margin:8px 0">${esc(a.summary)}</div><div class="small muted">طلبه: ${esc(userName(a.requestedBy))} · <a class="link" href="#/${a.type === "EXPENSE" ? "expenses" : a.type === "JOURNAL" ? "ledger/" + a.entityId : "sales/" + a.entityId}">فتح المستند</a></div><div class="alert info" style="margin-top:8px">${ic("info")}<div>${impact(a)}</div></div><div class="field" style="margin-top:10px"><input class="input" id="apr-${a.id}" placeholder="سبب القرار (إلزامي عند الرفض)"></div><div class="row" style="margin-top:10px"><button class="btn success" data-act="decide" data-a="${a.id}" data-d="APPROVED" data-label="اعتماد">${ic("check")}اعتماد</button><button class="btn danger" data-act="decide" data-a="${a.id}" data-d="REJECTED" data-label="رفض">${ic("x")}رفض</button></div></div>`).join("") || `<div class="card span2">${emptyBox("لا طلبات معلقة", "approve")}</div>`}</div>
   <div class="section-title">القرارات السابقة</div>
   ${table("approvals-done", [
     { key: "at", label: "تاريخ القرار", value: (a) => a.decidedAt, render: (a) => `<span class="num">${fmtDT(a.decidedAt)}</span>` },

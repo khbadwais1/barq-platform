@@ -244,6 +244,30 @@ function runAcceptance() {
     check(G13, "رسالة واتساب للفاتورة تحمل المتبقي الصحيح ورقمها", msgInvoice(invW).includes(nf2.format(invRemaining(invW) / 100)) && msgInvoice(invW).includes(invW.no));
     check(G13, "التفقيط: 16,902.50", tafqeet(1690250).includes("ستة عشر ألف") && tafqeet(1690250).includes("خمسون هللة"));
 
+    /* ١٥. القيود المحاسبية */
+    // قواعد الأعمال: BR-046 BR-047 BR-048
+    const G15 = "١٥. القيود المحاسبية وميزان المراجعة";
+    check(G15, "كل القيود التلقائية متوازنة (المدين = الدائن)", journal().every(isBalanced), `${journal().length} قيد`);
+    check(G15, "القيود تطابق الدفاتر: الصندوق والبنوك، الذمم، الضريبة، التأمينات، المخزون", ledgerReconcile().length === 0, ledgerReconcile().join(" | "));
+    const je345 = journal().find((e) => e.no === "JE-" + r1.invoice.no);
+    check(G15, "فاتورة 345: مدين الذمم 345 / دائن المبيعات 300 / دائن الضريبة 45", !!je345 && je345.lines.some((l) => l.acc === "1201" && l.dr === 34500) && je345.lines.some((l) => l.acc === "4101" && l.cr === 30000) && je345.lines.some((l) => l.acc === "2201" && l.cr === 4500));
+    const jp1 = journal().find((e) => e.no === "JE-" + p1.no);
+    check(G15, "سند قبض 100 نقدًا: مدين الصندوق / دائن الذمم", !!jp1 && jp1.lines.some((l) => l.acc === glCash("a-cash") && l.dr === 10000) && jp1.lines.some((l) => l.acc === "1201" && l.cr === 10000));
+    check(G15, "القيد غير المتوازن يُرفض", !!expectErr(() => createJournalEntry({ memo: "اختبار", lines: [{ acc: "5901", dr: 1000 }, { acc: "3101", cr: 999 }] }, owner)));
+    check(G15, "القيد اليدوي على حساب رقابي (الصندوق أو الذمم) يُرفض", !!expectErr(() => createJournalEntry({ memo: "اختبار", lines: [{ acc: glCash("a-cash"), dr: 1000 }, { acc: "3101", cr: 1000 }] }, owner)) && !!expectErr(() => createJournalEntry({ memo: "اختبار", lines: [{ acc: "1201", dr: 1000 }, { acc: "4301", cr: 1000 }] }, owner)));
+    check(G15, "البائع لا يسجل قيودًا", !!expectErr(() => createJournalEntry({ memo: "اختبار", lines: [{ acc: "5901", dr: 1000 }, { acc: "3101", cr: 1000 }] }, s1)));
+    const n0 = journal().length;
+    const jvF = createJournalEntry({ memo: "إهلاك المعدات", lines: [{ acc: "5901", dr: 50000 }, { acc: "3101", cr: 50000 }], idemKey: "acc-jv-1" }, fin);
+    const jvF2 = createJournalEntry({ memo: "إهلاك المعدات", lines: [{ acc: "5901", dr: 50000 }, { acc: "3101", cr: 50000 }], idemKey: "acc-jv-1" }, fin);
+    check(G15, "قيد المالية ينتظر اعتماد المالك ولا يدخل الميزان قبله، وتكراره لا يُنشئ قيدًا ثانيًا", jvF.status === "PENDING" && jvF2.id === jvF.id && journal().length === n0 && S.approvals.some((a) => a.type === "JOURNAL" && a.entityId === jvF.id));
+    decideApproval(S.approvals.find((a) => a.type === "JOURNAL" && a.entityId === jvF.id).id, "APPROVED", "", owner);
+    const bal5901 = glBalance("5901");
+    check(G15, "بعد اعتماد المالك يُرحّل القيد ويبقى الميزان متوازنًا", jvF.status === "POSTED" && journal().length === n0 + 1 && ledgerReconcile().length === 0);
+    check(G15, "عكس القيد للمالك فقط، ويرجع الرصيد كما كان، ولا يُعكس مرتين", !!expectErr(() => reverseJournalEntry(jvF.id, fin)) && reverseJournalEntry(jvF.id, owner) && glBalance("5901") === bal5901 - 50000 && !!expectErr(() => reverseJournalEntry(jvF.id, owner)));
+    const tbx = trialBalance(-Infinity, Infinity);
+    check(G15, "ميزان المراجعة: مجموع المدين = مجموع الدائن", tbx.tot.dr === tbx.tot.cr && tbx.tot.closeDr === tbx.tot.closeCr, `${(tbx.tot.dr / 100).toFixed(2)}`);
+    docs.push(["قيد يدوي", jvF.no]);
+
     /* ١٤. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
     const G14 = "١٤. النسخ الاحتياطي والاستعادة";

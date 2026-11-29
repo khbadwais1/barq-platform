@@ -779,6 +779,8 @@ function decideApproval(apId, decision, reason, actor, at) {
       e.postedAt = at;
       e.pvNo = nextNo("PV", at);
     }
+  } else if (ap.type === "JOURNAL") {
+    decideJournal(ap, decision, actor, at);
   } else if (ap.type === "SALE_DISCOUNT") {
     const s = byId(S.sales, ap.entityId);
     if (decision === "APPROVED") {

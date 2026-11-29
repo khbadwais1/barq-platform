@@ -25,6 +25,7 @@
 | `approvals` | مركز الموافقات | `decideApproval` | الوحدات صاحبة الطلب |
 | `reports` | اللوحات، اليومية، الحركة الشهرية، دفتر الصندوق، كشوف العملاء | قراءة فقط | كل الوحدات (قراءة) |
 | `print` | قوالب المستندات وPDF | قراءة فقط | كل الوحدات (قراءة) |
+| `ledger` | دليل الحسابات، القيود التلقائية (مشتقة من المستندات) واليدوية، دفتر الأستاذ، ميزان المراجعة (CR-008) | `journal`, `trialBalance`, `createJournalEntry`, `reverseJournalEntry` | `billing`, `finance`, `catalog-inventory`, `rentals` (قراءة)، `approvals` |
 | `audit` / `notifications` / `settings` | التدقيق، التنبيهات، الإعدادات | `audit()`, `getSettings()` | `prisma` |
 
 **قاعدة الفصل:** تعديل الأرصدة (مخزون/مال) يتم فقط داخل خدمات `src/server/services` وداخل `$transaction`. الواجهة لا تحسب ولا تكتب أرصدة.

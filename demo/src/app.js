@@ -34,7 +34,7 @@ const ROLE_LABEL = { OWNER: "المالك", FINANCE: "المالية", SELLER: "
 const ROLE_HOME = { OWNER: "/owner/dashboard", FINANCE: "/finance/dashboard", SELLER: "/seller/dashboard", WAREHOUSE: "/rentals" };
 const PERMS = {
   OWNER: ["*"],
-  FINANCE: ["dash.finance", "sales.viewAll", "rentals.viewAll", "rentals.bill", "invoices", "payments.create", "payments", "accounts", "expenses", "customers.viewAll", "inventory", "reps", "daily", "deposits", "promissory", "rate", "followups"],
+  FINANCE: ["dash.finance", "sales.viewAll", "rentals.viewAll", "rentals.bill", "invoices", "payments.create", "payments", "accounts", "expenses", "customers.viewAll", "inventory", "reps", "daily", "deposits", "promissory", "rate", "followups", "ledger"],
   SELLER: ["dash.seller", "sales.create", "rentals.create", "rentals.deliver", "customers.create", "invoices.own", "payments.own", "inventory", "reps", "rate", "followups"],
   WAREHOUSE: ["rentals.viewAll", "rentals.deliver", "rentals.return", "inventory", "customers.viewAll"],
 };
@@ -220,6 +220,7 @@ function go(path) {
 const $ = (sel, root = document) => root.querySelector(sel);
 function render() {
   ensureToolsState();
+  ensureLedgerState();
   const { path, query } = parseHash();
   ME = currentUser();
   const root = $("#root");
@@ -303,6 +304,9 @@ function navItems(u) {
   add("المالية", "/daily", "calendar", "يومية الصندوق", can(u, "daily"));
   add("المالية", "/monthly", "chart", "الحركة الشهرية", can(u, "daily"));
   add("المالية", "/cashbook", "layers", "دفتر الصندوق والبنوك", can(u, "daily"));
+  add("المحاسبة", "/ledger", "doc", "القيود اليومية", can(u, "ledger"));
+  add("المحاسبة", "/coa", "layers", "دليل الحسابات", can(u, "ledger"));
+  add("المحاسبة", "/trial", "pie", "ميزان المراجعة", can(u, "ledger"));
   add("المخزون", "/inventory", "box", "المخزون", can(u, "inventory"));
   add("الإدارة", "/approvals", "approve", "مركز الموافقات", u.role === "OWNER", pendingAp);
   add("الإدارة", "/users", "shield", "المستخدمون", u.role === "OWNER");

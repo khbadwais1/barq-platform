@@ -17,7 +17,7 @@ ctx.window.qrSvg = ctx.qrSvg = () => "<svg/>";
 vm.createContext(ctx);
 vm.runInContext(app, ctx);
 const X = vm.runInContext(
-  "({closeRental,cancelRental,cancelSale,seedState,createSale,recordPayment,createRental,deliverRental,returnRental,billRental,rentalDeposit,depositHeld,createExpense,decideApproval,invRemaining,invPaid,bal,balances,STATES,accountBalance,transactions,customerSummary,lineEvents,DomainError,get S(){return S},openPayModal,openCustomerModal,openExpenseModal,openPaymentPicker,ACTIONS,UI,setMe:(u)=>{ME=u}})",
+  "({closeRental,cancelRental,cancelSale,seedState,createSale,recordPayment,createRental,deliverRental,returnRental,billRental,rentalDeposit,depositHeld,createExpense,decideApproval,invRemaining,invPaid,bal,balances,STATES,accountBalance,transactions,customerSummary,lineEvents,DomainError,get S(){return S},openPayModal,openCustomerModal,openExpenseModal,openPaymentPicker,ACTIONS,UI,setMe:(u)=>{ME=u},ledgerReconcile,journal,isBalanced,createJournalEntry,reverseJournalEntry})",
   ctx,
 );
 X.seedState();
@@ -81,6 +81,9 @@ function invariants(step, label) {
     if (cs.balance !== sumProj) errs.push(`customer ${c.code} balance ${cs.balance} != projects ${sumProj}`);
     if (cs.onSite !== projs.reduce((a, p) => a + X.customerSummary(c.id, p.id).onSite, 0)) errs.push(`customer ${c.code} onSite mismatch`);
   }
+  // المحاسبة (BR-046 BR-047): كل قيد متوازن، والقيود تطابق الدفاتر بعد كل عملية
+  for (const e of X.journal()) if (!X.isBalanced(e)) errs.push(`journal ${e.no} unbalanced`);
+  for (const d of X.ledgerReconcile()) errs.push(`ledger: ${d}`);
   if (errs.length) {
     fails.push(`step ${step} (${label}): ${[...new Set(errs)].slice(0, 4).join(" | ")}`);
     return false;
@@ -134,6 +137,14 @@ for (let step = 0; step < 1500 && !fails.length; step++) {
   else if (op < 0.94) {
     const ap = pick(S.approvals.filter((a) => a.status === "PENDING"));
     if (ap) tryOp("approval", () => X.decideApproval(ap.id, R() < 0.7 ? "APPROVED" : "REJECTED", "سبب", owner));
+  } else if (op < 0.96) {
+    // قيد يدوي (BR-048): أحيانًا غير متوازن أو على حساب رقابي فيُرفض، وأحيانًا يُعكس
+    const amt = pick([1000, 25000, 99999]);
+    const bad = R();
+    const lines = bad < 0.15 ? [{ acc: "5301", dr: amt }, { acc: "3101", cr: amt + 1 }] : bad < 0.3 ? [{ acc: "1201", dr: amt }, { acc: "3101", cr: amt }] : [{ acc: "5901", dr: amt }, { acc: "3101", cr: amt }];
+    tryOp("journal", () => X.createJournalEntry({ memo: "تسوية اختبار", lines, idemKey: R() < 0.1 ? "jdup" : "j" + step }, R() < 0.5 ? owner : fin));
+    const posted = pick(S.ledger.entries.filter((e) => e.status === "POSTED" && !e.reversedBy && !e.reverses));
+    if (posted && R() < 0.3) tryOp("reverse", () => X.reverseJournalEntry(posted.id, owner));
   } else {
     const r = pick(S.rentals.filter((r) => r.deposit));
     if (r) tryOp("deposit", () => X.rentalDeposit(r.id, { kind: pick(["RECEIVED", "REFUNDED", "FORFEITED"]), amount: pick([5000, 10000, 50000]), accountId: "a-cash" }, fin));

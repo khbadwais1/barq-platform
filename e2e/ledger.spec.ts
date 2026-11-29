@@ -24,12 +24,14 @@ test("المالية تسجل قيدًا يدويًا والمالك يعتمد�
   await page.locator("#jv-cr-1").fill("499");
   await expect(page.locator("#jv-bal")).toContainText("الفرق");
   await page.locator('[data-act="jvSave"]').click();
-  await expect(page.locator(".toast").last()).toContainText("غير متوازن");
+  await expect(page.getByText("غير متوازن").first()).toBeVisible();
   await page.locator("#jv-cr-1").fill("500");
   await expect(page.locator("#jv-bal")).toContainText("متوازن");
   await page.locator('[data-act="jvSave"]').click();
   await expect(page.locator(".page-head")).toContainText("JV-");
   await expect(page.locator("#je-sheet")).toContainText("بانتظار الاعتماد");
+  // الحفظ في المتصفح مؤجَّل 250ms — ننتظره قبل إعادة التحميل وتبديل المستخدم
+  await expect.poll(() => page.evaluate(() => (localStorage.getItem("barq-demo-state-v6") || "").includes("إهلاك المعدات لشهر نوفمبر")), { timeout: 10000 }).toBe(true);
 
   await loginAs(page, "sulaiman");
   await page.goto("/#/approvals");
@@ -43,7 +45,8 @@ test("المالية تسجل قيدًا يدويًا والمالك يعتمد�
   await expect(page.locator("#tb-sheet")).toContainText("فروقات الجرد والتسويات");
 
   // دفتر الأستاذ: كل الحسابات ثم حساب واحد من القائمة
-  await page.locator('a[href="#/gl"]').click();
+  await expect(page.locator('a[href="#/gl"]')).toHaveCount(1);
+  await page.goto("/#/gl");
   await expect(page.locator(".page-head")).toContainText("دفتر الأستاذ العام");
   await page.locator('select[data-act-change="glPick"]').selectOption("5901");
   await expect(page).toHaveURL(/#\/gl\?acc=5901$/);

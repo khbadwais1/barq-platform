@@ -299,6 +299,7 @@ function runAcceptance() {
     // قواعد الأعمال: BR-052
     const G17 = "١٧. المخزون كما في تاريخ (داخل المستودع / بره عند العملاء)";
     const nowAll = balancesAsOf(Infinity);
+    check(G17, "العدد الكلي والمؤجر وعرض «كما في تاريخ» للمالك والمالية فقط", can(owner, "stock.report") && can(fin, "stock.report") && !can(s1, "stock.report") && !can(yard, "stock.report"));
     check(G17, "رصيد «كما في اليوم» من الدفتر = الرصيد الحالي لكل صنف", S.products.every((p) => STATES.every((k) => (nowAll[p.id]?.[k] || 0) === balAll(p.id)[k])));
     const sAt = r1.sale.at;
     const beforeSale = balancesAsOf(sAt, "w1")[frame.id].AVAILABLE,

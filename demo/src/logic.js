@@ -209,6 +209,7 @@ function createSale(input, actor) {
   const dup = idem(input.idemKey);
   if (dup) return { ...dup, duplicate: true };
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   const cust = byId(S.customers, input.customerId);
   if (!cust) throw new DomainError("اختر العميل");
   if (!input.projectId) throw new DomainError("اختر المشروع");
@@ -295,6 +296,7 @@ function createSale(input, actor) {
 /** تأكيد البيع: حركة خروج + سند استلام + فاتورة + قبض (إن وجد) — كلها معًا */
 function confirmSale(sale, actor, { paidNow = 0, accountId, method, at, driver } = {}) {
   at = at || Date.now();
+  assertOpenPeriod(at);
   for (const l of sale.lines) {
     if (bal(l.pid, sale.wh).AVAILABLE < l.count) throw new DomainError(`الكمية لم تعد متوفرة: ${l.name}`);
   }
@@ -350,6 +352,7 @@ function recordPayment(input, actor) {
 }
 function recordPaymentRaw(input, actor) {
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   if (!input.accountId) throw new DomainError("اختر الحساب");
   if (!input.allocations?.length) throw new DomainError("لا توجد فاتورة للتخصيص");
   let total = 0;
@@ -405,6 +408,7 @@ function createRental(input, actor) {
   const dup = idem(input.idemKey);
   if (dup) return { ...dup, duplicate: true };
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   const cust = byId(S.customers, input.customerId);
   if (!cust) throw new DomainError("اختر العميل");
   if (!input.projectId) throw new DomainError("اختر المشروع");
@@ -557,6 +561,7 @@ function deliverRental(rentalId, input, actor) {
   if (dup) return { ...dup, duplicate: true };
   const r = byId(S.rentals, rentalId);
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   if (["CLOSED", "CANCELLED"].includes(r.status)) throw new DomainError("العقد مغلق — لا يمكن التسليم");
   const lines = input.lines.filter((x) => x.qty > 0);
   if (!lines.length) throw new DomainError("أدخل الكميات المسلمة");
@@ -613,6 +618,7 @@ function returnRental(rentalId, input, actor) {
   if (dup) return { ...dup, duplicate: true };
   const r = byId(S.rentals, rentalId);
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   const lines = input.lines.filter((x) => x.qty > 0);
   if (!lines.length) throw new DomainError("أدخل الكميات المرتجعة");
   const perLine = {};
@@ -668,6 +674,7 @@ function returnRental(rentalId, input, actor) {
 function billRental(rentalId, actor, untilDay, at) {
   const r = byId(S.rentals, rentalId);
   at = at || Date.now();
+  assertOpenPeriod(at);
   untilDay = untilDay ?? dayNo(at) + 1;
   const ub = rentalUnbilled(r, untilDay);
   if (ub.gross <= 0) throw new DomainError("لا توجد قيمة غير مفوترة حتى اليوم");
@@ -703,6 +710,7 @@ function billRental(rentalId, actor, untilDay, at) {
 function rentalDeposit(rentalId, input, actor) {
   const r = byId(S.rentals, rentalId);
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   const amount = Math.round(input.amount);
   if (!(amount > 0)) throw new DomainError("المبلغ غير صالح");
   const held = depositHeld(r.id);
@@ -723,6 +731,7 @@ function createExpense(input, actor) {
   const dup = idem(input.idemKey);
   if (dup) return { ...dup, duplicate: true };
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   const amount = Math.round(input.amount);
   if (!(amount > 0)) throw new DomainError("المبلغ يجب أن يكون أكبر من صفر");
   if (!input.accountId) throw new DomainError("اختر الحساب");
@@ -762,6 +771,7 @@ function createExpense(input, actor) {
 
 function decideApproval(apId, decision, reason, actor, at) {
   at = at || Date.now();
+  assertOpenPeriod(at);
   const ap = byId(S.approvals, apId);
   if (!ap) throw new DomainError("الطلب غير موجود");
   if (ap.status !== "PENDING") throw new DomainError("تم البت في هذا الطلب مسبقًا — لا يتكرر الأثر");
@@ -1045,6 +1055,7 @@ function closeRental(rentalId, actor) {
   if (onSite > 0) throw new DomainError(`لا يمكن الإغلاق: ما زالت ${onSite} قطعة لدى العميل`);
   if (!r.lines.some((l) => l.delivered > 0)) throw new DomainError("لم يُسلَّم شيء — استخدم إلغاء العقد");
   const at = Date.now();
+  assertOpenPeriod(at);
   let bill = null;
   if (rentalUnbilled(r).gross > 0) bill = billRental(r.id, actor);
   r.lines.forEach((l, i) => {
@@ -1068,6 +1079,7 @@ function cancelRental(rentalId, reason, actor) {
   if (invs.some((i) => invPaid(i) > 0)) throw new DomainError("على فاتورة العقد دفعات — يلزم استرداد قبل الإلغاء");
   if (depositHeld(r.id) > 0) throw new DomainError("رد التأمين المقبوض أولًا");
   const at = Date.now();
+  assertOpenPeriod(at);
   r.lines.forEach((l, i) => move({ type: "UNRESERVE", pid: l.pid, wh: r.wh, qty: l.qty, from: "RESERVED", to: "AVAILABLE", at, rentalId: r.id, lineIdx: i, customerId: r.customerId, projectId: r.projectId, by: actor.id, reason: "إلغاء العقد" }));
   invs.forEach((i) => {
     i.status = "CANCELLED";
@@ -1090,6 +1102,7 @@ function cancelSale(saleId, reason, actor) {
   const inv = byId(S.invoices, s.invoiceId);
   if (inv && invPaid(inv) > 0) throw new DomainError("على الفاتورة دفعات — يلزم استرداد المبلغ قبل الإلغاء");
   const at = Date.now();
+  assertOpenPeriod(at);
   for (const l of s.lines) move({ type: "SALE_RETURN", pid: l.pid, wh: s.wh, qty: l.count, from: null, to: "AVAILABLE", at, saleId: s.id, customerId: s.customerId, projectId: s.projectId, by: actor.id, reason: "إلغاء البيع " + s.no });
   if (inv) {
     inv.status = "CANCELLED";

@@ -26,6 +26,7 @@
 | `reports` | اللوحات، اليومية، الحركة الشهرية، دفتر الصندوق، كشوف العملاء | قراءة فقط | كل الوحدات (قراءة) |
 | `print` | قوالب المستندات وPDF | قراءة فقط | كل الوحدات (قراءة) |
 | `ledger` | دليل الحسابات، القيود التلقائية (مشتقة من المستندات) واليدوية، دفتر الأستاذ، ميزان المراجعة (CR-008) | `journal`, `trialBalance`, `createJournalEntry`, `reverseJournalEntry` | `billing`, `finance`, `catalog-inventory`, `rentals` (قراءة)، `approvals` |
+| `ledger-reports` | القوائم المالية، إقفال الفترات، الأستاذ المساعد للعملاء، مراكز التكلفة (CR-009) | `incomeStatement`, `balanceSheet`, `cashFlow`, `closePeriod`, `assertOpenPeriod` | `ledger` (قراءة) |
 | `audit` / `notifications` / `settings` | التدقيق، التنبيهات، الإعدادات | `audit()`, `getSettings()` | `prisma` |
 
 **قاعدة الفصل:** تعديل الأرصدة (مخزون/مال) يتم فقط داخل خدمات `src/server/services` وداخل `$transaction`. الواجهة لا تحسب ولا تكتب أرصدة.

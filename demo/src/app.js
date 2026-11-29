@@ -308,6 +308,10 @@ function navItems(u) {
   add("المحاسبة", "/coa", "layers", "دليل الحسابات", can(u, "ledger"));
   add("المحاسبة", "/gl", "history", "دفتر الأستاذ", can(u, "ledger"));
   add("المحاسبة", "/trial", "pie", "ميزان المراجعة", can(u, "ledger"));
+  add("المحاسبة", "/statements", "chart", "القوائم المالية", can(u, "ledger"));
+  add("المحاسبة", "/subledger", "users", "الأستاذ المساعد للعملاء", can(u, "ledger"));
+  add("المحاسبة", "/costcenters", "map", "مراكز التكلفة", can(u, "ledger"));
+  add("المحاسبة", "/closing", "shield", "إقفال الفترات", can(u, "ledger"));
   add("المخزون", "/inventory", "box", "المخزون", can(u, "inventory"));
   add("الإدارة", "/approvals", "approve", "مركز الموافقات", u.role === "OWNER", pendingAp);
   add("الإدارة", "/users", "shield", "المستخدمون", u.role === "OWNER");

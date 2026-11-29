@@ -272,6 +272,29 @@ function runAcceptance() {
     check(G15, "دفتر الأستاذ: رصيد آخر المدة للصندوق = رصيده في الدفتر، والرصيد المتحرك يبدأ من رصيد أول المدة", glc.close === accountBalance("a-cash") && glh.open === accountBalance("a-cash", mid) && glh.close === glh.open + glh.dr - glh.cr, `${(glc.close / 100).toFixed(2)}`);
     docs.push(["قيد يدوي", jvF.no]);
 
+    /* ١٦. القوائم المالية والإقفال والأستاذ المساعد ومراكز التكلفة */
+    // قواعد الأعمال: BR-049 BR-050 BR-051
+    const G16 = "١٦. القوائم المالية، إقفال الفترات، الأستاذ المساعد، مراكز التكلفة";
+    const pFrom = Date.now() - 60 * DAY,
+      pTo = dayStart(dayNo(Date.now()) + 1);
+    const isx = incomeStatement(pFrom, pTo);
+    check(G16, "قائمة الدخل: صافي الربح = صافي ميزان المراجعة لنفس الفترة", isx.net === trialBalance(pFrom, pTo).net, (isx.net / 100).toFixed(2));
+    const bsx = balanceSheet(pTo);
+    check(G16, "المركز المالي متوازن: الأصول = الخصوم + حقوق الملكية", bsx.balanced && bsx.A > 0, `${(bsx.A / 100).toFixed(2)}`);
+    const cfx = cashFlow(pFrom, pTo);
+    check(G16, "التدفقات النقدية: أول المدة + صافي التغير = آخر المدة = مجموع أرصدة الصناديق والبنوك", cfx.begin + cfx.net === cfx.end && cfx.end === S.accounts.reduce((s, a) => s + accountBalance(a.id), 0));
+    const sl = customerSubledger(-Infinity, pTo);
+    check(G16, "الأستاذ المساعد: مجموع أرصدة العملاء = حساب الذمم 1201، ورصيد كل عميل = ذمته في بروفايله", sl.tot.close === sl.gl && S.customers.every((c) => (sl.rows.find((r) => r.cu === c.id)?.close || 0) === customerSummary(c.id).balance));
+    const ccx = costCenters(pFrom, pTo);
+    check(G16, "مراكز التكلفة: مجموع أرباح المشاريع وغير الموزع = صافي الربح", ccx.tot.profit === isx.net && ccx.rows.some((r) => r.pj));
+    const yday = isoDay(Date.now() - DAY);
+    check(G16, "الإقفال للمالك فقط، ولا يُقفل اليوم الحالي", !!expectErr(() => closePeriod(yday, fin)) && !!expectErr(() => closePeriod(isoDay(Date.now()), owner)));
+    const cl = closePeriod(yday, U("sulaiman"));
+    const invOpen = S.invoices.find((i) => invRemaining(i) > 500);
+    check(G16, "بعد الإقفال: سند قبض أو قيد بتاريخ داخل الفترة المقفلة يُرفض", !!expectErr(() => recordPayment({ customerId: invOpen.customerId, allocations: [{ invoiceId: invOpen.id, amount: 100 }], method: "CASH", accountId: "a-cash", at: Date.now() - 2 * DAY }, fin)) && !!expectErr(() => createJournalEntry({ at: Date.now() - 2 * DAY, memo: "اختبار", lines: [{ acc: "5901", dr: 100 }, { acc: "3101", cr: 100 }] }, U("sulaiman"))), cl.through);
+    const payToday = recordPayment({ customerId: invOpen.customerId, allocations: [{ invoiceId: invOpen.id, amount: 100 }], method: "CASH", accountId: "a-cash", idemKey: "acc-after-close" }, fin);
+    check(G16, "عمليات اليوم مسموحة بعد الإقفال، وإعادة الفتح تحتاج سببًا وتُسجَّل", !!payToday && !!expectErr(() => reopenPeriod("", U("sulaiman"))) && reopenPeriod("تصحيح اختبار", U("sulaiman")) === null && S.audit.some((a) => a.action === "PERIOD_REOPEN"));
+
     /* ١٤. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
     const G14 = "١٤. النسخ الاحتياطي والاستعادة";

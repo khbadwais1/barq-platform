@@ -56,6 +56,46 @@ test("المالية تسجل قيدًا يدويًا والمالك يعتمد�
   expect(xl.suggestedFilename()).toMatch(/\.xlsx$/);
 });
 
+// قواعد الأعمال: BR-049 BR-050 BR-051
+test("القوائم المالية والأستاذ المساعد ومراكز التكلفة متطابقة، والإقفال يمنع القيد في الفترة المقفلة", async ({ page }) => {
+  await loginAs(page, "sulaiman");
+  await page.goto("/#/statements");
+  await expect(page.locator("#st-sheet")).toContainText("صافي");
+  await expect(page.locator("#st-sheet")).toContainText("صافي الربح = ميزان المراجعة");
+  await page.locator('[data-act="stTab"][data-t="balance"]').click();
+  await expect(page.locator("#st-sheet")).toContainText("الأصول = الخصوم + حقوق الملكية");
+  await expect(page.locator("#st-sheet .b-red")).toHaveCount(0);
+  await page.locator('[data-act="stTab"][data-t="cash"]').click();
+  await expect(page.locator("#st-sheet")).toContainText("النقدية آخر المدة");
+  await expect(page.locator("#st-sheet .b-red")).toHaveCount(0);
+
+  await page.goto("/#/subledger");
+  await expect(page.locator(".alert.ok")).toContainText("1201");
+  await page.goto("/#/costcenters");
+  await expect(page.locator(".alert.ok")).toContainText("قائمة الدخل");
+
+  // إقفال حتى أمس ثم محاولة قيد بتاريخ قبل يومين
+  await page.goto("/#/closing");
+  await page.locator('[data-act="clClose"]').click();
+  await page.locator('[data-act="confirmYes"]').click();
+  await expect(page.getByText("تم إقفال الفترة حتى")).toBeVisible();
+  await page.goto("/#/ledger/new");
+  const d = new Date(Date.now() + 3 * 3600000 - 2 * 86400000).toISOString().slice(0, 10);
+  await page.locator('input[type="date"][data-k="at"]').fill(d);
+  await page.locator("#jv-memo").fill("قيد في فترة مقفلة");
+  await page.locator('select[data-i="0"][data-k="acc"]').selectOption("5901");
+  await page.locator("#jv-dr-0").fill("100");
+  await page.locator('select[data-i="1"][data-k="acc"]').selectOption("3101");
+  await page.locator("#jv-cr-1").fill("100");
+  await page.locator('[data-act="jvSave"]').click();
+  await expect(page.getByText("مقفلة").first()).toBeVisible();
+
+  await page.goto("/#/closing");
+  await page.locator("#cl-reason").fill("تصحيح");
+  await page.locator('[data-act="clReopen"]').click();
+  await expect(page.getByText("أُعيد فتح الفترة")).toBeVisible();
+});
+
 test("البائع ومسؤول العدد لا يرون المحاسبة", async ({ page }) => {
   await loginAs(page, "seller1");
   await expect(page.locator('a[href="#/ledger"]')).toHaveCount(0);

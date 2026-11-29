@@ -78,7 +78,8 @@ function journal() {
     ensureLedgerState();
     const E = [];
     const add = (src, key, at, memo, lines, extra = {}) => {
-      const ls = lines.filter((l) => l.dr || l.cr);
+      // كل سطر يحمل المشروع (مركز التكلفة) والعميل (الأستاذ المساعد) من المستند نفسه
+      const ls = lines.filter((l) => l.dr || l.cr).map((l) => ({ ...l, pj: extra.pj || null, cu: extra.cu || null }));
       if (ls.length) E.push({ id: "je-" + key, no: "JE-" + key, src, at, memo, lines: ls, auto: true, ...extra });
     };
     const opening = S.movements.filter((m) => m.type === "OPENING");
@@ -90,19 +91,20 @@ function journal() {
     for (const i of S.invoices) {
       const rev = REV_ACC[i.kind] || "4301";
       const lines = [L("1201", i.total), L(rev, -i.taxable), L("2201", -i.vat)];
-      add("INVOICE", i.no, i.at, `فاتورة ${i.no} — ${custName(i.customerId)}`, lines, { link: "/invoices/" + i.id });
+      const tag = { pj: i.projectId, cu: i.customerId };
+      add("INVOICE", i.no, i.at, `فاتورة ${i.no} — ${custName(i.customerId)}`, lines, { link: "/invoices/" + i.id, ...tag });
       if (i.status === "CANCELLED") {
         const src = byId(S.sales, i.refId) || byId(S.rentals, i.refId);
-        add("CREDIT", "CN-" + i.no, src?.cancelledAt || i.at, `إشعار دائن — إلغاء ${i.no}`, lines.map((l) => ({ acc: l.acc, dr: l.cr, cr: l.dr })), { link: "/invoices/" + i.id });
+        add("CREDIT", "CN-" + i.no, src?.cancelledAt || i.at, `إشعار دائن — إلغاء ${i.no}`, lines.map((l) => ({ acc: l.acc, dr: l.cr, cr: l.dr })), { link: "/invoices/" + i.id, ...tag });
       }
     }
-    for (const p of S.payments) if (p.status !== "VOID") add("PAYMENT", p.no, p.at, `سند قبض ${p.no} — ${custName(p.customerId)}`, [L(glCash(p.accountId), p.amount), L("1201", -p.amount)], { link: "/payments/" + p.id });
-    for (const e of S.expenses) if (e.status === "APPROVED") add("EXPENSE", e.pvNo || e.no, e.postedAt || e.at, `${e.cat}${e.payee ? " — " + e.payee : ""}${e.desc ? " — " + e.desc : ""}`, [L(expAccount(e.cat), e.amount), L(glCash(e.accountId), -e.amount)], { link: "/vouchers" });
+    for (const p of S.payments) if (p.status !== "VOID") add("PAYMENT", p.no, p.at, `سند قبض ${p.no} — ${custName(p.customerId)}`, [L(glCash(p.accountId), p.amount), L("1201", -p.amount)], { link: "/payments/" + p.id, pj: p.projectId, cu: p.customerId });
+    for (const e of S.expenses) if (e.status === "APPROVED") add("EXPENSE", e.pvNo || e.no, e.postedAt || e.at, `${e.cat}${e.payee ? " — " + e.payee : ""}${e.desc ? " — " + e.desc : ""}`, [L(expAccount(e.cat), e.amount), L(glCash(e.accountId), -e.amount)], { link: "/vouchers", pj: e.projectId });
     for (const d of S.deposits) {
       const r = byId(S.rentals, d.rentalId);
       const lines = d.kind === "RECEIVED" ? [L(glCash(d.accountId), d.amount), L("2101", -d.amount)] : d.kind === "REFUNDED" ? [L("2101", d.amount), L(glCash(d.accountId), -d.amount)] : [L("2101", d.amount), L("4302", -d.amount)];
       const depN = S.deposits.filter((x) => x.rentalId === d.rentalId).indexOf(d) + 1;
-      add("DEPOSIT", `DEP-${r?.no || "R"}-${depN}`, d.at, `${({ RECEIVED: "تأمين مقبوض", REFUNDED: "رد تأمين", FORFEITED: "مصادرة تأمين" })[d.kind]} — عقد ${r?.no || ""}`, lines, { link: r ? "/rentals/" + r.id : null });
+      add("DEPOSIT", `DEP-${r?.no || "R"}-${depN}`, d.at, `${({ RECEIVED: "تأمين مقبوض", REFUNDED: "رد تأمين", FORFEITED: "مصادرة تأمين" })[d.kind]} — عقد ${r?.no || ""}`, lines, { link: r ? "/rentals/" + r.id : null, pj: r?.projectId });
     }
     // حركات تغيّر كمية المخزون الكلية (بالتكلفة): تكلفة المبيعات، مرتجع البيع، التسويات
     const groups = new Map();
@@ -119,9 +121,9 @@ function journal() {
       const s = m.saleId ? byId(S.sales, m.saleId) : null;
       const counter = m.type === "SALE_OUT" || m.type === "SALE_RETURN" ? "5101" : "5901";
       const key = s ? `COGS-${m.type === "SALE_RETURN" ? "RET-" : ""}${s.no}` : `ADJ-${isoDay(m.at)}-${++adjN}`;
-      add(counter === "5101" ? "COGS" : "STOCK", key, m.at, s ? `${m.type === "SALE_RETURN" ? "مرتجع تكلفة" : "تكلفة"} البيع ${s.no}` : `تسوية مخزون — ${prodName(m.pid)}${m.reason ? " — " + m.reason : ""}`, [L("1301", v), L(counter, -v)], { link: s ? "/sales/" + s.id : "/inventory/" + m.pid });
+      add(counter === "5101" ? "COGS" : "STOCK", key, m.at, s ? `${m.type === "SALE_RETURN" ? "مرتجع تكلفة" : "تكلفة"} البيع ${s.no}` : `تسوية مخزون — ${prodName(m.pid)}${m.reason ? " — " + m.reason : ""}`, [L("1301", v), L(counter, -v)], { link: s ? "/sales/" + s.id : "/inventory/" + m.pid, pj: s?.projectId });
     }
-    for (const e of S.ledger.entries) if (e.status === "POSTED") E.push({ ...e, src: e.reverses ? "REVERSAL" : "MANUAL", link: "/ledger/" + e.id });
+    for (const e of S.ledger.entries) if (e.status === "POSTED") E.push({ ...e, lines: e.lines.map((l) => ({ ...l, pj: l.pj || null, cu: null })), src: e.reverses ? "REVERSAL" : "MANUAL", link: "/ledger/" + e.id });
     return E.sort((a, b) => a.at - b.at || a.no.localeCompare(b.no));
   });
 }
@@ -182,9 +184,10 @@ function createJournalEntry(input, actor) {
   if (done) return byId(S.ledger.entries, done);
   const at = input.at || Date.now();
   if (dayNo(at) > dayNo(Date.now())) throw new DomainError("لا يُسجَّل قيد بتاريخ مستقبلي");
+  assertOpenPeriod(at);
   const memo = (input.memo || "").trim();
   if (!memo) throw new DomainError("اكتب بيان القيد");
-  const lines = (input.lines || []).filter((l) => l.acc || l.dr || l.cr).map((l) => ({ acc: l.acc, dr: Math.round(l.dr || 0), cr: Math.round(l.cr || 0), note: (l.note || "").trim() }));
+  const lines = (input.lines || []).filter((l) => l.acc || l.dr || l.cr).map((l) => ({ acc: l.acc, dr: Math.round(l.dr || 0), cr: Math.round(l.cr || 0), note: (l.note || "").trim(), pj: l.pj || null }));
   if (lines.length < 2) throw new DomainError("القيد يحتاج سطرين على الأقل");
   for (const l of lines) {
     const a = accByCode(l.acc);
@@ -207,6 +210,7 @@ function createJournalEntry(input, actor) {
 function decideJournal(ap, decision, actor, at) {
   const e = byId(S.ledger.entries, ap.entityId);
   if (e.status !== "PENDING") throw new DomainError("تم البت في القيد مسبقًا");
+  if (decision === "APPROVED") assertOpenPeriod(e.at);
   e.status = decision === "APPROVED" ? "POSTED" : "REJECTED";
   e.decidedBy = actor.id;
   e.decidedAt = at;
@@ -219,7 +223,7 @@ function reverseJournalEntry(id, actor) {
   if (!e || e.status !== "POSTED") throw new DomainError("يُعكس القيد المرحّل فقط");
   if (e.reversedBy) throw new DomainError("القيد معكوس مسبقًا");
   if (e.reverses) throw new DomainError("هذا قيد عكسي — لا يُعكس");
-  const r = createJournalEntry({ memo: `عكس القيد ${e.no} — ${e.memo}`, lines: e.lines.map((l) => ({ acc: l.acc, dr: l.cr, cr: l.dr, note: l.note })), reverses: e.id, idemKey: "rev-" + e.id }, actor);
+  const r = createJournalEntry({ memo: `عكس القيد ${e.no} — ${e.memo}`, lines: e.lines.map((l) => ({ acc: l.acc, dr: l.cr, cr: l.dr, note: l.note, pj: l.pj })), reverses: e.id, idemKey: "rev-" + e.id }, actor);
   e.reversedBy = r.id;
   touch();
   return r;
@@ -279,8 +283,8 @@ route("/ledger/new", ["ledger"], () => {
   const opts = (sel) => `<option value="">— اختر الحساب —</option>${Object.keys(ACC_TYPE).map((t) => `<optgroup label="${ACC_TYPE[t]}">${accs.filter((a) => a.type === t).map((a) => `<option value="${a.code}" ${a.code === sel ? "selected" : ""}>${a.code} ${esc(a.name)}</option>`).join("")}</optgroup>`).join("")}`;
   return `${pageHead("قيد يومية يدوي", ME.role === "OWNER" ? "يُرحّل مباشرة باعتمادك" : "يُرسل لاعتماد المالك قبل الترحيل", "", `<a href="#/ledger">القيود اليومية</a>`)}
   <div class="card card-b"><div class="form-grid"><div class="field"><label>التاريخ</label><input type="date" class="input" value="${f.at}" max="${isoDay(Date.now())}" data-act-change="jvSet" data-k="at"></div><div class="field" style="grid-column:span 2"><label>البيان</label><input class="input" id="jv-memo" value="${esc(f.memo)}" placeholder="مثال: إهلاك المعدات لشهر نوفمبر" data-act-input="jvSet" data-k="memo"></div></div>
-  <div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th>ملاحظة</th><th></th></tr></thead><tbody>${f.lines.map((l, i) => `<tr><td><select class="select" data-act-change="jvLine" data-i="${i}" data-k="acc">${opts(l.acc)}</select></td><td><input class="input num" id="jv-dr-${i}" value="${l.dr ? l.dr / 100 : ""}" placeholder="0.00" data-act-input="jvLine" data-i="${i}" data-k="dr"></td><td><input class="input num" id="jv-cr-${i}" value="${l.cr ? l.cr / 100 : ""}" placeholder="0.00" data-act-input="jvLine" data-i="${i}" data-k="cr"></td><td><input class="input" value="${esc(l.note || "")}" data-act-input="jvLine" data-i="${i}" data-k="note"></td><td>${f.lines.length > 2 ? `<button class="icon-btn" data-act="jvDel" data-i="${i}" aria-label="حذف السطر">${ic("x")}</button>` : ""}</td></tr>`).join("")}</tbody>
-  <tfoot><tr><td class="bold">الإجمالي</td><td class="bold" id="jv-tdr">${money(dr)}</td><td class="bold" id="jv-tcr">${money(cr)}</td><td colspan="2" id="jv-bal">${dr === cr && dr > 0 ? badge("APPROVED", "متوازن") : badge("REJECTED", `الفرق ${nf2.format(Math.abs(dr - cr) / 100)}`)}</td></tr></tfoot></table></div>
+  <div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th>المشروع (اختياري)</th><th>ملاحظة</th><th></th></tr></thead><tbody>${f.lines.map((l, i) => `<tr><td><select class="select" data-act-change="jvLine" data-i="${i}" data-k="acc">${opts(l.acc)}</select></td><td><input class="input num" id="jv-dr-${i}" value="${l.dr ? l.dr / 100 : ""}" placeholder="0.00" data-act-input="jvLine" data-i="${i}" data-k="dr"></td><td><input class="input num" id="jv-cr-${i}" value="${l.cr ? l.cr / 100 : ""}" placeholder="0.00" data-act-input="jvLine" data-i="${i}" data-k="cr"></td><td><select class="select" data-act-change="jvLine" data-i="${i}" data-k="pj"><option value="">— بلا مشروع —</option>${S.customers.filter((c) => S.projects.some((p) => p.customerId === c.id)).map((c) => `<optgroup label="${esc(c.name)}">${S.projects.filter((p) => p.customerId === c.id).map((p) => `<option value="${p.id}" ${p.id === l.pj ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>`).join("")}</select></td><td><input class="input" value="${esc(l.note || "")}" data-act-input="jvLine" data-i="${i}" data-k="note"></td><td>${f.lines.length > 2 ? `<button class="icon-btn" data-act="jvDel" data-i="${i}" aria-label="حذف السطر">${ic("x")}</button>` : ""}</td></tr>`).join("")}</tbody>
+  <tfoot><tr><td class="bold">الإجمالي</td><td class="bold" id="jv-tdr">${money(dr)}</td><td class="bold" id="jv-tcr">${money(cr)}</td><td colspan="3" id="jv-bal">${dr === cr && dr > 0 ? badge("APPROVED", "متوازن") : badge("REJECTED", `الفرق ${nf2.format(Math.abs(dr - cr) / 100)}`)}</td></tr></tfoot></table></div>
   <div class="row" style="margin-top:12px"><button class="btn" data-act="jvAdd">${ic("plus")}سطر</button><span class="grow"></span><button class="btn primary" data-act="jvSave" data-label="حفظ القيد">${ic("check")}حفظ القيد</button></div>
   <div class="hint" style="margin-top:10px">حسابات الصندوق والبنوك وذمم العملاء والمخزون والتأمينات والضريبة لا تظهر هنا: تتحرك فقط من العمليات نفسها حتى تبقى مطابقة للدفاتر.</div></div>`;
 });

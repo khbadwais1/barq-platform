@@ -830,7 +830,7 @@ jspdf/dist/jspdf.es.min.js:
 <script>"use strict";(()=>{var U=Uint8Array,B=Uint16Array,ur=Int32Array,lr=new U([0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0,0,0,0]),vr=new U([0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,0,0]),wr=new U([16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]),Sr=function(r,n){for(var e=new B(31),t=0;t<31;++t)e[t]=n+=1<<r[t-1];for(var a=new ur(e[30]),t=1;t<30;++t)for(var i=e[t];i<e[t+1];++i)a[i]=i-e[t]<<5|t;return{b:e,r:a}},Ur=Sr(lr,2),Or=Ur.b,or=Ur.r;Or[28]=258,or[258]=28;var Fr=Sr(vr,0),Kr=Fr.b,mr=Fr.r,sr=new B(32768);for(c=0;c<32768;++c)N=(c&43690)>>1|(c&21845)<<1,N=(N&52428)>>2|(N&13107)<<2,N=(N&61680)>>4|(N&3855)<<4,sr[c]=((N&65280)>>8|(N&255)<<8)>>1;var N,c,d=(function(r,n,e){for(var t=r.length,a=0,i=new B(n);a<t;++a)r[a]&&++i[r[a]-1];var s=new B(n);for(a=1;a<n;++a)s[a]=s[a-1]+i[a-1]<<1;var f;if(e){f=new B(1<<n);var v=15-n;for(a=0;a<t;++a)if(r[a])for(var h=a<<4|r[a],o=n-r[a],u=s[r[a]-1]++<<o,g=u|(1<<o)-1;u<=g;++u)f[sr[u]>>v]=h}else for(f=new B(t),a=0;a<t;++a)r[a]&&(f[a]=sr[s[r[a]-1]++]>>15-r[a]);return f}),W=new U(288);for(c=0;c<144;++c)W[c]=8;var c;for(c=144;c<256;++c)W[c]=9;var c;for(c=256;c<280;++c)W[c]=7;var c;for(c=280;c<288;++c)W[c]=8;var c,b=new U(32);for(c=0;c<32;++c)b[c]=5;var c,qr=d(W,9,0);var Lr=d(b,5,0);var Tr=function(r){return(r+7)/8|0},Dr=function(r,n,e){return(n==null||n<0)&&(n=0),(e==null||e>r.length)&&(e=r.length),new U(r.subarray(n,e))};var Pr=["unexpected EOF","invalid block type","invalid length/literal","invalid distance","stream finished","no stream handler",,"no callback","invalid UTF-8 data","extra field too long","date not in range 1980-2099","filename too long","stream finishing","invalid zip data"],rr=function(r,n,e){var t=new Error(n||Pr[r]);if(t.code=r,Error.captureStackTrace&&Error.captureStackTrace(t,rr),!e)throw t;return t};var R=function(r,n,e){e<<=n&7;var t=n/8|0;r[t]|=e,r[t+1]|=e>>8},X=function(r,n,e){e<<=n&7;var t=n/8|0;r[t]|=e,r[t+1]|=e>>8,r[t+2]|=e>>16},ar=function(r,n){for(var e=[],t=0;t<r.length;++t)r[t]&&e.push({s:t,f:r[t]});var a=e.length,i=e.slice();if(!a)return{t:Ir,l:0};if(a==1){var s=new U(e[0].s+1);return s[e[0].s]=1,{t:s,l:1}}e.sort(function(T,D){return T.f-D.f}),e.push({s:-1,f:25001});var f=e[0],v=e[1],h=0,o=1,u=2;for(e[0]={s:-1,f:f.f+v.f,l:f,r:v};o!=a-1;)f=e[e[h].f<e[u].f?h++:u++],v=e[h!=o&&e[h].f<e[u].f?h++:u++],e[o++]={s:-1,f:f.f+v.f,l:f,r:v};for(var g=i[0].s,t=1;t<a;++t)i[t].s>g&&(g=i[t].s);var y=new B(g+1),m=fr(e[o-1],y,0);if(m>n){var t=0,w=0,F=m-n,q=1<<F;for(i.sort(function(D,x){return y[x.s]-y[D.s]||D.f-x.f});t<a;++t){var Z=i[t].s;if(y[Z]>n)w+=q-(1<<m-y[Z]),y[Z]=n;else break}for(w>>=F;w>0;){var L=i[t].s;y[L]<n?w-=1<<n-y[L]++-1:++t}for(;t>=0&&w;--t){var z=i[t].s;y[z]==n&&(--y[z],++w)}m=n}return{t:new U(y),l:m}},fr=function(r,n,e){return r.s==-1?Math.max(fr(r.l,n,e+1),fr(r.r,n,e+1)):n[r.s]=e},xr=function(r){for(var n=r.length;n&&!r[--n];);for(var e=new B(++n),t=0,a=r[0],i=1,s=function(v){e[t++]=v},f=1;f<=n;++f)if(r[f]==a&&f!=n)++i;else{if(!a&&i>2){for(;i>138;i-=138)s(32754);i>2&&(s(i>10?i-11<<5|28690:i-3<<5|12305),i=0)}else if(i>3){for(s(a),--i;i>6;i-=6)s(8304);i>2&&(s(i-3<<5|8208),i=0)}for(;i--;)s(a);i=1,a=r[f]}return{c:e.subarray(0,t),n}},k=function(r,n){for(var e=0,t=0;t<n.length;++t)e+=r[t]*n[t];return e},Cr=function(r,n,e){var t=e.length,a=Tr(n+2);r[a]=t&255,r[a+1]=t>>8,r[a+2]=r[a]^255,r[a+3]=r[a+1]^255;for(var i=0;i<t;++i)r[a+i+4]=e[i];return(a+4+t)*8},zr=function(r,n,e,t,a,i,s,f,v,h,o){R(n,o++,e),++a[256];for(var u=ar(a,15),g=u.t,y=u.l,m=ar(i,15),w=m.t,F=m.l,q=xr(g),Z=q.c,L=q.n,z=xr(w),T=z.c,D=z.n,x=new B(19),p=0;p<Z.length;++p)++x[Z[p]&31];for(var p=0;p<T.length;++p)++x[T[p]&31];for(var l=ar(x,7),C=l.t,Y=l.l,I=19;I>4&&!C[wr[I-1]];--I);var j=h+5<<3,E=k(a,W)+k(i,b)+s,G=k(a,g)+k(i,w)+s+14+3*I+k(x,C)+2*x[16]+3*x[17]+7*x[18];if(v>=0&&j<=E&&j<=G)return Cr(n,o,r.subarray(v,v+h));var P,A,O,V;if(R(n,o,1+(G<E)),o+=2,G<E){P=d(g,y,0),A=g,O=d(w,F,0),V=w;var nr=d(C,Y,0);R(n,o,L-257),R(n,o+5,D-1),R(n,o+10,I-4),o+=14;for(var p=0;p<I;++p)R(n,o+3*p,C[wr[p]]);o+=3*I;for(var $=[Z,T],Q=0;Q<2;++Q)for(var J=$[Q],p=0;p<J.length;++p){var H=J[p]&31;R(n,o,nr[H]),o+=C[H],H>15&&(R(n,o,J[p]>>5&127),o+=J[p]>>12)}}else P=qr,A=W,O=Lr,V=b;for(var p=0;p<f;++p){var S=t[p];if(S>255){var H=S>>18&31;X(n,o,P[H+257]),o+=A[H+257],H>7&&(R(n,o,S>>23&31),o+=lr[H]);var K=S&31;X(n,o,O[K]),o+=V[K],K>3&&(X(n,o,S>>5&8191),o+=vr[K])}else X(n,o,P[S]),o+=A[S]}return X(n,o,P[256]),o+A[256]},$r=new ur([65540,131080,131088,131104,262176,1048704,1048832,2114560,2117632]),Ir=new U(0),Hr=function(r,n,e,t,a,i){var s=i.z||r.length,f=new U(t+s+5*(1+Math.ceil(s/7e3))+a),v=f.subarray(t,f.length-a),h=i.l,o=(i.r||0)&7;if(n){o&&(v[0]=i.r>>3);for(var u=$r[n-1],g=u>>13,y=u&8191,m=(1<<e)-1,w=i.p||new B(32768),F=i.h||new B(m+1),q=Math.ceil(e/3),Z=2*q,L=function(ir){return(r[ir]^r[ir+1]<<q^r[ir+2]<<Z)&m},z=new ur(25e3),T=new B(288),D=new B(32),x=0,p=0,l=i.i||0,C=0,Y=i.w||0,I=0;l+2<s;++l){var j=L(l),E=l&32767,G=F[j];if(w[E]=G,F[j]=E,Y<=l){var P=s-l;if((x>7e3||C>24576)&&(P>423||!h)){o=zr(r,v,0,z,T,D,p,C,I,l-I,o),C=x=p=0,I=l;for(var A=0;A<286;++A)T[A]=0;for(var A=0;A<30;++A)D[A]=0}var O=2,V=0,nr=y,$=E-G&32767;if(P>2&&j==L(l-$))for(var Q=Math.min(g,P)-1,J=Math.min(32767,l),H=Math.min(258,P);$<=J&&--nr&&E!=G;){if(r[l+O]==r[l+O-$]){for(var S=0;S<H&&r[l+S]==r[l+S-$];++S);if(S>O){if(O=S,V=$,S>Q)break;for(var K=Math.min($,S-2),cr=0,A=0;A<K;++A){var tr=l-$+A&32767,Gr=w[tr],pr=tr-Gr&32767;pr>cr&&(cr=pr,G=tr)}}}E=G,G=w[E],$+=E-G&32767}if(V){z[C++]=268435456|or[O]<<18|mr[V];var gr=or[O]&31,yr=mr[V]&31;p+=lr[gr]+vr[yr],++T[257+gr],++D[yr],Y=l+O,++x}else z[C++]=r[l],++T[r[l]]}}for(l=Math.max(l,Y);l<s;++l)z[C++]=r[l],++T[r[l]];o=zr(r,v,h,z,T,D,p,C,I,l-I,o),h||(i.r=o&7|v[o/8|0]<<3,o-=7,i.h=F,i.p=w,i.i=l,i.w=Y)}else{for(var l=i.w||0;l<s+h;l+=65535){var er=l+65535;er>=s&&(v[o/8|0]=h,er=s),o=Cr(v,o+1,r.subarray(l,er))}i.i=s}return Dr(f,0,t+Tr(o)+a)},Nr=(function(){for(var r=new Int32Array(256),n=0;n<256;++n){for(var e=n,t=9;--t;)e=(e&1&&-306674912)^e>>>1;r[n]=e}return r})(),Rr=function(){var r=-1;return{p:function(n){for(var e=r,t=0;t<n.length;++t)e=Nr[e&255^n[t]]^e>>>8;r=e},d:function(){return~r}}};var Vr=function(r,n,e,t,a){if(!a&&(a={l:1},n.dictionary)){var i=n.dictionary.subarray(-32768),s=new U(i.length+r.length);s.set(i),s.set(r,i.length),r=s,a.w=i.length}return Hr(r,n.level==null?6:n.level,n.mem==null?a.l?Math.ceil(Math.max(8,Math.min(13,Math.log(r.length)))*1.5):20:12+n.mem,e,t,a)},Br=function(r,n){var e={};for(var t in r)e[t]=r[t];for(var t in n)e[t]=n[t];return e};var M=function(r,n,e){for(;e;++n)r[n]=e,e>>>=8};function Wr(r,n){return Vr(r,n||{},0,0)}var Zr=function(r,n,e,t){for(var a in r){var i=r[a],s=n+a,f=t;Array.isArray(i)&&(f=Br(t,i[1]),i=i[0]),ArrayBuffer.isView(i)?e[s]=[i,f]:(e[s+="/"]=[new U(0),f],Zr(i,s,e,t))}},Ar=typeof TextEncoder<"u"&&new TextEncoder,Yr=typeof TextDecoder<"u"&&new TextDecoder,jr=0;try{Yr.decode(Ir,{stream:!0}),jr=1}catch{}function _(r,n){if(n){for(var e=new U(r.length),t=0;t<r.length;++t)e[t]=r.charCodeAt(t);return e}if(Ar)return Ar.encode(r);for(var a=r.length,i=new U(r.length+(r.length>>1)),s=0,f=function(o){i[s++]=o},t=0;t<a;++t){if(s+5>i.length){var v=new U(s+8+(a-t<<1));v.set(i),i=v}var h=r.charCodeAt(t);h<128||n?f(h):h<2048?(f(192|h>>6),f(128|h&63)):h>55295&&h<57344?(h=65536+(h&1047552)|r.charCodeAt(++t)&1023,f(240|h>>18),f(128|h>>12&63),f(128|h>>6&63),f(128|h&63)):(f(224|h>>12),f(128|h>>6&63),f(128|h&63))}return Dr(i,0,s)}var hr=function(r){var n=0;if(r)for(var e in r){var t=r[e].length;t>65535&&rr(9),n+=t+4}return n},Mr=function(r,n,e,t,a,i,s,f){var v=t.length,h=e.extra,o=f&&f.length,u=hr(h);M(r,n,s!=null?33639248:67324752),n+=4,s!=null&&(r[n++]=20,r[n++]=e.os),r[n]=20,n+=2,r[n++]=e.flag<<1|(i<0&&8),r[n++]=a&&8,r[n++]=e.compression&255,r[n++]=e.compression>>8;var g=new Date(e.mtime==null?Date.now():e.mtime),y=g.getFullYear()-1980;if((y<0||y>119)&&rr(10),M(r,n,y<<25|g.getMonth()+1<<21|g.getDate()<<16|g.getHours()<<11|g.getMinutes()<<5|g.getSeconds()>>1),n+=4,i!=-1&&(M(r,n,e.crc),M(r,n+4,i<0?-i-2:i),M(r,n+8,e.size)),M(r,n+12,v),M(r,n+14,u),n+=16,s!=null&&(M(r,n,o),M(r,n+6,e.attrs),M(r,n+10,s),n+=14),r.set(t,n),n+=v,u)for(var m in h){var w=h[m],F=w.length;M(r,n,+m),M(r,n+2,F),r.set(w,n+4),n+=4+F}return o&&(r.set(f,n),n+=o),n},Jr=function(r,n,e,t,a){M(r,n,101010256),M(r,n+8,e),M(r,n+10,e),M(r,n+12,t),M(r,n+16,a)};function Er(r,n){n||(n={});var e={},t=[];Zr(r,"",e,n);var a=0,i=0;for(var s in e){var f=e[s],v=f[0],h=f[1],o=h.level==0?0:8,u=_(s),g=u.length,y=h.comment,m=y&&_(y),w=m&&m.length,F=hr(h.extra);g>65535&&rr(11);var q=o?Wr(v,h):v,Z=q.length,L=Rr();L.p(v),t.push(Br(h,{size:v.length,crc:L.d(),c:q,f:u,m,u:g!=s.length||m&&y.length!=w,o:a,compression:o})),a+=30+g+F+Z,i+=76+2*(g+F)+(w||0)+Z}for(var z=new U(i+22),T=a,D=i-a,x=0;x<t.length;++x){var u=t[x];Mr(z,u.o,u,u.f,u.u,u.c.length);var p=30+u.f.length+hr(u.extra);z.set(u.c,u.o+p),Mr(z,a,u,u.f,u.u,u.c.length,u.o,u.m),a+=16+p+(u.m?u.m.length:0)}return Jr(z,a,t.length,D,T),z}window.fflate={zipSync:Er,strToU8:_};})();
 </script>
 <script>
-const QUALITY = {"gates":[{"id":"G01","name":"Build","status":"PASS","evidence":"next build exit 0"},{"id":"G02","name":"Lint","status":"PASS","evidence":"eslint exit 0 (src)؛ نسخة العرض: node --check"},{"id":"G03","name":"Secret Scan","status":"PASS","evidence":"93 ملفًا متتبعًا بلا أسرار"},{"id":"G04","name":"Dependency Scan","status":"PASS","evidence":"critical 0, high 0, moderate 0, low 0"},{"id":"G05","name":"Type Check","status":"PASS","evidence":"tsc --noEmit exit 0"},{"id":"G06","name":"Tests","status":"PASS","evidence":"unit 14 passed; demo acceptance 106/106; crawl 888 pages; fuzz invariant failures 0"},{"id":"G07","name":"Business Rule Coverage","status":"PASS","evidence":"27 قاعدة، لكل منها اختبار"},{"id":"G08","name":"SAST","status":"PASS","evidence":"eslint-plugin-security: 0 errors, 4 warnings (مراجعة في SECURITY.md)"},{"id":"G09","name":"Migration Check","status":"PASS","evidence":"schema valid؛ كل الترحيلات طُبّقت على قاعدة جديدة فارغة ثم حُذفت"},{"id":"G10","name":"API Contract","status":"N/A","evidence":"لا توجد واجهات API منشورة بعد"},{"id":"G11","name":"E2E","status":"PASS","evidence":"Playwright: 14 passed (دخول كل دور، 403، بيع 345 وتحصيل من نافذة أخرى، PDF، القبول، الجوال 390)"},{"id":"G12","name":"AI Eval","status":"N/A","evidence":"لا توجد ميزات ذكاء اصطناعي في النظام"},{"id":"G13","name":"Architecture Plan","status":"PASS","evidence":"المخطط معتمد"}],"meta":{"date":"2026-11-29T12:34:47.809Z","commit":"dbf557c","tier":"T3"}};
+const QUALITY = {"gates":[{"id":"G01","name":"Build","status":"PASS","evidence":"next build exit 0"},{"id":"G02","name":"Lint","status":"PASS","evidence":"eslint exit 0 (src)؛ نسخة العرض: node --check"},{"id":"G03","name":"Secret Scan","status":"PASS","evidence":"93 ملفًا متتبعًا بلا أسرار"},{"id":"G04","name":"Dependency Scan","status":"PASS","evidence":"critical 0, high 0, moderate 0, low 0"},{"id":"G05","name":"Type Check","status":"PASS","evidence":"tsc --noEmit exit 0"},{"id":"G06","name":"Tests","status":"PASS","evidence":"unit 14 passed; demo acceptance 114/114; crawl 896 pages; fuzz invariant failures 0"},{"id":"G07","name":"Business Rule Coverage","status":"PASS","evidence":"30 قاعدة، لكل منها اختبار"},{"id":"G08","name":"SAST","status":"PASS","evidence":"eslint-plugin-security: 0 errors, 4 warnings (مراجعة في SECURITY.md)"},{"id":"G09","name":"Migration Check","status":"PASS","evidence":"schema valid؛ كل الترحيلات طُبّقت على قاعدة جديدة فارغة ثم حُذفت"},{"id":"G10","name":"API Contract","status":"N/A","evidence":"لا توجد واجهات API منشورة بعد"},{"id":"G11","name":"E2E","status":"PASS","evidence":"Playwright: 15 passed (دخول كل دور، 403، بيع 345 وتحصيل من نافذة أخرى، PDF، القبول، الجوال 390)"},{"id":"G12","name":"AI Eval","status":"N/A","evidence":"لا توجد ميزات ذكاء اصطناعي في النظام"},{"id":"G13","name":"Architecture Plan","status":"PASS","evidence":"المخطط معتمد"}],"meta":{"date":"2026-11-29T12:48:32.401Z","commit":"ee02a8f","tier":"T3"}};
 /* ── data.js ── */
 /* ═══════════ بيانات العرض — تُولَّد نسبة إلى تاريخ اليوم ═══════════
    كل المبالغ بالهللة (أعداد صحيحة) لتجنب أخطاء الكسور العشرية. */
@@ -1260,6 +1260,7 @@ function createSale(input, actor) {
   const dup = idem(input.idemKey);
   if (dup) return { ...dup, duplicate: true };
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   const cust = byId(S.customers, input.customerId);
   if (!cust) throw new DomainError("اختر العميل");
   if (!input.projectId) throw new DomainError("اختر المشروع");
@@ -1346,6 +1347,7 @@ function createSale(input, actor) {
 /** تأكيد البيع: حركة خروج + سند استلام + فاتورة + قبض (إن وجد) — كلها معًا */
 function confirmSale(sale, actor, { paidNow = 0, accountId, method, at, driver } = {}) {
   at = at || Date.now();
+  assertOpenPeriod(at);
   for (const l of sale.lines) {
     if (bal(l.pid, sale.wh).AVAILABLE < l.count) throw new DomainError(`الكمية لم تعد متوفرة: ${l.name}`);
   }
@@ -1401,6 +1403,7 @@ function recordPayment(input, actor) {
 }
 function recordPaymentRaw(input, actor) {
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   if (!input.accountId) throw new DomainError("اختر الحساب");
   if (!input.allocations?.length) throw new DomainError("لا توجد فاتورة للتخصيص");
   let total = 0;
@@ -1456,6 +1459,7 @@ function createRental(input, actor) {
   const dup = idem(input.idemKey);
   if (dup) return { ...dup, duplicate: true };
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   const cust = byId(S.customers, input.customerId);
   if (!cust) throw new DomainError("اختر العميل");
   if (!input.projectId) throw new DomainError("اختر المشروع");
@@ -1608,6 +1612,7 @@ function deliverRental(rentalId, input, actor) {
   if (dup) return { ...dup, duplicate: true };
   const r = byId(S.rentals, rentalId);
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   if (["CLOSED", "CANCELLED"].includes(r.status)) throw new DomainError("العقد مغلق — لا يمكن التسليم");
   const lines = input.lines.filter((x) => x.qty > 0);
   if (!lines.length) throw new DomainError("أدخل الكميات المسلمة");
@@ -1664,6 +1669,7 @@ function returnRental(rentalId, input, actor) {
   if (dup) return { ...dup, duplicate: true };
   const r = byId(S.rentals, rentalId);
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   const lines = input.lines.filter((x) => x.qty > 0);
   if (!lines.length) throw new DomainError("أدخل الكميات المرتجعة");
   const perLine = {};
@@ -1719,6 +1725,7 @@ function returnRental(rentalId, input, actor) {
 function billRental(rentalId, actor, untilDay, at) {
   const r = byId(S.rentals, rentalId);
   at = at || Date.now();
+  assertOpenPeriod(at);
   untilDay = untilDay ?? dayNo(at) + 1;
   const ub = rentalUnbilled(r, untilDay);
   if (ub.gross <= 0) throw new DomainError("لا توجد قيمة غير مفوترة حتى اليوم");
@@ -1754,6 +1761,7 @@ function billRental(rentalId, actor, untilDay, at) {
 function rentalDeposit(rentalId, input, actor) {
   const r = byId(S.rentals, rentalId);
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   const amount = Math.round(input.amount);
   if (!(amount > 0)) throw new DomainError("المبلغ غير صالح");
   const held = depositHeld(r.id);
@@ -1774,6 +1782,7 @@ function createExpense(input, actor) {
   const dup = idem(input.idemKey);
   if (dup) return { ...dup, duplicate: true };
   const at = input.at || Date.now();
+  assertOpenPeriod(at);
   const amount = Math.round(input.amount);
   if (!(amount > 0)) throw new DomainError("المبلغ يجب أن يكون أكبر من صفر");
   if (!input.accountId) throw new DomainError("اختر الحساب");
@@ -1813,6 +1822,7 @@ function createExpense(input, actor) {
 
 function decideApproval(apId, decision, reason, actor, at) {
   at = at || Date.now();
+  assertOpenPeriod(at);
   const ap = byId(S.approvals, apId);
   if (!ap) throw new DomainError("الطلب غير موجود");
   if (ap.status !== "PENDING") throw new DomainError("تم البت في هذا الطلب مسبقًا — لا يتكرر الأثر");
@@ -2096,6 +2106,7 @@ function closeRental(rentalId, actor) {
   if (onSite > 0) throw new DomainError(`لا يمكن الإغلاق: ما زالت ${onSite} قطعة لدى العميل`);
   if (!r.lines.some((l) => l.delivered > 0)) throw new DomainError("لم يُسلَّم شيء — استخدم إلغاء العقد");
   const at = Date.now();
+  assertOpenPeriod(at);
   let bill = null;
   if (rentalUnbilled(r).gross > 0) bill = billRental(r.id, actor);
   r.lines.forEach((l, i) => {
@@ -2119,6 +2130,7 @@ function cancelRental(rentalId, reason, actor) {
   if (invs.some((i) => invPaid(i) > 0)) throw new DomainError("على فاتورة العقد دفعات — يلزم استرداد قبل الإلغاء");
   if (depositHeld(r.id) > 0) throw new DomainError("رد التأمين المقبوض أولًا");
   const at = Date.now();
+  assertOpenPeriod(at);
   r.lines.forEach((l, i) => move({ type: "UNRESERVE", pid: l.pid, wh: r.wh, qty: l.qty, from: "RESERVED", to: "AVAILABLE", at, rentalId: r.id, lineIdx: i, customerId: r.customerId, projectId: r.projectId, by: actor.id, reason: "إلغاء العقد" }));
   invs.forEach((i) => {
     i.status = "CANCELLED";
@@ -2141,6 +2153,7 @@ function cancelSale(saleId, reason, actor) {
   const inv = byId(S.invoices, s.invoiceId);
   if (inv && invPaid(inv) > 0) throw new DomainError("على الفاتورة دفعات — يلزم استرداد المبلغ قبل الإلغاء");
   const at = Date.now();
+  assertOpenPeriod(at);
   for (const l of s.lines) move({ type: "SALE_RETURN", pid: l.pid, wh: s.wh, qty: l.count, from: null, to: "AVAILABLE", at, saleId: s.id, customerId: s.customerId, projectId: s.projectId, by: actor.id, reason: "إلغاء البيع " + s.no });
   if (inv) {
     inv.status = "CANCELLED";
@@ -3160,6 +3173,10 @@ function navItems(u) {
   add("المحاسبة", "/coa", "layers", "دليل الحسابات", can(u, "ledger"));
   add("المحاسبة", "/gl", "history", "دفتر الأستاذ", can(u, "ledger"));
   add("المحاسبة", "/trial", "pie", "ميزان المراجعة", can(u, "ledger"));
+  add("المحاسبة", "/statements", "chart", "القوائم المالية", can(u, "ledger"));
+  add("المحاسبة", "/subledger", "users", "الأستاذ المساعد للعملاء", can(u, "ledger"));
+  add("المحاسبة", "/costcenters", "map", "مراكز التكلفة", can(u, "ledger"));
+  add("المحاسبة", "/closing", "shield", "إقفال الفترات", can(u, "ledger"));
   add("المخزون", "/inventory", "box", "المخزون", can(u, "inventory"));
   add("الإدارة", "/approvals", "approve", "مركز الموافقات", u.role === "OWNER", pendingAp);
   add("الإدارة", "/users", "shield", "المستخدمون", u.role === "OWNER");
@@ -6790,7 +6807,8 @@ function journal() {
     ensureLedgerState();
     const E = [];
     const add = (src, key, at, memo, lines, extra = {}) => {
-      const ls = lines.filter((l) => l.dr || l.cr);
+      // كل سطر يحمل المشروع (مركز التكلفة) والعميل (الأستاذ المساعد) من المستند نفسه
+      const ls = lines.filter((l) => l.dr || l.cr).map((l) => ({ ...l, pj: extra.pj || null, cu: extra.cu || null }));
       if (ls.length) E.push({ id: "je-" + key, no: "JE-" + key, src, at, memo, lines: ls, auto: true, ...extra });
     };
     const opening = S.movements.filter((m) => m.type === "OPENING");
@@ -6802,19 +6820,20 @@ function journal() {
     for (const i of S.invoices) {
       const rev = REV_ACC[i.kind] || "4301";
       const lines = [L("1201", i.total), L(rev, -i.taxable), L("2201", -i.vat)];
-      add("INVOICE", i.no, i.at, `فاتورة ${i.no} — ${custName(i.customerId)}`, lines, { link: "/invoices/" + i.id });
+      const tag = { pj: i.projectId, cu: i.customerId };
+      add("INVOICE", i.no, i.at, `فاتورة ${i.no} — ${custName(i.customerId)}`, lines, { link: "/invoices/" + i.id, ...tag });
       if (i.status === "CANCELLED") {
         const src = byId(S.sales, i.refId) || byId(S.rentals, i.refId);
-        add("CREDIT", "CN-" + i.no, src?.cancelledAt || i.at, `إشعار دائن — إلغاء ${i.no}`, lines.map((l) => ({ acc: l.acc, dr: l.cr, cr: l.dr })), { link: "/invoices/" + i.id });
+        add("CREDIT", "CN-" + i.no, src?.cancelledAt || i.at, `إشعار دائن — إلغاء ${i.no}`, lines.map((l) => ({ acc: l.acc, dr: l.cr, cr: l.dr })), { link: "/invoices/" + i.id, ...tag });
       }
     }
-    for (const p of S.payments) if (p.status !== "VOID") add("PAYMENT", p.no, p.at, `سند قبض ${p.no} — ${custName(p.customerId)}`, [L(glCash(p.accountId), p.amount), L("1201", -p.amount)], { link: "/payments/" + p.id });
-    for (const e of S.expenses) if (e.status === "APPROVED") add("EXPENSE", e.pvNo || e.no, e.postedAt || e.at, `${e.cat}${e.payee ? " — " + e.payee : ""}${e.desc ? " — " + e.desc : ""}`, [L(expAccount(e.cat), e.amount), L(glCash(e.accountId), -e.amount)], { link: "/vouchers" });
+    for (const p of S.payments) if (p.status !== "VOID") add("PAYMENT", p.no, p.at, `سند قبض ${p.no} — ${custName(p.customerId)}`, [L(glCash(p.accountId), p.amount), L("1201", -p.amount)], { link: "/payments/" + p.id, pj: p.projectId, cu: p.customerId });
+    for (const e of S.expenses) if (e.status === "APPROVED") add("EXPENSE", e.pvNo || e.no, e.postedAt || e.at, `${e.cat}${e.payee ? " — " + e.payee : ""}${e.desc ? " — " + e.desc : ""}`, [L(expAccount(e.cat), e.amount), L(glCash(e.accountId), -e.amount)], { link: "/vouchers", pj: e.projectId });
     for (const d of S.deposits) {
       const r = byId(S.rentals, d.rentalId);
       const lines = d.kind === "RECEIVED" ? [L(glCash(d.accountId), d.amount), L("2101", -d.amount)] : d.kind === "REFUNDED" ? [L("2101", d.amount), L(glCash(d.accountId), -d.amount)] : [L("2101", d.amount), L("4302", -d.amount)];
       const depN = S.deposits.filter((x) => x.rentalId === d.rentalId).indexOf(d) + 1;
-      add("DEPOSIT", `DEP-${r?.no || "R"}-${depN}`, d.at, `${({ RECEIVED: "تأمين مقبوض", REFUNDED: "رد تأمين", FORFEITED: "مصادرة تأمين" })[d.kind]} — عقد ${r?.no || ""}`, lines, { link: r ? "/rentals/" + r.id : null });
+      add("DEPOSIT", `DEP-${r?.no || "R"}-${depN}`, d.at, `${({ RECEIVED: "تأمين مقبوض", REFUNDED: "رد تأمين", FORFEITED: "مصادرة تأمين" })[d.kind]} — عقد ${r?.no || ""}`, lines, { link: r ? "/rentals/" + r.id : null, pj: r?.projectId });
     }
     // حركات تغيّر كمية المخزون الكلية (بالتكلفة): تكلفة المبيعات، مرتجع البيع، التسويات
     const groups = new Map();
@@ -6831,9 +6850,9 @@ function journal() {
       const s = m.saleId ? byId(S.sales, m.saleId) : null;
       const counter = m.type === "SALE_OUT" || m.type === "SALE_RETURN" ? "5101" : "5901";
       const key = s ? `COGS-${m.type === "SALE_RETURN" ? "RET-" : ""}${s.no}` : `ADJ-${isoDay(m.at)}-${++adjN}`;
-      add(counter === "5101" ? "COGS" : "STOCK", key, m.at, s ? `${m.type === "SALE_RETURN" ? "مرتجع تكلفة" : "تكلفة"} البيع ${s.no}` : `تسوية مخزون — ${prodName(m.pid)}${m.reason ? " — " + m.reason : ""}`, [L("1301", v), L(counter, -v)], { link: s ? "/sales/" + s.id : "/inventory/" + m.pid });
+      add(counter === "5101" ? "COGS" : "STOCK", key, m.at, s ? `${m.type === "SALE_RETURN" ? "مرتجع تكلفة" : "تكلفة"} البيع ${s.no}` : `تسوية مخزون — ${prodName(m.pid)}${m.reason ? " — " + m.reason : ""}`, [L("1301", v), L(counter, -v)], { link: s ? "/sales/" + s.id : "/inventory/" + m.pid, pj: s?.projectId });
     }
-    for (const e of S.ledger.entries) if (e.status === "POSTED") E.push({ ...e, src: e.reverses ? "REVERSAL" : "MANUAL", link: "/ledger/" + e.id });
+    for (const e of S.ledger.entries) if (e.status === "POSTED") E.push({ ...e, lines: e.lines.map((l) => ({ ...l, pj: l.pj || null, cu: null })), src: e.reverses ? "REVERSAL" : "MANUAL", link: "/ledger/" + e.id });
     return E.sort((a, b) => a.at - b.at || a.no.localeCompare(b.no));
   });
 }
@@ -6894,9 +6913,10 @@ function createJournalEntry(input, actor) {
   if (done) return byId(S.ledger.entries, done);
   const at = input.at || Date.now();
   if (dayNo(at) > dayNo(Date.now())) throw new DomainError("لا يُسجَّل قيد بتاريخ مستقبلي");
+  assertOpenPeriod(at);
   const memo = (input.memo || "").trim();
   if (!memo) throw new DomainError("اكتب بيان القيد");
-  const lines = (input.lines || []).filter((l) => l.acc || l.dr || l.cr).map((l) => ({ acc: l.acc, dr: Math.round(l.dr || 0), cr: Math.round(l.cr || 0), note: (l.note || "").trim() }));
+  const lines = (input.lines || []).filter((l) => l.acc || l.dr || l.cr).map((l) => ({ acc: l.acc, dr: Math.round(l.dr || 0), cr: Math.round(l.cr || 0), note: (l.note || "").trim(), pj: l.pj || null }));
   if (lines.length < 2) throw new DomainError("القيد يحتاج سطرين على الأقل");
   for (const l of lines) {
     const a = accByCode(l.acc);
@@ -6919,6 +6939,7 @@ function createJournalEntry(input, actor) {
 function decideJournal(ap, decision, actor, at) {
   const e = byId(S.ledger.entries, ap.entityId);
   if (e.status !== "PENDING") throw new DomainError("تم البت في القيد مسبقًا");
+  if (decision === "APPROVED") assertOpenPeriod(e.at);
   e.status = decision === "APPROVED" ? "POSTED" : "REJECTED";
   e.decidedBy = actor.id;
   e.decidedAt = at;
@@ -6931,7 +6952,7 @@ function reverseJournalEntry(id, actor) {
   if (!e || e.status !== "POSTED") throw new DomainError("يُعكس القيد المرحّل فقط");
   if (e.reversedBy) throw new DomainError("القيد معكوس مسبقًا");
   if (e.reverses) throw new DomainError("هذا قيد عكسي — لا يُعكس");
-  const r = createJournalEntry({ memo: `عكس القيد ${e.no} — ${e.memo}`, lines: e.lines.map((l) => ({ acc: l.acc, dr: l.cr, cr: l.dr, note: l.note })), reverses: e.id, idemKey: "rev-" + e.id }, actor);
+  const r = createJournalEntry({ memo: `عكس القيد ${e.no} — ${e.memo}`, lines: e.lines.map((l) => ({ acc: l.acc, dr: l.cr, cr: l.dr, note: l.note, pj: l.pj })), reverses: e.id, idemKey: "rev-" + e.id }, actor);
   e.reversedBy = r.id;
   touch();
   return r;
@@ -6991,8 +7012,8 @@ route("/ledger/new", ["ledger"], () => {
   const opts = (sel) => `<option value="">— اختر الحساب —</option>${Object.keys(ACC_TYPE).map((t) => `<optgroup label="${ACC_TYPE[t]}">${accs.filter((a) => a.type === t).map((a) => `<option value="${a.code}" ${a.code === sel ? "selected" : ""}>${a.code} ${esc(a.name)}</option>`).join("")}</optgroup>`).join("")}`;
   return `${pageHead("قيد يومية يدوي", ME.role === "OWNER" ? "يُرحّل مباشرة باعتمادك" : "يُرسل لاعتماد المالك قبل الترحيل", "", `<a href="#/ledger">القيود اليومية</a>`)}
   <div class="card card-b"><div class="form-grid"><div class="field"><label>التاريخ</label><input type="date" class="input" value="${f.at}" max="${isoDay(Date.now())}" data-act-change="jvSet" data-k="at"></div><div class="field" style="grid-column:span 2"><label>البيان</label><input class="input" id="jv-memo" value="${esc(f.memo)}" placeholder="مثال: إهلاك المعدات لشهر نوفمبر" data-act-input="jvSet" data-k="memo"></div></div>
-  <div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th>ملاحظة</th><th></th></tr></thead><tbody>${f.lines.map((l, i) => `<tr><td><select class="select" data-act-change="jvLine" data-i="${i}" data-k="acc">${opts(l.acc)}</select></td><td><input class="input num" id="jv-dr-${i}" value="${l.dr ? l.dr / 100 : ""}" placeholder="0.00" data-act-input="jvLine" data-i="${i}" data-k="dr"></td><td><input class="input num" id="jv-cr-${i}" value="${l.cr ? l.cr / 100 : ""}" placeholder="0.00" data-act-input="jvLine" data-i="${i}" data-k="cr"></td><td><input class="input" value="${esc(l.note || "")}" data-act-input="jvLine" data-i="${i}" data-k="note"></td><td>${f.lines.length > 2 ? `<button class="icon-btn" data-act="jvDel" data-i="${i}" aria-label="حذف السطر">${ic("x")}</button>` : ""}</td></tr>`).join("")}</tbody>
-  <tfoot><tr><td class="bold">الإجمالي</td><td class="bold" id="jv-tdr">${money(dr)}</td><td class="bold" id="jv-tcr">${money(cr)}</td><td colspan="2" id="jv-bal">${dr === cr && dr > 0 ? badge("APPROVED", "متوازن") : badge("REJECTED", `الفرق ${nf2.format(Math.abs(dr - cr) / 100)}`)}</td></tr></tfoot></table></div>
+  <div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th>المشروع (اختياري)</th><th>ملاحظة</th><th></th></tr></thead><tbody>${f.lines.map((l, i) => `<tr><td><select class="select" data-act-change="jvLine" data-i="${i}" data-k="acc">${opts(l.acc)}</select></td><td><input class="input num" id="jv-dr-${i}" value="${l.dr ? l.dr / 100 : ""}" placeholder="0.00" data-act-input="jvLine" data-i="${i}" data-k="dr"></td><td><input class="input num" id="jv-cr-${i}" value="${l.cr ? l.cr / 100 : ""}" placeholder="0.00" data-act-input="jvLine" data-i="${i}" data-k="cr"></td><td><select class="select" data-act-change="jvLine" data-i="${i}" data-k="pj"><option value="">— بلا مشروع —</option>${S.customers.filter((c) => S.projects.some((p) => p.customerId === c.id)).map((c) => `<optgroup label="${esc(c.name)}">${S.projects.filter((p) => p.customerId === c.id).map((p) => `<option value="${p.id}" ${p.id === l.pj ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>`).join("")}</select></td><td><input class="input" value="${esc(l.note || "")}" data-act-input="jvLine" data-i="${i}" data-k="note"></td><td>${f.lines.length > 2 ? `<button class="icon-btn" data-act="jvDel" data-i="${i}" aria-label="حذف السطر">${ic("x")}</button>` : ""}</td></tr>`).join("")}</tbody>
+  <tfoot><tr><td class="bold">الإجمالي</td><td class="bold" id="jv-tdr">${money(dr)}</td><td class="bold" id="jv-tcr">${money(cr)}</td><td colspan="3" id="jv-bal">${dr === cr && dr > 0 ? badge("APPROVED", "متوازن") : badge("REJECTED", `الفرق ${nf2.format(Math.abs(dr - cr) / 100)}`)}</td></tr></tfoot></table></div>
   <div class="row" style="margin-top:12px"><button class="btn" data-act="jvAdd">${ic("plus")}سطر</button><span class="grow"></span><button class="btn primary" data-act="jvSave" data-label="حفظ القيد">${ic("check")}حفظ القيد</button></div>
   <div class="hint" style="margin-top:10px">حسابات الصندوق والبنوك وذمم العملاء والمخزون والتأمينات والضريبة لا تظهر هنا: تتحرك فقط من العمليات نفسها حتى تبقى مطابقة للدفاتر.</div></div>`;
 });
@@ -7109,6 +7130,244 @@ route("/trial", ["ledger"], () => {
 ACTIONS.trialXlsx = () => {
   const { rows, tb } = UI.trial;
   ledgerXlsx("ميزان المراجعة", [["الرمز", "الحساب", "النوع", "أول المدة", "حركة مدينة", "حركة دائنة", "رصيد مدين", "رصيد دائن"], ...rows.map((r) => [r.code, r.name, ACC_TYPE[r.type], r.open / 100, r.dr / 100, r.cr / 100, Math.max(0, r.close) / 100, Math.max(0, -r.close) / 100]), ["", "الإجمالي", "", "", tb.tot.dr / 100, tb.tot.cr / 100, tb.tot.closeDr / 100, tb.tot.closeCr / 100]]);
+};
+
+/* ── ledger-reports.js ── */
+/* ═══════════ التقارير المحاسبية: القوائم المالية، إقفال الفترات، الأستاذ المساعد للعملاء، مراكز التكلفة (CR-009) ═══════════
+   قواعد الأعمال: BR-049 (القوائم من نفس القيود ومتوازنة) · BR-050 (إقفال الفترة) · BR-051 (الأستاذ المساعد ومراكز التكلفة تطابق الأستاذ العام)
+   كل الأرقام هنا قراءة من journal() فقط — لا تغيّر شيئًا. */
+"use strict";
+
+/* ─── إقفال الفترات (BR-050) ─── */
+function assertOpenPeriod(at) {
+  const c = S && S.ledger && S.ledger.closedThrough;
+  if (c && dayNo(at) <= dayNo(parseDay(c))) throw new DomainError(`الفترة حتى ${c} مقفلة — لا تُسجَّل فيها عمليات ولا قيود. يفتحها المالك من «إقفال الفترات» عند الضرورة`);
+}
+function closePeriod(through, actor) {
+  ensureLedgerState();
+  if (actor.role !== "OWNER") throw new DomainError("إقفال الفترات صلاحية المالك");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(through || "")) throw new DomainError("اختر تاريخ الإقفال");
+  const t = parseDay(through);
+  if (dayNo(t) >= dayNo(Date.now())) throw new DomainError("يُقفل حتى يوم أمس كحد أقصى — اليوم الحالي ما زال مفتوحًا");
+  if (S.ledger.closedThrough && through <= S.ledger.closedThrough) throw new DomainError(`الفترة مقفلة مسبقًا حتى ${S.ledger.closedThrough}`);
+  const pending = S.ledger.entries.filter((e) => e.status === "PENDING" && dayNo(e.at) <= dayNo(t));
+  if (pending.length) throw new DomainError(`قيود يدوية بانتظار الاعتماد في الفترة (${pending.map((e) => e.no).join("، ")}) — اعتمدها أو ارفضها أولًا`);
+  const diffs = ledgerReconcile();
+  if (diffs.length) throw new DomainError("لا يُقفل والقيود غير مطابقة للدفاتر: " + diffs.join(" | "));
+  const end = t + DAY;
+  const is = incomeStatement(S.ledger.closedThrough ? parseDay(S.ledger.closedThrough) + DAY : -Infinity, end);
+  const rec = { id: uid("cl"), through, from: S.ledger.closedThrough || null, at: Date.now(), by: actor.id, net: is.net, cash: S.accounts.reduce((s, a) => s + glBalance(glCash(a.id), end), 0) };
+  (S.ledger.closings ||= []).push(rec);
+  S.ledger.closedThrough = through;
+  audit(actor, "PERIOD_CLOSE", "Period", through, null, { through, net: rec.net });
+  touch();
+  return rec;
+}
+function reopenPeriod(reason, actor) {
+  ensureLedgerState();
+  if (actor.role !== "OWNER") throw new DomainError("فتح الفترة صلاحية المالك");
+  if (!S.ledger.closedThrough) throw new DomainError("لا توجد فترة مقفلة");
+  if (!(reason || "").trim()) throw new DomainError("اكتب سبب إعادة الفتح — يُحفظ في سجل التدقيق");
+  const last = (S.ledger.closings || []).filter((c) => !c.reopenedAt).pop();
+  const before = S.ledger.closedThrough;
+  if (last) {
+    last.reopenedAt = Date.now();
+    last.reopenedBy = actor.id;
+    last.reopenReason = reason.trim();
+  }
+  S.ledger.closedThrough = last ? last.from : null;
+  audit(actor, "PERIOD_REOPEN", "Period", before, { closedThrough: before }, { closedThrough: S.ledger.closedThrough, reason });
+  touch();
+  return S.ledger.closedThrough;
+}
+
+/* ─── القوائم المالية (BR-049) ─── */
+function incomeStatement(from, to) {
+  return cached(`is-${from}-${to}`, () => {
+    const mv = glMoves(from, to);
+    const val = (a) => { const x = mv[a.code]; return x ? (a.type === "REVENUE" ? x.cr - x.dr : x.dr - x.cr) : 0; };
+    const coa = chartOfAccounts();
+    const pick = (f) => coa.filter(f).map((a) => ({ code: a.code, name: a.name, v: val(a) })).filter((a) => a.v);
+    const rev = pick((a) => a.type === "REVENUE");
+    const cogs = pick((a) => a.code === "5101");
+    const op = pick((a) => a.type === "EXPENSE" && a.code.startsWith("52"));
+    const adm = pick((a) => a.type === "EXPENSE" && a.code.startsWith("53"));
+    const other = pick((a) => a.type === "EXPENSE" && !["5101"].includes(a.code) && !a.code.startsWith("52") && !a.code.startsWith("53"));
+    const sum = (l) => l.reduce((s, a) => s + a.v, 0);
+    const revenue = sum(rev), gross = revenue - sum(cogs);
+    return { rev, cogs, op, adm, other, revenue, cogsT: sum(cogs), gross, opT: sum(op), admT: sum(adm), otherT: sum(other), net: gross - sum(op) - sum(adm) - sum(other) };
+  });
+}
+function balanceSheet(asOf) {
+  return cached(`bs-${asOf}`, () => {
+    const coa = chartOfAccounts();
+    const bal = (a) => glBalance(a.code, asOf);
+    const side = (type, sign) => coa.filter((a) => a.type === type).map((a) => ({ code: a.code, name: a.name, v: sign * bal(a) })).filter((a) => a.v);
+    const assets = side("ASSET", 1), liab = side("LIABILITY", -1), equity = side("EQUITY", -1);
+    const earnings = coa.filter((a) => a.type === "REVENUE").reduce((s, a) => s - bal(a), 0) - coa.filter((a) => a.type === "EXPENSE").reduce((s, a) => s + bal(a), 0);
+    const sum = (l) => l.reduce((s, a) => s + a.v, 0);
+    const A = sum(assets), Lb = sum(liab), Eq = sum(equity) + earnings;
+    return { assets, liab, equity, earnings, A, L: Lb, E: Eq, balanced: A === Lb + Eq };
+  });
+}
+const CF_LABEL = { cust: ["OP", "مقبوضات من العملاء"], dep: ["OP", "تأمينات العملاء (مقبوضة − مردودة)"], exp: ["OP", "مدفوعات المصروفات التشغيلية والإدارية"], other: ["OP", "حركات نقدية أخرى"], asset: ["INV", "شراء أصول ثابتة"], draw: ["FIN", "مسحوبات المالك (الجاري)"], open: ["FIN", "رأس المال والأرصدة الافتتاحية"] };
+function cashFlow(from, to) {
+  return cached(`cf-${from}-${to}`, () => {
+    const cashCodes = new Set(chartOfAccounts().filter((a) => a.cashAccountId).map((a) => a.code));
+    const begin = [...cashCodes].reduce((s, c) => s + glBalance(c, from), 0);
+    const end = [...cashCodes].reduce((s, c) => s + glBalance(c, to), 0);
+    const items = {};
+    for (const e of journal()) {
+      if (e.at < from || e.at >= to) continue;
+      const d = e.lines.filter((l) => cashCodes.has(l.acc)).reduce((s, l) => s + l.dr - l.cr, 0);
+      if (!d) continue;
+      const other = e.lines.find((l) => !cashCodes.has(l.acc))?.acc;
+      const k = e.src === "PAYMENT" ? "cust" : e.src === "DEPOSIT" ? "dep" : e.src === "OPENING" ? "open" : e.src === "EXPENSE" ? (other === "1401" ? "asset" : other === "3201" ? "draw" : "exp") : "other";
+      items[k] = (items[k] || 0) + d;
+    }
+    const sec = (s) => Object.entries(items).filter(([k]) => CF_LABEL[k][0] === s).map(([k, v]) => ({ k, name: CF_LABEL[k][1], v }));
+    const op = sec("OP"), inv = sec("INV"), fin = sec("FIN");
+    const sum = (l) => l.reduce((s, x) => s + x.v, 0);
+    return { begin, end, op, inv, fin, opT: sum(op), invT: sum(inv), finT: sum(fin), net: sum(op) + sum(inv) + sum(fin) };
+  });
+}
+
+/* ─── الأستاذ المساعد للعملاء ومراكز التكلفة (BR-051) ─── */
+function customerSubledger(from, to) {
+  const m = {};
+  for (const e of journal())
+    for (const l of e.lines) {
+      if (l.acc !== "1201" || e.at >= to) continue;
+      const x = (m[l.cu || "—"] ||= { cu: l.cu, open: 0, dr: 0, cr: 0 });
+      if (e.at < from) x.open += l.dr - l.cr;
+      else {
+        x.dr += l.dr;
+        x.cr += l.cr;
+      }
+    }
+  const rows = Object.values(m).map((x) => ({ ...x, close: x.open + x.dr - x.cr })).filter((x) => x.open || x.dr || x.cr);
+  const tot = rows.reduce((t, r) => ((t.open += r.open), (t.dr += r.dr), (t.cr += r.cr), (t.close += r.close), t), { open: 0, dr: 0, cr: 0, close: 0 });
+  return { rows, tot, gl: glBalance("1201", to) };
+}
+function costCenters(from, to) {
+  const m = {};
+  const acc = chartOfAccounts();
+  const typeOf = Object.fromEntries(acc.map((a) => [a.code, a.type]));
+  for (const e of journal()) {
+    if (e.at < from || e.at >= to) continue;
+    for (const l of e.lines) {
+      const t = typeOf[l.acc];
+      if (t !== "REVENUE" && t !== "EXPENSE") continue;
+      const x = (m[l.pj || "—"] ||= { pj: l.pj, rev: 0, cogs: 0, exp: 0 });
+      if (t === "REVENUE") x.rev += l.cr - l.dr;
+      else if (l.acc === "5101") x.cogs += l.dr - l.cr;
+      else x.exp += l.dr - l.cr;
+    }
+  }
+  const rows = Object.values(m).map((x) => ({ ...x, profit: x.rev - x.cogs - x.exp }));
+  const tot = rows.reduce((t, r) => ((t.rev += r.rev), (t.cogs += r.cogs), (t.exp += r.exp), (t.profit += r.profit), t), { rev: 0, cogs: 0, exp: 0, profit: 0 });
+  return { rows, tot };
+}
+
+/* ─── الصفحات ─── */
+const stLine = (name, v, cls = "") => `<tr class="${cls}"><td>${name}</td><td style="text-align:left">${v < 0 ? `(${money(-v)})` : money(v)}</td></tr>`;
+const stGroup = (title, list, total, totalLabel) => (list.length ? `<tr><td colspan="2" class="bold" style="padding-top:14px">${title}</td></tr>${list.map((a) => stLine(`<span style="padding-inline-start:14px">${accLink(a.code)}</span>`, a.v)).join("")}${totalLabel ? stLine(`<b>${totalLabel}</b>`, total, "bold") : ""}` : "");
+
+route("/statements", ["ledger"], (_, q) => {
+  const p = period();
+  const tab = ["income", "balance", "cash"].includes(q.tab) ? q.tab : "income";
+  const tabs = [["income", "قائمة الدخل"], ["balance", "المركز المالي"], ["cash", "التدفقات النقدية"]];
+  let body = "", xl = [];
+  if (tab === "income") {
+    const s = incomeStatement(p.from, p.to);
+    body = `${stGroup("الإيرادات", s.rev, s.revenue, "إجمالي الإيرادات")}${stGroup("تكلفة المبيعات", s.cogs, -s.cogsT, "")}${stLine("<b>مجمل الربح</b>", s.gross, "bold")}${stGroup("المصروفات التشغيلية", s.op, -s.opT, "إجمالي المصروفات التشغيلية")}${stGroup("المصروفات الإدارية", s.adm, -s.admT, "إجمالي المصروفات الإدارية")}${stGroup("مصروفات أخرى وتسويات", s.other, -s.otherT, "")}${stLine(`<b style="font-size:16px">صافي ${s.net >= 0 ? "الربح" : "الخسارة"}</b>`, s.net, "bold")}`;
+    xl = [["البند", "المبلغ"], ...s.rev.map((a) => [a.name, a.v / 100]), ["إجمالي الإيرادات", s.revenue / 100], ...s.cogs.map((a) => [a.name, -a.v / 100]), ["مجمل الربح", s.gross / 100], ...[...s.op, ...s.adm, ...s.other].map((a) => [a.name, -a.v / 100]), ["صافي الربح", s.net / 100]];
+  } else if (tab === "balance") {
+    const b = balanceSheet(p.to);
+    body = `${stGroup("الأصول", b.assets, b.A, "إجمالي الأصول")}${stGroup("الخصوم", b.liab, b.L, "إجمالي الخصوم")}${stGroup("حقوق الملكية", b.equity, 0, "")}${stLine('<span style="padding-inline-start:14px">الأرباح (الخسائر) المتراكمة حتى تاريخه</span>', b.earnings)}${stLine("<b>إجمالي حقوق الملكية</b>", b.E, "bold")}${stLine('<b style="font-size:16px">إجمالي الخصوم وحقوق الملكية</b>', b.L + b.E, "bold")}`;
+    xl = [["البند", "المبلغ"], ...b.assets.map((a) => [a.name, a.v / 100]), ["إجمالي الأصول", b.A / 100], ...b.liab.map((a) => [a.name, a.v / 100]), ["إجمالي الخصوم", b.L / 100], ...b.equity.map((a) => [a.name, a.v / 100]), ["الأرباح المتراكمة", b.earnings / 100], ["إجمالي الخصوم وحقوق الملكية", (b.L + b.E) / 100]];
+  } else {
+    const c = cashFlow(p.from, p.to);
+    const sec = (t, l, tot) => `<tr><td colspan="2" class="bold" style="padding-top:14px">${t}</td></tr>${l.map((x) => stLine(`<span style="padding-inline-start:14px">${x.name}</span>`, x.v)).join("") || stLine('<span class="muted" style="padding-inline-start:14px">لا حركة</span>', 0)}${stLine(`<b>صافي ${t}</b>`, tot, "bold")}`;
+    body = `${stLine("<b>النقدية أول المدة (الصناديق والبنوك)</b>", c.begin, "bold")}${sec("التدفقات من الأنشطة التشغيلية", c.op, c.opT)}${sec("التدفقات من الأنشطة الاستثمارية", c.inv, c.invT)}${sec("التدفقات من الأنشطة التمويلية", c.fin, c.finT)}${stLine("<b>صافي التغير في النقدية</b>", c.net, "bold")}${stLine('<b style="font-size:16px">النقدية آخر المدة</b>', c.end, "bold")}`;
+    xl = [["البند", "المبلغ"], ["النقدية أول المدة", c.begin / 100], ...[...c.op, ...c.inv, ...c.fin].map((x) => [x.name, x.v / 100]), ["صافي التغير", c.net / 100], ["النقدية آخر المدة", c.end / 100]];
+  }
+  UI.stXl = { name: tabs.find((t) => t[0] === tab)[1], rows: xl };
+  const check = tab === "balance" ? balanceSheet(p.to).balanced : tab === "cash" ? (() => { const c = cashFlow(p.from, p.to); return c.begin + c.net === c.end; })() : incomeStatement(p.from, p.to).net === trialBalance(p.from, p.to).net;
+  const checkTxt = { income: "صافي الربح = ميزان المراجعة للفترة", balance: "الأصول = الخصوم + حقوق الملكية", cash: "أول المدة + صافي التغير = النقدية آخر المدة" }[tab];
+  return `${pageHead("القوائم المالية", tab === "balance" ? `كما في ${fmtDate(p.to - DAY)}` : p.label, `${periodBar()}${pdfBtn("#st-sheet", UI.stXl.name)}<button class="btn" data-act="stXlsx">${ic("download")}Excel</button>`)}
+  <div class="seg" style="margin-bottom:12px">${tabs.map(([k, l]) => `<button class="${k === tab ? "on" : ""}" data-act="stTab" data-t="${k}">${l}</button>`).join("")}</div>
+  <div class="card card-b" id="st-sheet" style="max-width:760px"><div class="row between wrap" style="margin-bottom:8px"><b>سقالات البرق — ${UI.stXl.name}</b><span class="small muted">${tab === "balance" ? `كما في ${fmtDate(p.to - DAY)}` : p.label}</span></div>
+  <table class="tbl"><tbody>${body}</tbody></table>
+  <div class="row" style="margin-top:10px">${check ? badge("APPROVED", checkTxt) : badge("REJECTED", "غير متطابق: " + checkTxt)}</div>
+  <div class="xs muted" style="margin-top:8px">من القيود المرحّلة نفسها. الإهلاك والمستحقات تُسجَّل بقيد يدوي قبل الإقفال.</div></div>`;
+});
+ACTIONS.stTab = (el) => go("/statements?tab=" + el.dataset.t);
+ACTIONS.stXlsx = () => ledgerXlsx(UI.stXl.name, UI.stXl.rows);
+
+route("/subledger", ["ledger"], () => {
+  const p = period();
+  const s = customerSubledger(p.from, p.to);
+  const ok = s.tot.close === s.gl;
+  UI.subXl = [["العميل", "أول المدة", "مدين (فواتير)", "دائن (سندات وإشعارات)", "آخر المدة"], ...s.rows.map((r) => [custName(r.cu), r.open / 100, r.dr / 100, r.cr / 100, r.close / 100]), ["الإجمالي", s.tot.open / 100, s.tot.dr / 100, s.tot.cr / 100, s.tot.close / 100]];
+  return `${pageHead("الأستاذ المساعد للعملاء", `رصيد كل عميل من القيود، ومجموعها يطابق حساب ذمم العملاء — ${p.label}`, `${periodBar()}${pdfBtn("#sub-sheet", "الأستاذ المساعد للعملاء", true)}<button class="btn" data-act="subXlsx">${ic("download")}Excel</button>`)}
+  <div class="alert ${ok ? "ok" : "danger"}" style="margin-bottom:14px">${ic(ok ? "checkc" : "alert")}<div>مجموع أرصدة العملاء ${money(s.tot.close)} ${ok ? "=" : "≠"} رصيد حساب ذمم العملاء 1201 في الأستاذ العام ${money(s.gl)}</div></div>
+  <div class="card" id="sub-sheet"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>العميل</th><th>أول المدة</th><th>مدين (فواتير)</th><th>دائن (سندات وإشعارات)</th><th>آخر المدة</th><th></th></tr></thead><tbody>${s.rows.sort((a, b) => b.close - a.close).map((r) => `<tr><td>${r.cu ? `<a class="link" href="#/customers/${r.cu}">${esc(custName(r.cu))}</a>` : "—"}</td><td>${drcr(r.open)}</td><td>${r.dr ? money(r.dr) : ""}</td><td>${r.cr ? money(r.cr) : ""}</td><td class="bold">${drcr(r.close)}</td><td>${r.cu ? `<a class="btn sm no-pdf" href="#/print/statement/${r.cu}">كشف الحساب</a>` : ""}</td></tr>`).join("")}</tbody><tfoot><tr><td class="bold">الإجمالي</td><td class="bold">${drcr(s.tot.open)}</td><td class="bold">${money(s.tot.dr)}</td><td class="bold">${money(s.tot.cr)}</td><td class="bold">${drcr(s.tot.close)}</td><td></td></tr></tfoot></table></div></div>`;
+});
+ACTIONS.subXlsx = () => ledgerXlsx("الأستاذ المساعد للعملاء", UI.subXl);
+
+route("/costcenters", ["ledger"], () => {
+  const p = period();
+  const c = costCenters(p.from, p.to);
+  const net = incomeStatement(p.from, p.to).net;
+  const name = (r) => (r.pj ? `${esc(projName(r.pj))} <span class="xs muted">— ${esc(custName(byId(S.projects, r.pj)?.customerId))}</span>` : '<span class="muted">غير موزع على مشروع (إداري عام)</span>');
+  const rows = c.rows.sort((a, b) => (a.pj ? 0 : 1) - (b.pj ? 0 : 1) || b.profit - a.profit);
+  UI.ccXl = [["المشروع", "العميل", "الإيرادات", "تكلفة المبيعات", "مصروفات مباشرة", "الربح", "الهامش %"], ...rows.map((r) => [r.pj ? projName(r.pj) : "غير موزع", r.pj ? custName(byId(S.projects, r.pj)?.customerId) : "", r.rev / 100, r.cogs / 100, r.exp / 100, r.profit / 100, r.rev ? Math.round((r.profit / r.rev) * 1000) / 10 : ""]), ["الإجمالي", "", c.tot.rev / 100, c.tot.cogs / 100, c.tot.exp / 100, c.tot.profit / 100, ""]];
+  return `${pageHead("مراكز التكلفة — المشاريع", `ربحية كل مشروع من القيود: الإيرادات ناقص تكلفة المبيعات والمصروفات المحمّلة عليه — ${p.label}`, `${periodBar()}${pdfBtn("#cc-sheet", "مراكز التكلفة", true)}<button class="btn" data-act="ccXlsx">${ic("download")}Excel</button>`)}
+  <div class="alert ${c.tot.profit === net ? "ok" : "danger"}" style="margin-bottom:14px">${ic(c.tot.profit === net ? "checkc" : "alert")}<div>مجموع أرباح المراكز ${money(c.tot.profit)} ${c.tot.profit === net ? "=" : "≠"} صافي الربح في قائمة الدخل ${money(net)}. لتحميل مصروف على مشروع اختر المشروع في المصروف أو في سطر القيد اليدوي.</div></div>
+  <div class="card" id="cc-sheet"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>المشروع</th><th>الإيرادات</th><th>تكلفة المبيعات</th><th>مصروفات مباشرة</th><th>الربح</th><th>الهامش</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${name(r)}</td><td>${money(r.rev)}</td><td>${r.cogs ? money(r.cogs) : ""}</td><td>${r.exp ? money(r.exp) : ""}</td><td class="bold" style="color:${r.profit < 0 ? "var(--red)" : "inherit"}">${r.profit < 0 ? `(${money(-r.profit)})` : money(r.profit)}</td><td class="num">${r.rev ? ((r.profit / r.rev) * 100).toFixed(1) + "%" : ""}</td></tr>`).join("")}</tbody><tfoot><tr><td class="bold">الإجمالي</td><td class="bold">${money(c.tot.rev)}</td><td class="bold">${money(c.tot.cogs)}</td><td class="bold">${money(c.tot.exp)}</td><td class="bold">${c.tot.profit < 0 ? `(${money(-c.tot.profit)})` : money(c.tot.profit)}</td><td></td></tr></tfoot></table></div></div>`;
+});
+ACTIONS.ccXlsx = () => ledgerXlsx("مراكز التكلفة", UI.ccXl);
+
+route("/closing", ["ledger"], () => {
+  ensureLedgerState();
+  const c = S.ledger.closedThrough;
+  const hist = (S.ledger.closings || []).slice().reverse();
+  const yesterday = isoDay(Date.now() - DAY);
+  const diffs = ledgerReconcile();
+  const pending = S.ledger.entries.filter((e) => e.status === "PENDING").length;
+  const isOwner = ME.role === "OWNER";
+  return `${pageHead("إقفال الفترات المالية", "بعد الإقفال لا تُسجَّل أي عملية أو قيد بتاريخ داخل الفترة المقفلة")}
+  <div class="grid g2"><div class="card card-b col" style="gap:10px"><b>${ic("shield")} الحالة الآن</b><div>${c ? `مقفلة حتى <b class="num">${c}</b>` : "لا توجد فترة مقفلة"}</div>
+  <div class="small col" style="gap:4px"><span>${diffs.length ? badge("REJECTED", "القيود غير مطابقة للدفاتر") : badge("APPROVED", "القيود مطابقة للدفاتر")}</span><span>${pending ? badge("PENDING_APPROVAL", `${pending} قيد يدوي بانتظار الاعتماد`) : badge("APPROVED", "لا قيود معلقة")}</span></div>
+  ${isOwner ? `<div class="field"><label>إقفال حتى تاريخ</label><input type="date" class="input" id="cl-date" value="${UI.clDate || yesterday}" max="${yesterday}" data-act-change="clDate"></div><button class="btn primary" data-act="clClose" data-label="إقفال الفترة">${ic("check")}إقفال الفترة</button>
+  ${c ? `<div class="field" style="margin-top:6px"><label>سبب إعادة فتح آخر فترة</label><input class="input" id="cl-reason" placeholder="مثال: تصحيح فاتورة مسجلة بتاريخ خاطئ"></div><button class="btn danger" data-act="clReopen">${ic("undo")}إعادة فتح آخر فترة</button>` : ""}` : '<div class="small muted">الإقفال وإعادة الفتح للمالك.</div>'}</div>
+  <div class="card"><div class="card-h"><h3>سجل الإقفال</h3></div>${hist.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>حتى</th><th>صافي الربح</th><th>النقدية</th><th>أقفلها</th><th>الحالة</th></tr></thead><tbody>${hist.map((h) => `<tr><td class="num">${h.through}</td><td>${money(h.net)}</td><td>${money(h.cash)}</td><td>${esc(userName(h.by))} <span class="xs muted num">${fmtDT(h.at)}</span></td><td>${h.reopenedAt ? `${badge("REJECTED", "أُعيد فتحها")}<div class="xs muted">${esc(h.reopenReason)}</div>` : badge("APPROVED", "مقفلة")}</td></tr>`).join("")}</tbody></table></div>` : emptyBox("لم تُقفل أي فترة بعد", "history")}</div></div>`;
+});
+ACTIONS.clDate = (el) => (UI.clDate = el.value);
+ACTIONS.clClose = (el) => {
+  const d = document.getElementById("cl-date")?.value || UI.clDate;
+  confirmDialog("إقفال الفترة", `لن يُسمح بأي عملية أو قيد بتاريخ حتى <b class="num">${esc(d)}</b>. يمكنك إعادة الفتح لاحقًا بسبب مكتوب يُحفظ في السجل.`, () => {
+    try {
+      closePeriod(d, ME);
+      closeModal();
+      toast("تم إقفال الفترة حتى " + d);
+      render();
+    } catch (e) {
+      closeModal();
+      toast(e.message, "err");
+    }
+  }, { yes: "إقفال", danger: false });
+};
+ACTIONS.clReopen = () => {
+  const reason = document.getElementById("cl-reason")?.value || "";
+  try {
+    const c = reopenPeriod(reason, ME);
+    toast(c ? "أُعيد الفتح — مقفلة الآن حتى " + c : "أُعيد فتح الفترة");
+    render();
+  } catch (e) {
+    toast(e.message, "err");
+  }
 };
 
 /* ── acceptance.js ── */
@@ -7385,6 +7644,29 @@ function runAcceptance() {
     const glh = accountLedger(glCash("a-cash"), mid, Infinity);
     check(G15, "دفتر الأستاذ: رصيد آخر المدة للصندوق = رصيده في الدفتر، والرصيد المتحرك يبدأ من رصيد أول المدة", glc.close === accountBalance("a-cash") && glh.open === accountBalance("a-cash", mid) && glh.close === glh.open + glh.dr - glh.cr, `${(glc.close / 100).toFixed(2)}`);
     docs.push(["قيد يدوي", jvF.no]);
+
+    /* ١٦. القوائم المالية والإقفال والأستاذ المساعد ومراكز التكلفة */
+    // قواعد الأعمال: BR-049 BR-050 BR-051
+    const G16 = "١٦. القوائم المالية، إقفال الفترات، الأستاذ المساعد، مراكز التكلفة";
+    const pFrom = Date.now() - 60 * DAY,
+      pTo = dayStart(dayNo(Date.now()) + 1);
+    const isx = incomeStatement(pFrom, pTo);
+    check(G16, "قائمة الدخل: صافي الربح = صافي ميزان المراجعة لنفس الفترة", isx.net === trialBalance(pFrom, pTo).net, (isx.net / 100).toFixed(2));
+    const bsx = balanceSheet(pTo);
+    check(G16, "المركز المالي متوازن: الأصول = الخصوم + حقوق الملكية", bsx.balanced && bsx.A > 0, `${(bsx.A / 100).toFixed(2)}`);
+    const cfx = cashFlow(pFrom, pTo);
+    check(G16, "التدفقات النقدية: أول المدة + صافي التغير = آخر المدة = مجموع أرصدة الصناديق والبنوك", cfx.begin + cfx.net === cfx.end && cfx.end === S.accounts.reduce((s, a) => s + accountBalance(a.id), 0));
+    const sl = customerSubledger(-Infinity, pTo);
+    check(G16, "الأستاذ المساعد: مجموع أرصدة العملاء = حساب الذمم 1201، ورصيد كل عميل = ذمته في بروفايله", sl.tot.close === sl.gl && S.customers.every((c) => (sl.rows.find((r) => r.cu === c.id)?.close || 0) === customerSummary(c.id).balance));
+    const ccx = costCenters(pFrom, pTo);
+    check(G16, "مراكز التكلفة: مجموع أرباح المشاريع وغير الموزع = صافي الربح", ccx.tot.profit === isx.net && ccx.rows.some((r) => r.pj));
+    const yday = isoDay(Date.now() - DAY);
+    check(G16, "الإقفال للمالك فقط، ولا يُقفل اليوم الحالي", !!expectErr(() => closePeriod(yday, fin)) && !!expectErr(() => closePeriod(isoDay(Date.now()), owner)));
+    const cl = closePeriod(yday, U("sulaiman"));
+    const invOpen = S.invoices.find((i) => invRemaining(i) > 500);
+    check(G16, "بعد الإقفال: سند قبض أو قيد بتاريخ داخل الفترة المقفلة يُرفض", !!expectErr(() => recordPayment({ customerId: invOpen.customerId, allocations: [{ invoiceId: invOpen.id, amount: 100 }], method: "CASH", accountId: "a-cash", at: Date.now() - 2 * DAY }, fin)) && !!expectErr(() => createJournalEntry({ at: Date.now() - 2 * DAY, memo: "اختبار", lines: [{ acc: "5901", dr: 100 }, { acc: "3101", cr: 100 }] }, U("sulaiman"))), cl.through);
+    const payToday = recordPayment({ customerId: invOpen.customerId, allocations: [{ invoiceId: invOpen.id, amount: 100 }], method: "CASH", accountId: "a-cash", idemKey: "acc-after-close" }, fin);
+    check(G16, "عمليات اليوم مسموحة بعد الإقفال، وإعادة الفتح تحتاج سببًا وتُسجَّل", !!payToday && !!expectErr(() => reopenPeriod("", U("sulaiman"))) && reopenPeriod("تصحيح اختبار", U("sulaiman")) === null && S.audit.some((a) => a.action === "PERIOD_REOPEN"));
 
     /* ١٤. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045

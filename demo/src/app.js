@@ -583,6 +583,11 @@ document.addEventListener("mousemove", (ev) => {
 });
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && UI.modal) closeModal();
+  else if (ev.key === "Escape" && UI.menu) {
+    // قوائم الرأس (التنبيهات، الإجراء السريع، المستخدم) تُغلق بـ Escape مثل النوافذ
+    UI.menu = null;
+    render();
+  }
   if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches?.("[data-go][tabindex]")) {
     ev.preventDefault();
     go(ev.target.dataset.go.replace(/^#/, ""));

@@ -1,24 +1,68 @@
 /* ═══════════ المخزون، المناديب، المستخدمون، الإعدادات، التدقيق، الملف الشخصي ═══════════ */
 "use strict";
 
+/** رصيد كل صنف كما كان في نهاية يوم معيّن (BR-052): يُعاد بناؤه من دفتر الحركات حتى ذلك اليوم.
+    wh اختياري لمستودع واحد. داخل = متاح + محجوز + صيانة + تالف (في المستودع)، بره = مؤجر عند العملاء. */
+function balancesAsOf(until, wh) {
+  return cached(`bao-${until}-${wh || ""}`, () => {
+    const m = {};
+    for (const mv of S.movements) {
+      if (mv.at >= until || (wh && mv.wh !== wh)) continue;
+      const b = (m[mv.pid] ||= { AVAILABLE: 0, RESERVED: 0, RENTED: 0, DAMAGED: 0, LOST: 0, MAINTENANCE: 0, SOLD: 0 });
+      if (mv.from) b[mv.from] -= mv.qty;
+      if (mv.to) b[mv.to] += mv.qty;
+      if (mv.type === "SALE_OUT") b.SOLD += mv.qty;
+      if (mv.type === "SALE_RETURN") b.SOLD -= mv.qty;
+    }
+    return m;
+  });
+}
+const EMPTY_BAL = { AVAILABLE: 0, RESERVED: 0, RENTED: 0, DAMAGED: 0, LOST: 0, MAINTENANCE: 0, SOLD: 0 };
+const insideOf = (b) => b.AVAILABLE + b.RESERVED + b.MAINTENANCE + b.DAMAGED;
+
 route("/inventory", ["inventory"], (_, query) => {
   const u = ME;
   const seller = u.role === "SELLER";
-  let rows = S.products.map((p) => ({ p, b: balAll(p.id) }));
+  const asOf = /^\d{4}-\d{2}-\d{2}$/.test(query.d || "") ? query.d : "";
+  const wh = S.warehouses.some((w) => w.id === query.w) ? query.w : "";
+  const until = asOf ? parseDay(asOf) + DAY : Infinity;
+  const hist = asOf || wh ? balancesAsOf(until, wh) : null;
+  let rows = S.products.map((p) => {
+    const b = hist ? { ...EMPTY_BAL, ...(hist[p.id] || {}) } : balAll(p.id);
+    const inside = insideOf(b),
+      outside = b.RENTED;
+    return { p, b, inside, outside, total: inside + outside, meters: p.len ? (inside + outside) * p.len : null };
+  });
   if (query.f === "low") rows = rows.filter((r) => r.b.AVAILABLE <= r.p.min);
   if (query.f === "damaged") rows = rows.filter((r) => r.b.DAMAGED + r.b.LOST > 0);
   if (query.f === "maint") rows = rows.filter((r) => r.b.MAINTENANCE > 0);
   const stCls = (r) => (r.b.AVAILABLE === 0 ? "b-red" : r.b.AVAILABLE <= r.p.min ? "b-amber" : "b-green");
   const stLbl = (r) => (r.b.AVAILABLE === 0 ? "نفد" : r.b.AVAILABLE <= r.p.min ? "منخفض" : "متوفر");
   const low = S.products.filter((p) => balAll(p.id).AVAILABLE <= p.min);
-  return `${pageHead("المخزون", `${seller ? "المتاح للبيع والتأجير" : "الرصيد لكل حالة — مشتق من دفتر الحركات ويطابقه دائمًا"}${query.f ? ' · <a class="link" href="#/inventory">إزالة الفلتر</a>' : ""}`, u.role === "OWNER" ? `<button class="btn" data-act="adjust">${ic("edit")}تسوية مخزون</button><button class="btn primary" data-act="productForm">${ic("plus")}صنف جديد</button>` : "")}
-  ${low.length && !seller ? `<div class="alert warn" style="margin-bottom:14px">${ic("alert")}<div><b>تنبيه مخزون منخفض:</b> ${low.slice(0, 6).map((p) => esc(p.name)).join("، ")}${low.length > 6 ? ` و${low.length - 6} أخرى` : ""} — <a class="link" href="#/inventory?f=low">عرضها</a></div></div>` : ""}
+  const T = rows.reduce((t, r) => ((t.in += r.inside), (t.out += r.outside), (t.lost += r.b.LOST), t), { in: 0, out: 0, lost: 0 });
+  const util = T.in + T.out ? Math.round((T.out / (T.in + T.out)) * 1000) / 10 : 0;
+  const today = isoDay(Date.now());
+  const qs = (o) => { const x = new URLSearchParams({ ...(asOf ? { d: asOf } : {}), ...(wh ? { w: wh } : {}), ...(query.f ? { f: query.f } : {}), ...o }); for (const [k, v] of [...x]) if (!v) x.delete(k); const s = x.toString(); return "/inventory" + (s ? "?" + s : ""); };
+  UI.invQs = qs;
+  const dateBar = `<div class="row" style="gap:8px;flex-wrap:nowrap"><span class="muted small" style="white-space:nowrap">كما في تاريخ</span><input type="date" class="input" style="width:160px" id="inv-date" value="${asOf || today}" max="${today}" data-act-change="invDate" aria-label="الرصيد كما في تاريخ"><select class="select" style="width:170px" data-act-change="invWh" aria-label="المستودع"><option value="">كل المستودعات</option>${S.warehouses.map((w) => `<option value="${w.id}" ${w.id === wh ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select>${asOf ? `<a class="btn sm" href="#${qs({ d: "" })}">اليوم</a>` : ""}</div>`;
+  return `${pageHead("المخزون", `${seller ? "المتاح للبيع والتأجير" : asOf ? `الرصيد كما كان في نهاية يوم <b class="num">${fmtDate(parseDay(asOf))}</b> — من دفتر الحركات` : "الرصيد لكل حالة — مشتق من دفتر الحركات ويطابقه دائمًا"}${query.f ? ' · <a class="link" href="#/inventory">إزالة الفلتر</a>' : ""}`, `${dateBar}${u.role === "OWNER" && !asOf ? `<button class="btn" data-act="adjust">${ic("edit")}تسوية مخزون</button><button class="btn primary" data-act="productForm">${ic("plus")}صنف جديد</button>` : ""}`)}
+  <div class="grid g4" style="margin-bottom:14px">
+    <div class="card card-b"><div class="small muted">العدد الكلي عندي</div><div class="bold" style="font-size:22px">${int(T.in + T.out)}</div><div class="xs muted">في المستودع + المؤجر${T.lost ? ` · غير شامل ${int(T.lost)} مفقود` : ""}</div></div>
+    <div class="card card-b"><div class="small muted">المؤجر عند العملاء</div><div class="bold" style="font-size:22px;color:var(--blue)">${int(T.out)}</div><div class="xs muted"><a class="link" href="#/inventory/custody${asOf ? "?d=" + asOf : ""}">حسب العميل والمشروع</a></div></div>
+    <div class="card card-b"><div class="small muted">في المستودع</div><div class="bold" style="font-size:22px">${int(T.in)}</div><div class="xs muted">متاح + محجوز + صيانة + تالف</div></div>
+    <div class="card card-b"><div class="small muted">نسبة التأجير</div><div class="bold" style="font-size:22px">${util}%</div><div class="xs muted">من الإجمالي عند العملاء</div></div>
+  </div>
+  ${low.length && !seller && !asOf ? `<div class="alert warn" style="margin-bottom:14px">${ic("alert")}<div><b>تنبيه مخزون منخفض:</b> ${low.slice(0, 6).map((p) => esc(p.name)).join("، ")}${low.length > 6 ? ` و${low.length - 6} أخرى` : ""} — <a class="link" href="#/inventory?f=low">عرضها</a></div></div>` : ""}
   ${table(
     "inventory",
     [
       { key: "sku", label: "الكود", text: (r) => r.p.sku, render: (r) => `<span class="num">${r.p.sku}</span>` },
       { key: "name", label: "الصنف", text: (r) => r.p.name, render: (r) => `<a class="link" href="#/inventory/${r.p.id}">${esc(r.p.name)}</a>` },
       { key: "cat", label: "الفئة", text: (r) => byId(S.categories, r.p.cat).name },
+      { key: "tot", label: "العدد الكلي عندي", value: (r) => r.total, render: (r) => `<b>${int(r.total)}</b>` },
+      { key: "out", label: "المؤجر", value: (r) => r.outside, render: (r) => `<b style="color:var(--blue)">${int(r.outside)}</b>` },
+      { key: "in", label: "في المستودع", value: (r) => r.inside, render: (r) => `<b>${int(r.inside)}</b>` },
+      { key: "mtr", label: "الإجمالي بالمتر", value: (r) => r.meters || 0, render: (r) => (r.meters ? `<span class="num">${nf2.format(r.meters)}</span>` : "—") },
       { key: "av", label: "المتاح", value: (r) => r.b.AVAILABLE, render: (r) => `<b>${int(r.b.AVAILABLE)}</b>` },
       { key: "res", label: "المحجوز", value: (r) => r.b.RESERVED, render: (r) => int(r.b.RESERVED) },
       { key: "rent", label: "المؤجر", value: (r) => r.b.RENTED, render: (r) => `<span style="color:var(--blue)">${int(r.b.RENTED)}</span>` },
@@ -32,9 +76,35 @@ route("/inventory", ["inventory"], (_, query) => {
       { key: "st", label: "الحالة", text: stLbl, render: (r) => `<span class="badge ${stCls(r)}">${stLbl(r)}</span>` },
     ],
     rows,
-    { sort: "av", dir: "asc", size: 15, rowLink: (r) => "/inventory/" + r.p.id, hidden: seller ? ["dmg", "lost", "mnt", "sold", "min"] : ["rd"], filters: [{ key: "cat", label: "الفئة", options: S.categories.map((c) => [c.id, c.name]), match: (r, v) => r.p.cat === v }, { key: "st", label: "الحالة", options: [["متوفر", "متوفر"], ["منخفض", "منخفض"], ["نفد", "نفد"]], match: (r, v) => stLbl(r) === v }], footer: (c, data) => (["av", "res", "rent", "sold", "dmg", "lost", "mnt"].includes(c.key) ? int(data.reduce((a, r) => a + r.b[{ av: "AVAILABLE", res: "RESERVED", rent: "RENTED", sold: "SOLD", dmg: "DAMAGED", lost: "LOST", mnt: "MAINTENANCE" }[c.key]], 0)) : c.key === "sku" ? "الإجمالي" : "") },
+    { sort: "tot", dir: "desc", size: 15, rowLink: (r) => "/inventory/" + r.p.id, hidden: seller ? ["dmg", "lost", "mnt", "sold", "min", "mtr", "rent"] : ["rd", "price", "min", "rent"], filters: [{ key: "cat", label: "الفئة", options: S.categories.map((c) => [c.id, c.name]), match: (r, v) => r.p.cat === v }, { key: "st", label: "الحالة", options: [["متوفر", "متوفر"], ["منخفض", "منخفض"], ["نفد", "نفد"]], match: (r, v) => stLbl(r) === v }], footer: (c, data) => (["av", "res", "rent", "sold", "dmg", "lost", "mnt"].includes(c.key) ? int(data.reduce((a, r) => a + r.b[{ av: "AVAILABLE", res: "RESERVED", rent: "RENTED", sold: "SOLD", dmg: "DAMAGED", lost: "LOST", mnt: "MAINTENANCE" }[c.key]], 0)) : c.key === "in" ? int(data.reduce((a, r) => a + r.inside, 0)) : c.key === "out" ? int(data.reduce((a, r) => a + r.outside, 0)) : c.key === "tot" ? int(data.reduce((a, r) => a + r.total, 0)) : c.key === "mtr" ? nf2.format(data.reduce((a, r) => a + (r.meters || 0), 0)) : c.key === "sku" ? "الإجمالي" : "") },
   )}`;
 });
+ACTIONS.invDate = (el) => go(UI.invQs({ d: el.value && el.value < isoDay(Date.now()) ? el.value : "" }));
+ACTIONS.invWh = (el) => go(UI.invQs({ w: el.value }));
+
+/* ─── بره عند العملاء: العهدة حسب العميل والمشروع كما في تاريخ ─── */
+route("/inventory/custody", ["inventory"], (_, query) => {
+  const asOf = /^\d{4}-\d{2}-\d{2}$/.test(query.d || "") ? query.d : "";
+  const until = asOf ? parseDay(asOf) + DAY : Infinity;
+  const m = {};
+  for (const mv of S.movements) {
+    if (mv.at >= until || !mv.rentalId || (mv.to !== "RENTED" && mv.from !== "RENTED")) continue;
+    const k = mv.rentalId + "|" + mv.pid;
+    m[k] = (m[k] || 0) + (mv.to === "RENTED" ? mv.qty : 0) - (mv.from === "RENTED" ? mv.qty : 0);
+  }
+  const rows = Object.entries(m).filter(([, q]) => q > 0).map(([k, q]) => { const [rid, pid] = k.split("|"); const r = byId(S.rentals, rid); return { r, p: byId(S.products, pid), q }; }).filter((x) => x.r && (ME.role !== "SELLER" || x.r.sellerId === ME.id));
+  const total = rows.reduce((s, x) => s + x.q, 0);
+  return `${pageHead("المعدات عند العملاء", `${asOf ? `كما في نهاية يوم <b class="num">${fmtDate(parseDay(asOf))}</b>` : "الآن"} — ${int(total)} قطعة`, `<input type="date" class="input" value="${asOf || isoDay(Date.now())}" max="${isoDay(Date.now())}" data-act-change="custDate" aria-label="كما في تاريخ">`, `<a href="#/inventory">المخزون</a>`)}
+  ${table("custody-asof", [
+    { key: "c", label: "العميل", text: (x) => custName(x.r.customerId), render: (x) => `<a class="link" href="#/customers/${x.r.customerId}">${esc(custName(x.r.customerId))}</a>` },
+    { key: "pj", label: "المشروع", text: (x) => projName(x.r.projectId) },
+    { key: "r", label: "العقد", text: (x) => x.r.no, render: (x) => `<a class="link num" href="#/rentals/${x.r.id}">${x.r.no}</a>` },
+    { key: "p", label: "الصنف", text: (x) => x.p.name },
+    { key: "q", label: "الكمية", value: (x) => x.q, render: (x) => `<b>${int(x.q)}</b>` },
+    { key: "m", label: "بالمتر", value: (x) => (x.p.len ? x.q * x.p.len : 0), render: (x) => (x.p.len ? `<span class="num">${nf2.format(x.q * x.p.len)}</span>` : "—") },
+  ], rows, { sort: "q", size: 20, footer: (c, data) => (c.key === "q" ? int(data.reduce((a, x) => a + x.q, 0)) : c.key === "c" ? "الإجمالي" : "") })}`;
+});
+ACTIONS.custDate = (el) => go("/inventory/custody" + (el.value && el.value < isoDay(Date.now()) ? "?d=" + el.value : ""));
 
 const MV_LABEL = { OPENING: "رصيد افتتاحي", PURCHASE_IN: "شراء", SALE_OUT: "بيع", RESERVE: "حجز لعقد", UNRESERVE: "فك حجز", RENTAL_OUT: "تسليم إيجار", RENTAL_RETURN: "مرتجع إيجار", STATE_CHANGE: "تغيير حالة", ADJUSTMENT: "تسوية", SALE_RETURN: "إلغاء بيع (إرجاع للمخزون)" };
 route("/inventory/:id", ["inventory"], ({ id }, query) => {

@@ -306,6 +306,7 @@ function navItems(u) {
   add("المالية", "/cashbook", "layers", "دفتر الصندوق والبنوك", can(u, "daily"));
   add("المحاسبة", "/ledger", "doc", "القيود اليومية", can(u, "ledger"));
   add("المحاسبة", "/coa", "layers", "دليل الحسابات", can(u, "ledger"));
+  add("المحاسبة", "/gl", "history", "دفتر الأستاذ", can(u, "ledger"));
   add("المحاسبة", "/trial", "pie", "ميزان المراجعة", can(u, "ledger"));
   add("المخزون", "/inventory", "box", "المخزون", can(u, "inventory"));
   add("الإدارة", "/approvals", "approve", "مركز الموافقات", u.role === "OWNER", pendingAp);

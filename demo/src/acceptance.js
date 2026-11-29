@@ -266,6 +266,10 @@ function runAcceptance() {
     check(G15, "عكس القيد للمالك فقط، ويرجع الرصيد كما كان، ولا يُعكس مرتين", !!expectErr(() => reverseJournalEntry(jvF.id, fin)) && reverseJournalEntry(jvF.id, owner) && glBalance("5901") === bal5901 - 50000 && !!expectErr(() => reverseJournalEntry(jvF.id, owner)));
     const tbx = trialBalance(-Infinity, Infinity);
     check(G15, "ميزان المراجعة: مجموع المدين = مجموع الدائن", tbx.tot.dr === tbx.tot.cr && tbx.tot.closeDr === tbx.tot.closeCr, `${(tbx.tot.dr / 100).toFixed(2)}`);
+    const glc = accountLedger(glCash("a-cash"), -Infinity, Infinity);
+    const mid = Date.now() - 20 * DAY;
+    const glh = accountLedger(glCash("a-cash"), mid, Infinity);
+    check(G15, "دفتر الأستاذ: رصيد آخر المدة للصندوق = رصيده في الدفتر، والرصيد المتحرك يبدأ من رصيد أول المدة", glc.close === accountBalance("a-cash") && glh.open === accountBalance("a-cash", mid) && glh.close === glh.open + glh.dr - glh.cr, `${(glc.close / 100).toFixed(2)}`);
     docs.push(["قيد يدوي", jvF.no]);
 
     /* ١٤. النسخ الاحتياطي والاستعادة */

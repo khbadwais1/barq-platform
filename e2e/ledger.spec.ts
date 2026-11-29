@@ -41,6 +41,16 @@ test("المالية تسجل قيدًا يدويًا والمالك يعتمد�
   await expect(page.locator(".page-head")).toContainText("ميزان المراجعة");
   await expect(page.locator("body")).toContainText("الميزان متوازن");
   await expect(page.locator("#tb-sheet")).toContainText("فروقات الجرد والتسويات");
+
+  // دفتر الأستاذ: كل الحسابات ثم حساب واحد من القائمة
+  await page.locator('a[href="#/gl"]').click();
+  await expect(page.locator(".page-head")).toContainText("دفتر الأستاذ العام");
+  await page.locator('select[data-act-change="glPick"]').selectOption("5901");
+  await expect(page).toHaveURL(/#\/gl\?acc=5901$/);
+  await expect(page.locator("#gl-sheet")).toContainText("إهلاك المعدات لشهر نوفمبر");
+  await expect(page.locator("#gl-sheet")).toContainText("رصيد آخر المدة");
+  const [xl] = await Promise.all([page.waitForEvent("download"), page.locator('[data-act="glXlsx"]').click()]);
+  expect(xl.suggestedFilename()).toMatch(/\.xlsx$/);
 });
 
 test("البائع ومسؤول العدد لا يرون المحاسبة", async ({ page }) => {

@@ -101,7 +101,8 @@ function journal() {
     for (const d of S.deposits) {
       const r = byId(S.rentals, d.rentalId);
       const lines = d.kind === "RECEIVED" ? [L(glCash(d.accountId), d.amount), L("2101", -d.amount)] : d.kind === "REFUNDED" ? [L("2101", d.amount), L(glCash(d.accountId), -d.amount)] : [L("2101", d.amount), L("4302", -d.amount)];
-      add("DEPOSIT", "DEP-" + d.id.slice(4), d.at, `${({ RECEIVED: "تأمين مقبوض", REFUNDED: "رد تأمين", FORFEITED: "مصادرة تأمين" })[d.kind]} — عقد ${r?.no || ""}`, lines, { link: r ? "/rentals/" + r.id : null });
+      const depN = S.deposits.filter((x) => x.rentalId === d.rentalId).indexOf(d) + 1;
+      add("DEPOSIT", `DEP-${r?.no || "R"}-${depN}`, d.at, `${({ RECEIVED: "تأمين مقبوض", REFUNDED: "رد تأمين", FORFEITED: "مصادرة تأمين" })[d.kind]} — عقد ${r?.no || ""}`, lines, { link: r ? "/rentals/" + r.id : null });
     }
     // حركات تغيّر كمية المخزون الكلية (بالتكلفة): تكلفة المبيعات، مرتجع البيع، التسويات
     const groups = new Map();
@@ -113,10 +114,12 @@ function journal() {
       g.v += v;
       groups.set(key, g);
     }
-    for (const [key, { m, v }] of groups) {
+    let adjN = 0;
+    for (const [, { m, v }] of groups) {
       const s = m.saleId ? byId(S.sales, m.saleId) : null;
       const counter = m.type === "SALE_OUT" || m.type === "SALE_RETURN" ? "5101" : "5901";
-      add(counter === "5101" ? "COGS" : "STOCK", "STK-" + key.slice(-10), m.at, s ? `${m.type === "SALE_RETURN" ? "مرتجع تكلفة" : "تكلفة"} البيع ${s.no}` : `تسوية مخزون — ${prodName(m.pid)}${m.reason ? " — " + m.reason : ""}`, [L("1301", v), L(counter, -v)], { link: s ? "/sales/" + s.id : "/inventory/" + m.pid });
+      const key = s ? `COGS-${m.type === "SALE_RETURN" ? "RET-" : ""}${s.no}` : `ADJ-${isoDay(m.at)}-${++adjN}`;
+      add(counter === "5101" ? "COGS" : "STOCK", key, m.at, s ? `${m.type === "SALE_RETURN" ? "مرتجع تكلفة" : "تكلفة"} البيع ${s.no}` : `تسوية مخزون — ${prodName(m.pid)}${m.reason ? " — " + m.reason : ""}`, [L("1301", v), L(counter, -v)], { link: s ? "/sales/" + s.id : "/inventory/" + m.pid });
     }
     for (const e of S.ledger.entries) if (e.status === "POSTED") E.push({ ...e, src: e.reverses ? "REVERSAL" : "MANUAL", link: "/ledger/" + e.id });
     return E.sort((a, b) => a.at - b.at || a.no.localeCompare(b.no));
@@ -239,7 +242,7 @@ function addLedgerAccount(input, actor) {
 
 /* ─── الصفحات ─── */
 const drcr = (v) => (v > 0 ? `${money(v)} <span class="xs muted">مدين</span>` : v < 0 ? `${money(-v)} <span class="xs muted">دائن</span>` : `<span class="faint">—</span>`);
-const accLink = (code) => `<a class="link" href="#/coa/${code}"><span class="num">${code}</span> ${esc(accByCode(code)?.name || "؟")}</a>`;
+const accLink = (code) => `<a class="link" href="#/gl?acc=${code}"><span class="num">${code}</span> ${esc(accByCode(code)?.name || "؟")}</a>`;
 function ledgerXlsx(name, rows) {
   saveBlob(new Blob([buildXlsx([{ name, rows }])], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${name}-${backupStamp()}.xlsx`);
   audit(ME, "EXPORT", "Ledger", name);
@@ -344,17 +347,40 @@ ACTIONS.coaAdd = () => {
 ACTIONS.coaSet = (el) => (UI.coa[el.dataset.k] = el.value);
 ACTIONS.coaSave = (el) => runAction(el, () => { const a = addLedgerAccount(UI.coa, ME); closeModal(); render(); return a; }, "تمت إضافة الحساب");
 
-route("/coa/:code", ["ledger"], ({ code }) => {
-  const a = accByCode(code);
-  if (!a) throw new DomainError("الحساب غير موجود");
-  const p = period();
-  const open = glBalance(code, p.from);
+/** دفتر الأستاذ لحساب واحد في فترة: رصيد أول المدة + كل سطر قيد عليه + الرصيد المتحرك */
+function accountLedger(code, from, to) {
+  const open = glBalance(code, from);
   let run = open;
-  const rows = journal().filter((e) => inRange(e.at, p.from, p.to)).flatMap((e) => e.lines.filter((l) => l.acc === code).map((l) => ({ e, l })));
-  const body = rows.map(({ e, l }) => { run += l.dr - l.cr; return `<tr><td class="num">${fmtDate(e.at)}</td><td><a class="link num" href="#/ledger/${e.id}">${e.no}</a></td><td>${esc(e.memo)}</td><td>${l.dr ? money(l.dr) : ""}</td><td>${l.cr ? money(l.cr) : ""}</td><td>${drcr(run)}</td></tr>`; }).join("");
-  UI.ledgerAcc = { code, open, rows };
-  return `${pageHead(`دفتر الأستاذ — ${esc(a.name)}`, `الحساب <span class="num">${code}</span> · ${ACC_TYPE[a.type]} · ${p.label}`, `${periodBar()}${pdfBtn("#gl-sheet", "دفتر الأستاذ " + a.name)}`, `<a href="#/coa">دليل الحسابات</a>`)}
-  <div class="card" id="gl-sheet"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>التاريخ</th><th>القيد</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody><tr><td colspan="5" class="bold">رصيد أول المدة</td><td>${drcr(open)}</td></tr>${body || `<tr><td colspan="6" class="muted center">لا حركة في الفترة</td></tr>`}</tbody><tfoot><tr><td colspan="3" class="bold">رصيد آخر المدة</td><td class="bold">${money(rows.reduce((s, r) => s + r.l.dr, 0))}</td><td class="bold">${money(rows.reduce((s, r) => s + r.l.cr, 0))}</td><td class="bold">${drcr(run)}</td></tr></tfoot></table></div></div>`;
+  const rows = journal()
+    .filter((e) => inRange(e.at, from, to))
+    .flatMap((e) => e.lines.filter((l) => l.acc === code).map((l) => ({ e, l, bal: (run += l.dr - l.cr) })));
+  return { code, open, rows, close: run, dr: rows.reduce((s, r) => s + r.l.dr, 0), cr: rows.reduce((s, r) => s + r.l.cr, 0) };
+}
+function ledgerTable(g, showName) {
+  const a = accByCode(g.code);
+  const body = g.rows.map(({ e, l, bal }) => `<tr><td class="num">${fmtDate(e.at)}</td><td><a class="link num" href="#/ledger/${e.id}">${e.no}</a></td><td>${esc(e.memo)}${l.note ? `<div class="xs muted">${esc(l.note)}</div>` : ""}</td><td>${l.dr ? money(l.dr) : ""}</td><td>${l.cr ? money(l.cr) : ""}</td><td>${drcr(bal)}</td></tr>`).join("");
+  return `<div class="tbl-wrap"><table class="tbl">${showName ? `<caption style="text-align:right;padding:10px 12px;font-weight:700">${accLink(g.code)} <span class="xs muted">· ${ACC_TYPE[a.type]}</span></caption>` : ""}<thead><tr><th>التاريخ</th><th>القيد</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody><tr><td colspan="5" class="bold">رصيد أول المدة</td><td>${drcr(g.open)}</td></tr>${body || `<tr><td colspan="6" class="muted center">لا حركة في الفترة</td></tr>`}</tbody><tfoot><tr><td colspan="3" class="bold">رصيد آخر المدة</td><td class="bold">${money(g.dr)}</td><td class="bold">${money(g.cr)}</td><td class="bold">${drcr(g.close)}</td></tr></tfoot></table></div>`;
+}
+const ledgerXlsxRows = (groups) => [["رمز الحساب", "الحساب", "التاريخ", "القيد", "البيان", "مدين", "دائن", "الرصيد (مدين +)"], ...groups.flatMap((g) => { const n = accByCode(g.code).name; return [[g.code, n, "", "", "رصيد أول المدة", "", "", g.open / 100], ...g.rows.map(({ e, l, bal }) => [g.code, n, isoDay(e.at), e.no, e.memo, l.dr / 100, l.cr / 100, bal / 100]), [g.code, n, "", "", "رصيد آخر المدة", g.dr / 100, g.cr / 100, g.close / 100]]; })];
+
+/** صفحة دفتر الأستاذ: حساب واحد أو كل الحسابات التي لها رصيد أو حركة */
+function glPage(q) {
+  const p = period();
+  const code = q.acc && accByCode(q.acc) ? q.acc : "";
+  const groups = code ? [accountLedger(code, p.from, p.to)] : chartOfAccounts().map((a) => accountLedger(a.code, p.from, p.to)).filter((g) => g.open || g.rows.length);
+  UI.glExport = groups;
+  const accs = chartOfAccounts();
+  const picker = `<select class="select" data-act-change="glPick" aria-label="الحساب" style="min-width:240px"><option value="">كل الحسابات</option>${Object.keys(ACC_TYPE).map((t) => `<optgroup label="${ACC_TYPE[t]}">${accs.filter((a) => a.type === t).map((a) => `<option value="${a.code}" ${a.code === code ? "selected" : ""}>${a.code} ${esc(a.name)}</option>`).join("")}</optgroup>`).join("")}</select>`;
+  const title = code ? `دفتر الأستاذ — ${esc(accByCode(code).name)}` : "دفتر الأستاذ العام";
+  return `${pageHead(title, `${code ? `الحساب <span class="num">${code}</span> · ` : `${groups.length} حساب · `}${p.label}`, `${periodBar()}${picker}${pdfBtn("#gl-sheet", title.replace(/<[^>]+>/g, ""))}<button class="btn" data-act="glXlsx">${ic("download")}Excel</button>`)}
+  <div class="card" id="gl-sheet">${groups.length ? groups.map((g) => ledgerTable(g, !code)).join('<div style="height:18px"></div>') : emptyBox("لا أرصدة ولا حركة في الفترة", "doc")}</div>`;
+}
+route("/gl", ["ledger"], (_, q) => glPage(q));
+ACTIONS.glPick = (el) => go("/gl" + (el.value ? "?acc=" + el.value : ""));
+ACTIONS.glXlsx = () => ledgerXlsx("دفتر الأستاذ", ledgerXlsxRows(UI.glExport || []));
+route("/coa/:code", ["ledger"], ({ code }) => {
+  if (!accByCode(code)) throw new DomainError("الحساب غير موجود");
+  return glPage({ acc: code });
 });
 
 route("/trial", ["ledger"], () => {

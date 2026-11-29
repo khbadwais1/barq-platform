@@ -28,3 +28,18 @@ test("المخزون كما في تاريخ سابق، والمعدات عند �
   await page.locator(".page-head a.btn", { hasText: "اليوم" }).click();
   await expect(page.locator(".card", { hasText: "المؤجر عند العملاء" }).locator(".bold")).toHaveText(outNow);
 });
+
+test("البائع ومسؤول العدد لا يرون العدد الكلي ولا عرض «كما في تاريخ»", async ({ page }) => {
+  for (const u of ["seller1", "yard"]) {
+    await loginAs(page, u);
+    await page.goto("/#/inventory");
+    await expect(page.locator(".page-head h1")).toHaveText("المخزون");
+    await expect(page.locator("#inv-date")).toHaveCount(0);
+    await expect(page.getByText("العدد الكلي عندي")).toHaveCount(0);
+    // التاريخ في الرابط يُتجاهل، وصفحة المعدات عند العملاء ممنوعة
+    await page.goto("/#/inventory?d=2026-10-01");
+    await expect(page.locator(".page-head")).not.toContainText("كما كان");
+    await page.goto("/#/inventory/custody");
+    await expect(page.getByText("403 — غير مصرح")).toBeVisible();
+  }
+});

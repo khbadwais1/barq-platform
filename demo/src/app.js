@@ -34,7 +34,7 @@ const ROLE_LABEL = { OWNER: "المالك", FINANCE: "المالية", SELLER: "
 const ROLE_HOME = { OWNER: "/owner/dashboard", FINANCE: "/finance/dashboard", SELLER: "/seller/dashboard", WAREHOUSE: "/rentals" };
 const PERMS = {
   OWNER: ["*"],
-  FINANCE: ["dash.finance", "sales.viewAll", "rentals.viewAll", "rentals.bill", "invoices", "payments.create", "payments", "accounts", "expenses", "customers.viewAll", "inventory", "reps", "daily", "deposits", "promissory", "rate", "followups", "ledger"],
+  FINANCE: ["dash.finance", "sales.viewAll", "rentals.viewAll", "rentals.bill", "invoices", "payments.create", "payments", "accounts", "expenses", "customers.viewAll", "inventory", "reps", "daily", "deposits", "promissory", "rate", "followups", "ledger", "stock.report"],
   SELLER: ["dash.seller", "sales.create", "rentals.create", "rentals.deliver", "customers.create", "invoices.own", "payments.own", "inventory", "reps", "rate", "followups"],
   WAREHOUSE: ["rentals.viewAll", "rentals.deliver", "rentals.return", "inventory", "customers.viewAll"],
 };

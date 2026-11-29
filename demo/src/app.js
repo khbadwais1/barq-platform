@@ -18,8 +18,8 @@ function load() {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const st = JSON.parse(raw);
-      if (st.version === 6) {
-        S = st;
+      if (st.version === 6 || st.version === 7) {
+        S = migrateState(st);
         VER++;
         return;
       }

@@ -71,7 +71,8 @@ const FAMILIES = [
   ["أفقي", "c2", [1.5, 2.0], (l) => 26 * l, (l) => 0.3 * l + 0.3, 900],
   ["مائل", "c2", [2.0, 2.5], (l) => 26 * l, (l) => 0.3 * l + 0.3, 600],
   ["مرابيع 8×8", "c3", [1.0, 1.5, 2.0, 2.5, 3.0, 4.0], () => 18, () => 0.25, 1200, "METER"],
-  ["بلايود", "c3", [0.5, 0.6, 0.7], (l) => 60 * l + 20, (l) => 0.6, 600],
+  // البلايود ثلاثة أنواع (ج = جديد، م = مستعمل، ووجه واحد): «مستعمل» و«وجه واحد» في الأصناف المضافة أدناه
+  ["بلايود جديد", "c3", [0.5, 0.6, 0.7], (l) => 60 * l + 20, (l) => 0.6, 600],
   ["تايبرود", "c4", [1.0, 1.5], (l) => 14 * l, (l) => 0.2, 1000],
 ];
 const SINGLE_ITEMS = [
@@ -90,14 +91,26 @@ const SINGLE_ITEMS = [
   ["ماكينة زر جينه", "c5", 950, 10, 10, "TEST_MACHINE"],
 ];
 
+/* أصناف أُضيفت 2026-11-29 من النماذج الورقية (كرت الأخشاب وكرت الحديد).
+   تُبنى بعد الأصناف الأصلية حتى تبقى بيانات العرض كما هي (late: لا تدخل في الاختيار العشوائي لبيانات العرض) */
+const LATE_FAMILIES = [
+  ["بلايود مستعمل", "c3", [0.5, 0.6, 0.7], (l) => (60 * l + 20) * 0.6, (l) => 0.45, 400],
+  ["بلايود وجه واحد", "c3", [0.5, 0.6, 0.7], (l) => (60 * l + 20) * 0.75, (l) => 0.5, 300],
+  ["عامود دائري", "c1", [0.4, 0.5, 0.6, 0.8], (l) => 40 * l + 10, () => 0.3, 200],
+];
+const LATE_SINGLES = [
+  ["برواز 1م", "c5", 80, 0.2, 300],
+  ["خزان", "c5", 250, 3, 30],
+  ["قمطة", "c4", 6, 0.1, 2000],
+];
+
 const fmtLen = (l) => (l < 1 ? `${Math.round(l * 100)} سم` : `${l.toFixed(2)} م`);
 const h = (sar) => Math.round(sar * 100); // ريال ← هللة
 const roundTo = (v, step) => Math.round(v / step) * step;
 
-function buildProducts() {
+function buildProductsFrom(FAMS, SINGLES, n) {
   const products = [];
-  let n = 1;
-  for (const [family, cat, lengths, sale, rent, opening, pricing] of FAMILIES) {
+  for (const [family, cat, lengths, sale, rent, opening, pricing] of FAMS) {
     for (const l of lengths) {
       const salePrice = pricing === "METER" ? h(sale(l)) : h(roundTo(sale(l), 0.5));
       const daily = h(roundTo(rent(l), 0.05));
@@ -122,7 +135,7 @@ function buildProducts() {
       n++;
     }
   }
-  for (const [name, cat, sale, rent, opening, tag] of SINGLE_ITEMS) {
+  for (const [name, cat, sale, rent, opening, tag] of SINGLES) {
     products.push({
       id: `p${n}`,
       sku: `BRQ-${String(n).padStart(3, "0")}`,
@@ -145,6 +158,12 @@ function buildProducts() {
     n++;
   }
   return products;
+}
+/** الأصناف الأصلية بنفس ترتيبها وأرقامها، ثم الأصناف المضافة لاحقًا في آخر القائمة */
+function buildProducts() {
+  const base = buildProductsFrom(FAMILIES, SINGLE_ITEMS, 1);
+  const late = buildProductsFrom(LATE_FAMILIES, LATE_SINGLES, base.length + 1).map((p) => ({ ...p, late: true }));
+  return [...base, ...late];
 }
 
 const CUSTOMER_SEED = [

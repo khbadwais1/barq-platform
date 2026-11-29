@@ -3,7 +3,7 @@
 
 function emptyState() {
   return {
-    version: 6,
+    version: 7,
     seededAt: Date.now(),
     settings: { ...SETTINGS_DEFAULT },
     users: USERS.map((u) => ({ ...u, active: true, lastLogin: null })),
@@ -35,6 +35,26 @@ function emptyState() {
     idem: {},
     readNotifs: {},
   };
+}
+
+/** ترقية بيانات محفوظة من الإصدار 6: البلايود يصير «بلايود جديد» وتُضاف الأصناف الجديدة برصيد صفر — بلا حذف لأي عملية */
+function migrateState(st) {
+  if (st && st.version === 6) {
+    for (const p of st.products)
+      if (p.family === "بلايود") {
+        p.family = "بلايود جديد";
+        p.name = p.name.replace(/^بلايود/, "بلايود جديد");
+      }
+    const have = new Set(st.products.map((p) => p.family + "|" + (p.len ?? "")));
+    let n = Math.max(0, ...st.products.map((p) => +String(p.id).slice(1) || 0));
+    for (const p of buildProducts()) {
+      if (have.has(p.family + "|" + (p.len ?? ""))) continue;
+      n++;
+      st.products.push({ ...p, id: "p" + n, sku: "BRQ-" + String(n).padStart(3, "0"), opening: 0 });
+    }
+    st.version = 7;
+  }
+  return st;
 }
 
 function seedState() {
@@ -119,7 +139,7 @@ function seedState() {
   addProject({ customerId: S.customers[3].id, name: "المستودع", location: "المدينة - الصناعية", at: S.customers[3].at }, s1, true);
 
   const projectsOf = (cid) => S.projects.filter((p) => p.customerId === cid);
-  const saleable = S.products.filter((p) => !p.testTag);
+  const saleable = S.products.filter((p) => !p.testTag && !p.late);
   const accounts = ["a-cash", "a-rajhi", "a-ahli"];
   const methodFor = (acc) => (acc === "a-cash" ? "CASH" : pick(["TRANSFER", "TRANSFER", "CHEQUE"]));
 
@@ -269,7 +289,7 @@ function seedState() {
         { pid: P("أفقي", 2).id, qty: 250, rate: 0 },
         { pid: P("بنطي").id, qty: 30, rate: 1000 },
         { pid: P("مرابيع 8×8", 3).id, qty: 10, rate: 15000 },
-        { pid: P("بلايود", 0.6).id, qty: 150, rate: 1000 },
+        { pid: P("بلايود جديد", 0.6).id, qty: 150, rate: 1000 },
       ],
       at: atDay(T0, 8),
       start: atDay(T0),

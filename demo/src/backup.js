@@ -37,7 +37,7 @@ function parseBackup(text) {
     throw new DomainError("الملف ليس نسخة احتياطية صالحة (تالف أو بصيغة أخرى)");
   }
   if (!f || f.format !== BACKUP_FORMAT || !f.data) throw new DomainError("الملف ليس نسخة احتياطية من نظام سقالات البرق");
-  if (f.version !== 6 || f.data.version !== 6) throw new DomainError(`إصدار النسخة (${f.version}) لا يطابق إصدار النظام (6)`);
+  if (![6, 7].includes(f.version) || f.data.version !== f.version) throw new DomainError(`إصدار النسخة (${f.version}) لا يطابق إصدار النظام (7)`);
   if (backupSum(JSON.stringify(f.data)) !== f.sum) throw new DomainError("بصمة الملف لا تطابق محتواه — الملف معدّل أو تالف ولن يُستعاد");
   for (const k of BACKUP_REQUIRED) if (f.data[k] == null) throw new DomainError(`النسخة ناقصة: لا يوجد جدول ${k}`);
   if (!f.data.users.some((u) => u.role === "OWNER" && u.active)) throw new DomainError("النسخة لا تحتوي مالكًا نشطًا");
@@ -49,7 +49,7 @@ function restoreBackup(text, actor) {
   if (!actor || actor.role !== "OWNER") throw new DomainError("الاستعادة للمالك فقط");
   const f = parseBackup(text);
   const pw = Object.fromEntries(S.users.map((u) => [u.id, u.password]));
-  const data = f.data;
+  const data = migrateState(f.data);
   for (const u of data.users) if (pw[u.id] !== undefined) u.password = pw[u.id];
   const auditBefore = S.audit;
   S = data;

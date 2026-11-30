@@ -500,3 +500,9 @@ kbd{display:inline-block;min-width:28px;text-align:center;border:1px solid var(-
 .card-table th,.card-table td{padding:3px 2px;height:22px}
 .card-table th.vt{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;height:78px;min-width:22px;padding:4px 1px}
 .card-table td:nth-child(-n+5),.card-table th:nth-child(-n+5){white-space:nowrap}
+/* تبويبات بروابط (دفتر الصندوق والبنوك) بنفس شكل أزرار .seg */
+.seg a{padding:6px 12px;border-radius:8px;font-size:13px;color:var(--text-2);white-space:nowrap;text-decoration:none}
+.seg a.on{background:#fff;color:var(--text);font-weight:600;box-shadow:var(--shadow)}
+.cb-acc{transition:box-shadow .15s}
+.cb-acc.on{box-shadow:0 0 0 2px var(--brand)}
+.cashbook td,.cashbook th{vertical-align:top}

@@ -229,13 +229,22 @@ route("/cashbook", ["daily"], (_, query) => {
       .map((t) => ({ t, bal: (bal += t.dir === "IN" ? t.amount : -t.amount) }));
     return { a, open, rows, close: bal, inn: rows.filter((r) => r.t.dir === "IN").reduce((s, r) => s + r.t.amount, 0), out: rows.filter((r) => r.t.dir === "OUT").reduce((s, r) => s + r.t.amount, 0) };
   });
-  return `${pageHead("دفتر الصندوق والبنوك", `شهر ${M.key.replace("-", " / ")} — رصيد افتتاحي أول الشهر ثم كل حركة برصيدها`, `${monthPicker("/cashbook", M.key)}${pdfBtn("#content", "دفتر الصندوق والبنوك " + M.key, true)}<button class="btn" onclick="window.print()">${ic("print")}طباعة</button>`)}
-  <div class="grid g3">${blocks
-    .map(
-      (b) => `<div class="card"><div class="card-h"><h3>${b.a.type === "CASH" ? "حسابات الصندوق" : "حسابات البنك — " + esc(b.a.name)}</h3><span class="chip">${M.key.replace("-", "/")}</span></div>
-    <div class="tbl-wrap" style="max-height:560px"><table class="tbl"><thead><tr><th>${b.a.type === "CASH" ? "مدين" : "إيداع"}</th><th>${b.a.type === "CASH" ? "دائن" : "سحب"}</th><th>الرصيد</th><th>البيان</th><th>رقم السند</th><th>التاريخ</th></tr></thead>
-    <tbody><tr style="background:#f8fafc"><td>${money(b.open)}</td><td></td><td><b>${money(b.open)}</b></td><td>رصيد افتتاحي ${fmtDate(M.from)}</td><td></td><td></td></tr>${b.rows.map((r) => `<tr class="click" data-go="${r.t.src === "PAYMENT" ? "/payments/" + r.t.ref : r.t.src === "EXPENSE" ? "/expenses" : "/rentals/" + r.t.ref}"><td style="color:var(--green)">${r.t.dir === "IN" ? money(r.t.amount) : ""}</td><td style="color:var(--red)">${r.t.dir === "OUT" ? money(r.t.amount) : ""}</td><td><b>${money(r.bal)}</b></td><td class="small" style="white-space:normal;min-width:150px">${esc(ledgerDesc(r.t))}</td><td class="num small">${ledgerNo(r.t)}</td><td class="num small">${fmtDate(r.t.at).slice(0, 5)}</td></tr>`).join("")}</tbody>
-    <tfoot><tr><td>${money(b.inn)}</td><td>${money(b.out)}</td><td>${money(b.close)}</td><td colspan="3">الرصيد آخر الشهر</td></tr></tfoot></table></div></div>`,
-    )
-    .join("")}</div>`;
+  // حساب واحد في جدول بعرض الصفحة (تبويبات)، بدل ثلاثة جداول ضيقة جنبًا إلى جنب يُقص فيها البيان
+  const sel = blocks.find((b) => b.a.id === query.a) || (query.a === "all" ? null : blocks[0]);
+  const label = (a) => (a.type === "CASH" ? a.name : "البنك — " + a.name);
+  const href = (k) => `#/cashbook?m=${M.key}&a=${k}`;
+  const go = (t) => (t.src === "PAYMENT" ? "/payments/" + t.ref : t.src === "EXPENSE" ? "/expenses" : "/rentals/" + t.ref);
+  const tableOf = (b) => {
+    const cash = b.a.type === "CASH";
+    return `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>${esc(label(b.a))}</h3><span class="chip">${M.key.replace("-", "/")}</span></div>
+    <div class="tbl-wrap"><table class="tbl cashbook"><thead><tr><th style="width:92px">التاريخ</th><th style="width:150px">رقم السند</th><th>البيان</th><th style="width:130px">${cash ? "مدين (داخل)" : "إيداع"}</th><th style="width:130px">${cash ? "دائن (خارج)" : "سحب"}</th><th style="width:140px">الرصيد</th></tr></thead>
+    <tbody><tr style="background:var(--bg-2,#f8fafc)"><td class="num">${fmtDate(M.from)}</td><td></td><td class="bold">رصيد أول الشهر</td><td></td><td></td><td><b>${money(b.open)}</b></td></tr>${b.rows.map((r) => `<tr class="click" data-go="${go(r.t)}"><td class="num">${fmtDate(r.t.at)}</td><td class="num small">${ledgerNo(r.t)}</td><td style="white-space:normal">${esc(ledgerDesc(r.t))}</td><td style="color:var(--green)">${r.t.dir === "IN" ? money(r.t.amount) : ""}</td><td style="color:var(--red)">${r.t.dir === "OUT" ? money(r.t.amount) : ""}</td><td><b>${money(r.bal)}</b></td></tr>`).join("") || `<tr><td colspan="6" class="muted center">لا حركة في هذا الشهر</td></tr>`}</tbody>
+    <tfoot><tr><td colspan="3" class="bold">الإجمالي ورصيد آخر الشهر</td><td style="color:var(--green)"><b>${money(b.inn)}</b></td><td style="color:var(--red)"><b>${money(b.out)}</b></td><td><b>${money(b.close)}</b></td></tr></tfoot></table></div></div>`;
+  };
+  const tot = blocks.reduce((t, b) => ((t.open += b.open), (t.inn += b.inn), (t.out += b.out), (t.close += b.close), t), { open: 0, inn: 0, out: 0, close: 0 });
+  return `${pageHead("دفتر الصندوق والبنوك", `شهر ${M.key.replace("-", " / ")} — رصيد أول الشهر ثم كل حركة برصيدها`, `${monthPicker("/cashbook", M.key)}${pdfBtn("#cb-sheet", "دفتر الصندوق والبنوك " + M.key, true)}<button class="btn" onclick="window.print()">${ic("print")}طباعة</button>`)}
+  <div class="grid g4" style="margin-bottom:14px">${blocks.map((b) => `<a class="card card-b cb-acc${sel && sel.a.id === b.a.id ? " on" : ""}" href="${href(b.a.id)}" style="text-decoration:none;color:inherit"><div class="small muted">${esc(label(b.a))}</div><div class="bold" style="font-size:20px">${money(b.close)}</div><div class="xs muted">أول الشهر ${money(b.open)} · <span style="color:var(--green)">+${money(b.inn)}</span> · <span style="color:var(--red)">−${money(b.out)}</span></div></a>`).join("")}
+  <a class="card card-b cb-acc${!sel ? " on" : ""}" href="${href("all")}" style="text-decoration:none;color:inherit"><div class="small muted">الإجمالي (كل الحسابات)</div><div class="bold" style="font-size:20px">${money(tot.close)}</div><div class="xs muted">أول الشهر ${money(tot.open)} · <span style="color:var(--green)">+${money(tot.inn)}</span> · <span style="color:var(--red)">−${money(tot.out)}</span></div></a></div>
+  <div class="seg" style="margin-bottom:12px">${blocks.map((b) => `<a class="${sel && sel.a.id === b.a.id ? "on" : ""}" href="${href(b.a.id)}">${esc(label(b.a))}</a>`).join("")}<a class="${!sel ? "on" : ""}" href="${href("all")}">كل الحسابات</a></div>
+  <div id="cb-sheet">${sel ? tableOf(sel) : blocks.map(tableOf).join("")}</div>`;
 });

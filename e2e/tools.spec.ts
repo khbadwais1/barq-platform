@@ -62,11 +62,10 @@ test("المفضلة والملاحظة المثبتة وواتساب الفات
   await page.locator('[data-act="pnSave2"]').click();
   await expect(page.locator(".alert.pinned")).toContainText("لا يُسلَّم إلا بحضور المهندس");
 
-  // واتساب من الفاتورة
+  // واتساب من فاتورة قابلة للتسليم (BR-054: الضريبية غير المعتمدة لا تُرسل)
   await page.goto("/#/invoices");
-  await page.locator(".tbl tbody tr.click").first().click();
+  await page.locator(".tbl tbody tr.click", { hasText: /مُبلّغ عنها|معتمدة من الهيئة/ }).filter({ hasNotText: "ملغاة" }).first().click();
   await expect(page.locator(".page-head a.wa")).toHaveAttribute("href", /^https:\/\/wa\.me\/9665\d{8}\?text=.*INV-/);
-
   // الوضع الليلي يبقى بعد إعادة التحميل
   await page.locator(".user-chip").click();
   await page.locator('[data-act="toggleTheme"]').click();

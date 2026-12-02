@@ -2607,6 +2607,8 @@ function seedState() {
     S.logins.push({ username: u.username, ok: true, at: u.lastLogin, ip: "10.0.0." + int(2, 40) });
   }
   S.logins.push({ username: "seller2", ok: false, at: atDay(today - 1, 7), ip: "10.0.0.17", reason: "كلمة مرور خاطئة" });
+  // CR-013: أمثلة لكل حالات الفوترة الإلكترونية حتى تظهر الشاشات ممتلئة للمراجعة
+  zatcaSeedExamples(owner);
   S.idem = {};
   VER++;
   return S;
@@ -7842,6 +7844,8 @@ function migrateZatca(st) {
     }
   }
   st.settings.zatcaOffline ??= false;
+  // بيانات من نسخة سابقة: كل فواتيرها «قبل الربط»، فتعرض صفحة الفوترة الإلكترونية تنبيهًا لتحميل بيانات فيها أمثلة
+  st.zatcaLegacy = true;
 }
 
 /* ─── صفحة الفوترة الإلكترونية ─── */
@@ -7855,6 +7859,7 @@ route("/zatca", ["invoices"], () => {
   const check = (ok, t, note) => `<div class="row between small"><span class="row" style="gap:6px"><span style="color:var(${ok ? "--green" : "--red"})">${ic(ok ? "checkc" : "alert").replace("<svg", '<svg style="width:16px;height:16px"')}</span>${t}</span><span class="xs muted">${note}</span></div>`;
   return `${pageHead("الفوترة الإلكترونية — الربط مع الهيئة", "المرحلة الثانية: الفاتورة الضريبية تُعتمد قبل تسليمها، والمبسطة تُسلّم فورًا ثم تُبلّغ خلال 24 ساعة", `${open.length ? `<button class="btn primary" data-act="zRetryAll" data-label="إرسال المعلّق الآن">${ic("repeat")}إرسال المعلّق الآن (${open.length})</button>` : ""}${ME.role === "OWNER" ? `<button class="btn ${S.settings.zatcaOffline ? "danger" : ""}" data-act="zOffline">${ic(S.settings.zatcaOffline ? "ban" : "shield")}${S.settings.zatcaOffline ? "إيقاف محاكاة الانقطاع" : "محاكاة انقطاع الهيئة"}</button>` : ""}`)}
   <div class="alert info" style="margin-bottom:14px">${ic("info")}<div><b>نسخة العرض تحاكي رد الهيئة.</b> في النظام الفعلي ترسل المنصة كل فاتورة وإشعار لمحرك الربط (3 TECH) فيوقّعه ويرسله للهيئة. ${S.settings.zatcaOffline ? "<b>محاكاة الانقطاع مفعّلة الآن:</b> الفواتير الجديدة تبقى «بانتظار الهيئة»؛ المبسطة تُطبع وتُسلّم، والضريبية لا تُطبع حتى الاعتماد." : ""}</div></div>
+  ${S.zatcaLegacy && !docs.some(({ d }) => ["CLEARED", "REPORTED", "PENDING", "HELD"].includes(d.zatca?.status)) ? `<div class="alert warn" style="margin-bottom:14px">${ic("info")}<div class="grow"><b>البيانات المحفوظة في هذا المتصفح من نسخة سابقة</b> — فكل فواتيرها «قبل الربط» ولا تظهر أمثلة الاعتماد والإبلاغ والتعليق. لرؤية الأمثلة حمّل بيانات العرض الجديدة (تُحذف العمليات التجريبية التي أجريتها في هذا المتصفح فقط).</div><button class="btn primary" data-act="reset">${ic("repeat")}تحميل بيانات العرض الجديدة</button></div>` : ""}
   ${late.length ? `<div class="alert danger" style="margin-bottom:14px">${ic("alert")}<div><b>${late.length} فاتورة مبسطة لم تُبلّغ منذ 20 ساعة أو أكثر</b> — المهلة النظامية 24 ساعة.</div></div>` : ""}
   <div class="grid g5">${kpi({ label: "معتمدة (ضريبية)", value: nf0.format(count("CLEARED")), icon: "checkc", color: "#047857" })}${kpi({ label: "مُبلّغ عنها (مبسطة)", value: nf0.format(count("REPORTED")), icon: "checkc", color: "#047857" })}${kpi({ label: "بانتظار الهيئة", value: nf0.format(count("PENDING")), icon: "clock", color: "#b45309" })}${kpi({ label: "معلّقة لبيانات ناقصة", value: nf0.format(count("HELD")), icon: "alert", color: "#d1495b" })}${kpi({ label: "قبل الربط", value: nf0.format(count("PRE")), icon: "file" })}</div>
   <div class="grid g3" style="margin-top:14px">
@@ -7949,6 +7954,40 @@ Object.assign(ACTIONS, {
       (r) => `تم حفظ العنوان الوطني${r.sent ? ` — أُرسلت ${r.sent} فاتورة معلّقة` : ""}`,
     ),
 });
+
+/** أمثلة حقيقية لكل حالة في بيانات العرض (تُستدعى في نهاية توليد البيانات، بلا مولد عشوائي حتى لا تتغير بقية البيانات):
+ *  الربط بدأ قبل 30 يومًا فما قبله «قبل الربط»، إلغاءان حقيقيان بإشعار دائن، مبسطة متأخرة 21 ساعة، وضريبية بانتظار الهيئة. */
+function zatcaSeedExamples(owner, now = Date.now()) {
+  const liveFrom = now - 30 * DAY;
+  const keepHeld = new Set();
+  for (const i of [...S.invoices].sort((a, b) => b.at - a.at)) if (i.zatca?.status === "HELD" && !keepHeld.has(i.customerId)) keepHeld.add(i.customerId), (i.keep = true);
+  for (const i of S.invoices) {
+    if (i.at < liveFrom && !i.keep) i.zatca = { status: "PRE" };
+    delete i.keep;
+  }
+  const testPids = new Set(S.products.filter((p) => p.testTag).map((p) => p.id));
+  const candidates = S.sales
+    .filter((s) => s.status === "CONFIRMED" && s.at >= liveFrom && !s.lines.some((l) => testPids.has(l.pid)))
+    .map((s) => ({ s, inv: byId(S.invoices, s.invoiceId) }))
+    .filter(({ inv }) => inv && invPaid(inv) === 0 && ["CLEARED", "REPORTED"].includes(inv.zatca?.status))
+    .sort((a, b) => b.s.at - a.s.at);
+  const std = candidates.find((x) => x.inv.form === "STANDARD");
+  const smp = candidates.find((x) => x.inv.form === "SIMPLIFIED");
+  if (std) cancelSale(std.s.id, "مرتجع كامل بطلب العميل", owner);
+  let smpSale = smp?.s;
+  if (!smpSale) {
+    // لا يوجد بيع فرد غير مدفوع حديث: بيع صغير حقيقي لفرد ثم إلغاؤه (من صنف غير تجريبي متوفر)
+    const c = S.customers.find((x) => x.type === "INDIVIDUAL" && S.projects.some((p) => p.customerId === x.id));
+    const prod = S.products.find((x) => !x.testTag && bal(x.id, "w1").AVAILABLE >= 2);
+    if (c && prod) smpSale = createSale({ customerId: c.id, projectId: S.projects.find((p) => p.customerId === c.id).id, wh: "w1", lines: [{ pid: prod.id, count: 2, price: prod.price || 5000 }], docDisc: 0, term: "CREDIT", idemKey: "seed-cn-smp" }, owner).sale;
+  }
+  if (smpSale) cancelSale(smpSale.id, "خطأ في الكمية — أُعيد البيع بفاتورة جديدة", owner);
+  const live = S.invoices.filter((i) => i.status !== "CANCELLED").sort((a, b) => b.at - a.at);
+  const lateSmp = live.find((i) => i.form === "SIMPLIFIED" && i.zatca?.status === "REPORTED");
+  if (lateSmp) lateSmp.zatca = { status: "PENDING", queuedAt: now - 21 * 3600000, attempts: 9, reason: "تعذّر الاتصال بالهيئة — يُعاد الإرسال تلقائيًا", lastTry: now - 3600000 };
+  const waitStd = live.find((i) => i.form === "STANDARD" && i.zatca?.status === "CLEARED");
+  if (waitStd) waitStd.zatca = { status: "PENDING", queuedAt: now - 40 * 60000, attempts: 1, reason: "تعذّر الاتصال بالهيئة — يُعاد الإرسال تلقائيًا", lastTry: now - 40 * 60000 };
+}
 
 /* ── acceptance.js ── */
 /* ═══════════ سيناريوهات القبول: تُنفَّذ آليًا على نسخة معزولة من البيانات ═══════════ */

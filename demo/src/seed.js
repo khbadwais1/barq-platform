@@ -386,6 +386,8 @@ function seedState() {
     S.logins.push({ username: u.username, ok: true, at: u.lastLogin, ip: "10.0.0." + int(2, 40) });
   }
   S.logins.push({ username: "seller2", ok: false, at: atDay(today - 1, 7), ip: "10.0.0.17", reason: "كلمة مرور خاطئة" });
+  // CR-013: أمثلة لكل حالات الفوترة الإلكترونية حتى تظهر الشاشات ممتلئة للمراجعة
+  zatcaSeedExamples(owner);
   S.idem = {};
   VER++;
   return S;

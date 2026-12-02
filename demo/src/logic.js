@@ -146,8 +146,11 @@ function createInvoice({ kind, refId, customerId, projectId, sellerId, at, due, 
     createdBy: actor.id,
     notes: notes || "",
     uuid: crypto.randomUUID ? crypto.randomUUID() : uid("uuid"),
+    // CR-013: المنشأة فاتورة ضريبية تُعتمد قبل التسليم، والفرد مبسطة تُبلّغ بعد التسليم
+    form: invForm(byId(S.customers, customerId)),
   };
   S.invoices.push(inv);
+  newZatca(inv, at);
   return inv;
 }
 
@@ -826,6 +829,8 @@ function addCustomer(input, actor) {
     iqama: type === "INDIVIDUAL" ? normalizeId(input.iqama) : null,
     cr: type === "COMPANY" ? normalizeId(input.cr) : null,
     vat: type === "COMPANY" ? normalizeId(input.vat) : null,
+    // CR-013: العنوان الوطني للمنشأة (شرط الفاتورة الضريبية)؛ يمكن إكماله لاحقًا وتبقى فواتيرها معلّقة حتى ذلك
+    nationalAddress: type === "COMPANY" && input.building ? { building: toLatin(input.building).replace(/\D/g, ""), street: (input.street || "").trim(), district: (input.district || "").trim(), postal: toLatin(input.postal || "").replace(/\D/g, ""), extra: toLatin(input.extra || "").replace(/\D/g, "") } : null,
     mobile,
     city: input.city || "المدينة المنورة",
     address: input.address || "",
@@ -837,6 +842,8 @@ function addCustomer(input, actor) {
   };
   if (type === "INDIVIDUAL" && !c.nationalId && !c.iqama) throw new DomainError("أدخل رقم الهوية الوطنية أو الإقامة");
   if (type === "COMPANY" && !c.cr) throw new DomainError("أدخل رقم السجل التجاري");
+  if (c.nationalAddress && !/^\d{4}$/.test(c.nationalAddress.building)) throw new DomainError("رقم المبنى في العنوان الوطني 4 أرقام");
+  if (c.nationalAddress && c.nationalAddress.postal && !/^\d{5}$/.test(c.nationalAddress.postal)) throw new DomainError("الرمز البريدي 5 أرقام");
   const dupKey = S.customers.find((x) => (c.nationalId && x.nationalId === c.nationalId) || (c.iqama && x.iqama === c.iqama) || (c.cr && x.cr === c.cr));
   if (dupKey) throw new DomainError(`يوجد عميل مسجل بنفس رقم التعريف: ${dupKey.code}`);
   S.customers.push(c);
@@ -1029,6 +1036,14 @@ function notificationsFor(user) {
         else if ((st === "UNPAID" || st === "PARTIAL") && dayNo(i.due) - dayNo(now) <= S.settings.dueSoonDays && dayNo(i.due) >= dayNo(now))
           out.push({ key: "ds-" + i.id, type: "amber", title: `استحقاق قريب ${i.no}`, body: `يستحق ${fmtDate(i.due)}`, link: "#/invoices/" + i.id, at: i.due });
       }
+    // CR-013: فواتير معلّقة عند الهيئة (بيانات ناقصة، أو مبسطة تقترب من مهلة الإبلاغ 24 ساعة)
+    if (seeAll)
+      for (const i of S.invoices) {
+        const z = i.zatca;
+        if (z?.status === "HELD") out.push({ key: "zh-" + i.id, type: "red", title: `فاتورة معلّقة عند الهيئة ${i.no}`, body: z.reason, link: "#/zatca", at: i.at });
+        else if (z?.status === "PENDING" && i.form === "SIMPLIFIED" && now - (z.queuedAt || i.at) >= 20 * 3600000)
+          out.push({ key: "zl-" + i.id, type: "red", title: `مبسطة لم تُبلّغ منذ ${Math.floor((now - (z.queuedAt || i.at)) / 3600000)} ساعة ${i.no}`, body: "المهلة النظامية 24 ساعة", link: "#/zatca", at: i.at });
+      }
     for (const r of S.rentals) {
       if (!seeAll && user.role === "SELLER" && r.sellerId !== user.id) continue;
       if (isRentalOverdue(r)) out.push({ key: "ro-" + r.id, type: "red", title: `عقد إيجار تجاوز مدته ${r.no}`, body: byId(S.customers, r.customerId).name, link: "#/rentals/" + r.id, at: dayStart(r.endDay) });
@@ -1083,7 +1098,8 @@ function cancelRental(rentalId, reason, actor) {
   r.lines.forEach((l, i) => move({ type: "UNRESERVE", pid: l.pid, wh: r.wh, qty: l.qty, from: "RESERVED", to: "AVAILABLE", at, rentalId: r.id, lineIdx: i, customerId: r.customerId, projectId: r.projectId, by: actor.id, reason: "إلغاء العقد" }));
   invs.forEach((i) => {
     i.status = "CANCELLED";
-    i.cancelNote = "أُلغيت بإشعار دائن — " + reason;
+    const cn = createCreditNote(i, reason, actor, at);
+    i.cancelNote = `أُلغيت بالإشعار الدائن ${cn.no} — ${reason}`;
   });
   r.status = "CANCELLED";
   r.cancelledAt = at;
@@ -1106,7 +1122,8 @@ function cancelSale(saleId, reason, actor) {
   for (const l of s.lines) move({ type: "SALE_RETURN", pid: l.pid, wh: s.wh, qty: l.count, from: null, to: "AVAILABLE", at, saleId: s.id, customerId: s.customerId, projectId: s.projectId, by: actor.id, reason: "إلغاء البيع " + s.no });
   if (inv) {
     inv.status = "CANCELLED";
-    inv.cancelNote = "أُلغيت بإشعار دائن — " + reason;
+    const cn = createCreditNote(inv, reason, actor, at);
+    inv.cancelNote = `أُلغيت بالإشعار الدائن ${cn.no} — ${reason}`;
   }
   s.status = "CANCELLED";
   s.cancelReason = reason;

@@ -3,7 +3,7 @@
 
 function emptyState() {
   return {
-    version: 7,
+    version: 8,
     seededAt: Date.now(),
     settings: { ...SETTINGS_DEFAULT },
     users: USERS.map((u) => ({ ...u, active: true, lastLogin: null })),
@@ -19,6 +19,7 @@ function emptyState() {
     deliveries: [],
     returns: [],
     invoices: [],
+    creditNotes: [],
     payments: [],
     deposits: [],
     expenses: [],
@@ -53,6 +54,11 @@ function migrateState(st) {
       st.products.push({ ...p, id: "p" + n, sku: "BRQ-" + String(n).padStart(3, "0"), opening: 0 });
     }
     st.version = 7;
+  }
+  // الإصدار 7 ← 8 (CR-013): الفواتير السابقة «قبل الربط»، والملغاة تأخذ إشعارًا دائنًا مستقلًا — بلا حذف ولا تغيير مبالغ
+  if (st && st.version === 7) {
+    migrateZatca(st);
+    st.version = 8;
   }
   return st;
 }
@@ -111,6 +117,8 @@ function seedState() {
         iqama: idKind === "IQAMA" ? iq() : null,
         mobile: "05" + String(int(0, 99999999)).padStart(8, "0"),
         city,
+        // CR-013: العنوان الوطني للمنشآت (بلا استهلاك للمولد العشوائي حتى لا تتغير بقية البيانات) — «المسار الذهبي» تُترك بلا عنوان لعرض حالة «معلّقة: بيانات ناقصة»
+        ...(type === "COMPANY" && trade !== "المسار الذهبي" ? { building: String(2000 + i * 37), street: ["الملك عبدالعزيز", "قباء", "السلام", "أبو بكر الصديق", "الهجرة"][i % 5], district: ["العزيزية", "قربان", "العوالي", "الخالدية", "شوران"][i % 5], postal: String(42000 + i * 11) } : {}),
         fileNo: String(200 + i),
         guarantor: type === "COMPANY" ? pick(GUARANTORS) : "",
         guarantorId: type === "COMPANY" ? "1" + String(int(0, 999999999)).padStart(9, "0") : "",

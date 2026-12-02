@@ -15,6 +15,8 @@ const COMPANY = {
   cr: "4650184408",
   vat: "300000000000003",
   phones: "0565615030 - 0545649033",
+  /** العنوان الوطني المفصل (CR-013) — يُستكمل من المؤسسة قبل الربط الفعلي */
+  nationalAddress: null,
 };
 
 const SETTINGS_DEFAULT = {
@@ -23,6 +25,8 @@ const SETTINGS_DEFAULT = {
   sellerMaxDiscountPct: 5,
   creditDays: 30,
   dueSoonDays: 3,
+  /** نسخة العرض: محاكاة انقطاع الهيئة (CR-013) */
+  zatcaOffline: false,
 };
 
 const USERS = [

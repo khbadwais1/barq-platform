@@ -333,9 +333,62 @@ function runAcceptance() {
     for (const x of old.products) if (x.family === "بلايود جديد") { x.family = "بلايود"; x.name = x.name.replace("بلايود جديد", "بلايود"); }
     const nOld = old.products.length, movN = old.movements.length;
     const mig = migrateState(old);
-    check(G18, "بيانات محفوظة قديمة (إصدار 6) تُرقّى بلا فقد: البلايود يصير «جديد» وتُضاف الأصناف الجديدة برصيد صفر", mig.version === 7 && !mig.products.some((x) => x.family === "بلايود") && mig.products.length === nOld + buildProducts().filter((x) => x.late).length && mig.movements.length === movN && new Set(mig.products.map((x) => x.id)).size === mig.products.length, `${nOld} ← ${mig.products.length}`);
+    check(G18, "بيانات محفوظة قديمة (إصدار 6) تُرقّى بلا فقد (حتى الإصدار الحالي 8): البلايود يصير «جديد» وتُضاف الأصناف الجديدة برصيد صفر", mig.version === 8 && !mig.products.some((x) => x.family === "بلايود") && mig.products.length === nOld + buildProducts().filter((x) => x.late).length && mig.movements.length === movN && new Set(mig.products.map((x) => x.id)).size === mig.products.length, `${nOld} ← ${mig.products.length}`);
     const rnT = S.returns.find((x) => x.lines.some((l) => isTimber(l.pid)));
     check(G18, "كشف الدخول الذي فيه أخشاب يُطبع على نموذج «كشف دخول اخشاب»", !!rnT && timberReturnSheet(rnT, byId(S.customers, rnT.customerId), byId(S.rentals, rnT.rentalId)).includes("إجمالي الطويل"));
+
+    /* ١٩. الفوترة الإلكترونية — المرحلة الثانية (CR-013) */
+    // قواعد الأعمال: BR-054
+    const G19 = "١٩. الفوترة الإلكترونية: الاعتماد قبل التسليم، الإبلاغ، الإشعار الدائن";
+    const zProj = (c) => S.projects.find((p) => p.customerId === c.id)?.id;
+    // صفحة الطباعة نفسها (كما يفتحها المستخدم) ترفض الضريبية غير المعتمدة
+    const route_print_blocked = (inv) => {
+      const r = ROUTES.find((x) => x.re.test("/print/invoice/" + inv.id));
+      const meBefore = ME;
+      ME = owner;
+      try {
+        return r.fn({ id: inv.id }, {}).includes("لا تُطبع ولا تُرسل للعميل قبل اعتماد الهيئة");
+      } finally {
+        ME = meBefore;
+      }
+    };
+    const zSell = (c, key) => createSale({ customerId: c.id, projectId: zProj(c), wh: "w1", lines: [{ pid: frame.id, count: 1, price: 10000 }], docDisc: 0, term: "CREDIT", idemKey: key }, s1).invoice;
+    const zCo = S.customers.find((c) => c.type === "COMPANY" && !addrMissing(c).length && zProj(c));
+    const zInd = S.customers.find((c) => c.type === "INDIVIDUAL" && zProj(c));
+    const z1 = zSell(zCo, "z-1");
+    check(G19, "عميل منشأة ← فاتورة ضريبية تعتمدها الهيئة قبل التسليم", z1.form === "STANDARD" && z1.zatca.status === "CLEARED" && canDeliver(z1), `${z1.no}: ${z1.zatca.status}`);
+    const z2 = zSell(zInd, "z-2");
+    check(G19, "عميل فرد ← فاتورة مبسطة تُسلّم ثم تُبلّغ", z2.form === "SIMPLIFIED" && z2.zatca.status === "REPORTED" && canDeliver(z2), `${z2.no}: ${z2.zatca.status}`);
+    S.settings.zatcaOffline = true;
+    const z3 = zSell(zCo, "z-3"), z4 = zSell(zInd, "z-4");
+    check(G19, "انقطاع الهيئة: الضريبية معلّقة ولا تُطبع، والمبسطة تُسلّم فورًا وتنتظر الإبلاغ", z3.zatca.status === "PENDING" && !canDeliver(z3) && route_print_blocked(z3) && z4.zatca.status === "PENDING" && canDeliver(z4));
+    check(G19, "البيع نفسه لم يتوقف عند الانقطاع: الفاتورة والذمة والمخزون مسجلة", invRemaining(z3) === z3.total && S.sales.some((x) => x.invoiceId === z3.id));
+    S.settings.zatcaOffline = false;
+    const zSent = zatcaRetryAll();
+    check(G19, "عودة الاتصال: إرسال المعلّق ← معتمدة ومُبلّغ عنها", z3.zatca.status === "CLEARED" && z4.zatca.status === "REPORTED" && zSent >= 2, `أُرسل ${zSent}`);
+    const zGold = S.customers.find((c) => c.tradeName === "المسار الذهبي");
+    const z5 = zSell(zGold, "z-5");
+    check(G19, "منشأة بلا عنوان وطني ← «معلّقة: بيانات ناقصة» برسالة تسمي الناقص، ولا تُطبع", z5.zatca.status === "HELD" && z5.zatca.reason.includes("رقم المبنى") && !canDeliver(z5), z5.zatca.reason);
+    check(G19, "تنبيه للمالك والمالية بالفاتورة المعلّقة", notificationsFor(owner).some((n) => n.key === "zh-" + z5.id) && !notificationsFor(s1).some((n) => n.key === "zh-" + z5.id));
+    check(G19, "عنوان غير صالح يُرفض (رقم المبنى 4 أرقام)", !!expectErr(() => updateNationalAddress(zGold.id, { building: "12", street: "قباء", district: "قربان", postal: "42311" }, fin)));
+    const zUp = updateNationalAddress(zGold.id, { building: "2468", street: "قباء", district: "قربان", postal: "42311" }, fin);
+    check(G19, "إكمال العنوان ← تُرسل فواتير العميل المعلّقة تلقائيًا وتُعتمد", z5.zatca.status === "CLEARED" && zUp.sent >= 1);
+    const z6 = zSell(zCo, "z-6");
+    const zBefore = customerSummary(zCo.id).balance;
+    cancelSale(S.sales.find((x) => x.invoiceId === z6.id).id, "مرتجع كامل بطلب العميل", owner);
+    const zCn = S.creditNotes.find((n) => n.invoiceId === z6.id);
+    check(G19, "إلغاء البيع يصدر إشعارًا دائنًا مستقلًا برقمه وسببه ويشير للفاتورة الأصلية", !!zCn && zCn.no.startsWith("CN-") && zCn.reason === "مرتجع كامل بطلب العميل" && zCn.total === z6.total && z6.creditNoteId === zCn.id && z6.cancelNote.includes(zCn.no), zCn?.no);
+    check(G19, "الإشعار الدائن يُرسل للهيئة بنفس نوع الفاتورة", zCn.form === "STANDARD" && zCn.zatca.status === "CLEARED");
+    check(G19, "الذمة تنقص بقيمة الفاتورة بالضبط", zBefore - customerSummary(zCo.id).balance === z6.total);
+    const zOld7 = JSON.parse(JSON.stringify(S));
+    zOld7.version = 7;
+    for (const i of zOld7.invoices) delete i.form, delete i.zatca, delete i.creditNoteId;
+    delete zOld7.creditNotes;
+    const zCancelled = zOld7.invoices.filter((i) => i.status === "CANCELLED").length;
+    const zTotals7 = zOld7.invoices.reduce((a, i) => a + i.total, 0);
+    const zM8 = migrateState(zOld7);
+    check(G19, "ترقية بيانات الإصدار 7: الفواتير السابقة «قبل الربط»، والملغاة تأخذ إشعارًا دائنًا، والمبالغ لا تتغير", zM8.version === 8 && zM8.invoices.every((i) => i.zatca?.status === "PRE" && i.form) && zM8.creditNotes.length === zCancelled && zM8.invoices.reduce((a, i) => a + i.total, 0) === zTotals7, `${zCancelled} إشعار`);
+    docs.push(["إشعار دائن", zCn.no]);
 
     /* ١٤. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045

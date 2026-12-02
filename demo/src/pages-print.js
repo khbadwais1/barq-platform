@@ -68,16 +68,20 @@ route("/print/invoice/:id", ["invoices", "invoices.own"], ({ id }) => {
   const i = byId(S.invoices, id);
   if (!canSeeInvoice(ME, i)) throw new DomainError("خارج نطاق صلاحيتك");
   const c = byId(S.customers, i.customerId);
+  // CR-013 / BR-054: الضريبية لا تُطبع قبل اعتماد الهيئة
+  if (!canDeliver(i)) return printBlocked(i, "#/invoices/" + id);
   const qr = typeof qrSvg === "function" ? qrSvg(zatcaTLV(i)) : "";
-  const simplified = !c.vat;
+  const simplified = i.form ? i.form === "SIMPLIFIED" : !c.vat;
+  const na = c.nationalAddress;
   return printWrap(
     `<div class="print-sheet">${sheetHead(i.no, simplified ? "فاتورة ضريبية مبسطة — Simplified Tax Invoice" : "فاتورة ضريبية — Tax Invoice")}
     <div class="row between" style="align-items:flex-start;margin-top:10px"><div class="ps-fields" style="flex:1;grid-template-columns:1fr 1fr">
       <div>العميل: <b>${esc(c.name)}</b></div><div>تاريخ الإصدار: <b class="num">${fmtDate(i.at)}</b> — <b class="num">${fmtHijri(i.at)}</b></div>
       <div>المشروع: <b>${esc(projName(i.projectId))}</b></div><div>تاريخ الاستحقاق: <b class="num">${fmtDate(i.due)}</b></div>
-      ${c.vat ? `<div>الرقم الضريبي للعميل: <b class="num">${c.vat}</b></div>` : `<div>جوال العميل: <b class="num">${c.mobile}</b></div>`}<div>${i.kind === "SALE" ? "رقم البيع" : "رقم العقد"}: <b class="num">${(i.kind === "SALE" ? byId(S.sales, i.refId) : byId(S.rentals, i.refId))?.no}</b></div>
-      ${i.periodFrom ? `<div>فترة الإيجار: <b class="num">${fmtDate(i.periodFrom)} ← ${fmtDate(i.periodTo)}</b></div>` : ""}<div>البائع: <b>${esc(userName(i.sellerId))}</b></div>
-    </div><div style="width:130px;text-align:center">${qr}<div class="xs" style="color:#64748b">رمز ZATCA</div></div></div>
+      ${c.vat ? `<div>الرقم الضريبي للعميل: <b class="num">${c.vat}</b></div>` : !simplified && c.cr ? `<div>السجل التجاري للعميل: <b class="num">${c.cr}</b></div>` : `<div>جوال العميل: <b class="num">${c.mobile}</b></div>`}
+      ${!simplified && na ? `<div style="grid-column:1/-1">العنوان الوطني للعميل: <b>${na.building ? "مبنى " + na.building + "، " : ""}${esc(na.street || "")}، حي ${esc(na.district || "")}، ${esc(c.city || "")} ${na.postal || ""}${na.extra ? " — الرقم الإضافي " + na.extra : ""}</b></div>` : ""}<div>${i.kind === "SALE" ? "رقم البيع" : "رقم العقد"}: <b class="num">${(i.kind === "SALE" ? byId(S.sales, i.refId) : byId(S.rentals, i.refId))?.no}</b></div>
+      ${i.periodFrom ? `<div>فترة التوريد (الإيجار): <b class="num">${fmtDate(i.periodFrom)} ← ${fmtDate(i.periodTo)}</b></div>` : ""}<div>البائع: <b>${esc(userName(i.sellerId))}</b></div>
+    </div><div style="width:130px;text-align:center">${qr}<div class="xs" style="color:#64748b">${i.zatca?.status === "CLEARED" ? "معتمدة من الهيئة" : i.zatca?.status === "REPORTED" ? "مُبلّغ عنها للهيئة" : i.zatca?.status === "PRE" || !i.zatca ? "رمز ZATCA" : "بانتظار الإبلاغ"}</div></div></div>
     <table class="ps-table"><thead><tr><th>#</th><th style="width:45%">البيان</th><th>الكمية</th><th>سعر الوحدة</th><th>الخصم</th><th>الصافي</th></tr></thead><tbody>${i.items.map((it, k) => `<tr><td>${k + 1}</td><td style="text-align:right">${esc(it.desc)}</td><td class="num">${nf0.format(it.qty)}</td><td class="num">${nf2.format(it.price / 100)}</td><td class="num">${nf2.format(it.disc / 100)}</td><td class="num">${nf2.format(it.net / 100)}</td></tr>`).join("")}</tbody></table>
     <div class="row" style="justify-content:flex-end;margin-top:10px"><table class="ps-table" style="width:340px"><tr><td>الإجمالي قبل الخصم</td><td class="num">${nf2.format(i.gross / 100)}</td></tr><tr><td>الخصم</td><td class="num">${nf2.format(i.disc / 100)}</td></tr><tr><td>الإجمالي الخاضع للضريبة</td><td class="num">${nf2.format(i.taxable / 100)}</td></tr><tr><td>ضريبة القيمة المضافة ${i.rate}%</td><td class="num">${nf2.format(i.vat / 100)}</td></tr><tr><th>الإجمالي المستحق</th><th class="num">${nf2.format(i.total / 100)} ر.س</th></tr><tr><td>المدفوع</td><td class="num">${nf2.format(invPaid(i) / 100)}</td></tr><tr><td>المتبقي</td><td class="num">${nf2.format(invRemaining(i) / 100)}</td></tr></table></div>
     <div class="small" style="margin-top:8px;color:#0f172a">${tafqeet(i.total)}</div>

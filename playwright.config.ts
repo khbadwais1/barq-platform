@@ -14,6 +14,8 @@ export default defineConfig({
     timezoneId: "Asia/Riyadh",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // اختياري: مسار متصفح مثبت مسبقًا في بيئات لا تطابق نسخته نسخة Playwright
+    ...(process.env.PW_CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH } } : {}),
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
   webServer: {

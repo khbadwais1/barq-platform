@@ -18,7 +18,7 @@ function load() {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const st = JSON.parse(raw);
-      if (st.version === 6 || st.version === 7) {
+      if ([6, 7, 8].includes(st.version)) {
         S = migrateState(st);
         VER++;
         return;
@@ -297,6 +297,7 @@ function navItems(u) {
   add("العملاء", "/customers", "users", u.role === "SELLER" ? "عملائي" : "العملاء", true);
   add("العملاء", "/reps", "user", u.role === "SELLER" ? "مناديبي ومتابعاتي" : "المناديب والمتابعة", can(u, "reps"));
   add("المالية", "/invoices", "file", u.role === "SELLER" ? "فواتيري" : "الفواتير", canAny(u, "invoices", "invoices.own"));
+  add("المالية", "/zatca", "shield", "الفوترة الإلكترونية", can(u, "invoices"));
   add("المالية", "/payments", "cash", "سندات القبض", canAny(u, "payments", "payments.own"));
   add("المالية", "/accounts", "bank", "الصندوق والبنوك", can(u, "accounts"));
   add("المالية", "/expenses", "wallet", "المصروفات", can(u, "expenses"));

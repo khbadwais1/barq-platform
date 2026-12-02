@@ -860,6 +860,8 @@ const COMPANY = {
   cr: "4650184408",
   vat: "300000000000003",
   phones: "0565615030 - 0545649033",
+  /** العنوان الوطني المفصل (CR-013) — يُستكمل من المؤسسة قبل الربط الفعلي */
+  nationalAddress: null,
 };
 
 const SETTINGS_DEFAULT = {
@@ -868,6 +870,8 @@ const SETTINGS_DEFAULT = {
   sellerMaxDiscountPct: 5,
   creditDays: 30,
   dueSoonDays: 3,
+  /** نسخة العرض: محاكاة انقطاع الهيئة (CR-013) */
+  zatcaOffline: false,
 };
 
 const USERS = [
@@ -1227,8 +1231,11 @@ function createInvoice({ kind, refId, customerId, projectId, sellerId, at, due, 
     createdBy: actor.id,
     notes: notes || "",
     uuid: crypto.randomUUID ? crypto.randomUUID() : uid("uuid"),
+    // CR-013: المنشأة فاتورة ضريبية تُعتمد قبل التسليم، والفرد مبسطة تُبلّغ بعد التسليم
+    form: invForm(byId(S.customers, customerId)),
   };
   S.invoices.push(inv);
+  newZatca(inv, at);
   return inv;
 }
 
@@ -1907,6 +1914,8 @@ function addCustomer(input, actor) {
     iqama: type === "INDIVIDUAL" ? normalizeId(input.iqama) : null,
     cr: type === "COMPANY" ? normalizeId(input.cr) : null,
     vat: type === "COMPANY" ? normalizeId(input.vat) : null,
+    // CR-013: العنوان الوطني للمنشأة (شرط الفاتورة الضريبية)؛ يمكن إكماله لاحقًا وتبقى فواتيرها معلّقة حتى ذلك
+    nationalAddress: type === "COMPANY" && input.building ? { building: toLatin(input.building).replace(/\D/g, ""), street: (input.street || "").trim(), district: (input.district || "").trim(), postal: toLatin(input.postal || "").replace(/\D/g, ""), extra: toLatin(input.extra || "").replace(/\D/g, "") } : null,
     mobile,
     city: input.city || "المدينة المنورة",
     address: input.address || "",
@@ -1918,6 +1927,8 @@ function addCustomer(input, actor) {
   };
   if (type === "INDIVIDUAL" && !c.nationalId && !c.iqama) throw new DomainError("أدخل رقم الهوية الوطنية أو الإقامة");
   if (type === "COMPANY" && !c.cr) throw new DomainError("أدخل رقم السجل التجاري");
+  if (c.nationalAddress && !/^\d{4}$/.test(c.nationalAddress.building)) throw new DomainError("رقم المبنى في العنوان الوطني 4 أرقام");
+  if (c.nationalAddress && c.nationalAddress.postal && !/^\d{5}$/.test(c.nationalAddress.postal)) throw new DomainError("الرمز البريدي 5 أرقام");
   const dupKey = S.customers.find((x) => (c.nationalId && x.nationalId === c.nationalId) || (c.iqama && x.iqama === c.iqama) || (c.cr && x.cr === c.cr));
   if (dupKey) throw new DomainError(`يوجد عميل مسجل بنفس رقم التعريف: ${dupKey.code}`);
   S.customers.push(c);
@@ -2110,6 +2121,14 @@ function notificationsFor(user) {
         else if ((st === "UNPAID" || st === "PARTIAL") && dayNo(i.due) - dayNo(now) <= S.settings.dueSoonDays && dayNo(i.due) >= dayNo(now))
           out.push({ key: "ds-" + i.id, type: "amber", title: `استحقاق قريب ${i.no}`, body: `يستحق ${fmtDate(i.due)}`, link: "#/invoices/" + i.id, at: i.due });
       }
+    // CR-013: فواتير معلّقة عند الهيئة (بيانات ناقصة، أو مبسطة تقترب من مهلة الإبلاغ 24 ساعة)
+    if (seeAll)
+      for (const i of S.invoices) {
+        const z = i.zatca;
+        if (z?.status === "HELD") out.push({ key: "zh-" + i.id, type: "red", title: `فاتورة معلّقة عند الهيئة ${i.no}`, body: z.reason, link: "#/zatca", at: i.at });
+        else if (z?.status === "PENDING" && i.form === "SIMPLIFIED" && now - (z.queuedAt || i.at) >= 20 * 3600000)
+          out.push({ key: "zl-" + i.id, type: "red", title: `مبسطة لم تُبلّغ منذ ${Math.floor((now - (z.queuedAt || i.at)) / 3600000)} ساعة ${i.no}`, body: "المهلة النظامية 24 ساعة", link: "#/zatca", at: i.at });
+      }
     for (const r of S.rentals) {
       if (!seeAll && user.role === "SELLER" && r.sellerId !== user.id) continue;
       if (isRentalOverdue(r)) out.push({ key: "ro-" + r.id, type: "red", title: `عقد إيجار تجاوز مدته ${r.no}`, body: byId(S.customers, r.customerId).name, link: "#/rentals/" + r.id, at: dayStart(r.endDay) });
@@ -2164,7 +2183,8 @@ function cancelRental(rentalId, reason, actor) {
   r.lines.forEach((l, i) => move({ type: "UNRESERVE", pid: l.pid, wh: r.wh, qty: l.qty, from: "RESERVED", to: "AVAILABLE", at, rentalId: r.id, lineIdx: i, customerId: r.customerId, projectId: r.projectId, by: actor.id, reason: "إلغاء العقد" }));
   invs.forEach((i) => {
     i.status = "CANCELLED";
-    i.cancelNote = "أُلغيت بإشعار دائن — " + reason;
+    const cn = createCreditNote(i, reason, actor, at);
+    i.cancelNote = `أُلغيت بالإشعار الدائن ${cn.no} — ${reason}`;
   });
   r.status = "CANCELLED";
   r.cancelledAt = at;
@@ -2187,7 +2207,8 @@ function cancelSale(saleId, reason, actor) {
   for (const l of s.lines) move({ type: "SALE_RETURN", pid: l.pid, wh: s.wh, qty: l.count, from: null, to: "AVAILABLE", at, saleId: s.id, customerId: s.customerId, projectId: s.projectId, by: actor.id, reason: "إلغاء البيع " + s.no });
   if (inv) {
     inv.status = "CANCELLED";
-    inv.cancelNote = "أُلغيت بإشعار دائن — " + reason;
+    const cn = createCreditNote(inv, reason, actor, at);
+    inv.cancelNote = `أُلغيت بالإشعار الدائن ${cn.no} — ${reason}`;
   }
   s.status = "CANCELLED";
   s.cancelReason = reason;
@@ -2203,7 +2224,7 @@ function cancelSale(saleId, reason, actor) {
 
 function emptyState() {
   return {
-    version: 7,
+    version: 8,
     seededAt: Date.now(),
     settings: { ...SETTINGS_DEFAULT },
     users: USERS.map((u) => ({ ...u, active: true, lastLogin: null })),
@@ -2219,6 +2240,7 @@ function emptyState() {
     deliveries: [],
     returns: [],
     invoices: [],
+    creditNotes: [],
     payments: [],
     deposits: [],
     expenses: [],
@@ -2253,6 +2275,11 @@ function migrateState(st) {
       st.products.push({ ...p, id: "p" + n, sku: "BRQ-" + String(n).padStart(3, "0"), opening: 0 });
     }
     st.version = 7;
+  }
+  // الإصدار 7 ← 8 (CR-013): الفواتير السابقة «قبل الربط»، والملغاة تأخذ إشعارًا دائنًا مستقلًا — بلا حذف ولا تغيير مبالغ
+  if (st && st.version === 7) {
+    migrateZatca(st);
+    st.version = 8;
   }
   return st;
 }
@@ -2311,6 +2338,8 @@ function seedState() {
         iqama: idKind === "IQAMA" ? iq() : null,
         mobile: "05" + String(int(0, 99999999)).padStart(8, "0"),
         city,
+        // CR-013: العنوان الوطني للمنشآت (بلا استهلاك للمولد العشوائي حتى لا تتغير بقية البيانات) — «المسار الذهبي» تُترك بلا عنوان لعرض حالة «معلّقة: بيانات ناقصة»
+        ...(type === "COMPANY" && trade !== "المسار الذهبي" ? { building: String(2000 + i * 37), street: ["الملك عبدالعزيز", "قباء", "السلام", "أبو بكر الصديق", "الهجرة"][i % 5], district: ["العزيزية", "قربان", "العوالي", "الخالدية", "شوران"][i % 5], postal: String(42000 + i * 11) } : {}),
         fileNo: String(200 + i),
         guarantor: type === "COMPANY" ? pick(GUARANTORS) : "",
         guarantorId: type === "COMPANY" ? "1" + String(int(0, 999999999)).padStart(9, "0") : "",
@@ -2933,7 +2962,7 @@ function load() {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const st = JSON.parse(raw);
-      if (st.version === 6 || st.version === 7) {
+      if ([6, 7, 8].includes(st.version)) {
         S = migrateState(st);
         VER++;
         return;
@@ -3212,6 +3241,7 @@ function navItems(u) {
   add("العملاء", "/customers", "users", u.role === "SELLER" ? "عملائي" : "العملاء", true);
   add("العملاء", "/reps", "user", u.role === "SELLER" ? "مناديبي ومتابعاتي" : "المناديب والمتابعة", can(u, "reps"));
   add("المالية", "/invoices", "file", u.role === "SELLER" ? "فواتيري" : "الفواتير", canAny(u, "invoices", "invoices.own"));
+  add("المالية", "/zatca", "shield", "الفوترة الإلكترونية", can(u, "invoices"));
   add("المالية", "/payments", "cash", "سندات القبض", canAny(u, "payments", "payments.own"));
   add("المالية", "/accounts", "bank", "الصندوق والبنوك", can(u, "accounts"));
   add("المالية", "/expenses", "wallet", "المصروفات", can(u, "expenses"));
@@ -4774,6 +4804,7 @@ route("/customers/:id", [], ({ id }, query) => {
       <div class="row"><div class="avatar" style="width:44px;height:44px;font-size:20px">${esc(c.name[0])}</div><div class="col" style="gap:0"><b>${esc(c.name)}</b>${c.tradeName ? `<span class="small muted">العلامة التجارية: ${esc(c.tradeName)}</span>` : ""}</div></div>
       <div class="row between small"><span class="muted">الجوال</span><span class="row" style="gap:4px"><b class="num">${c.mobile}</b><button class="btn sm ghost icon-only" data-act="copy" data-v="${c.mobile}" title="نسخ">${ic("copy")}</button></span></div>
       ${idRow("الهوية الوطنية", c.nationalId)}${idRow("الإقامة", c.iqama)}${idRow("السجل التجاري", c.cr)}${idRow("الرقم الضريبي", c.vat)}
+      ${c.type === "COMPANY" ? (() => { const miss = addrMissing(c); const na = c.nationalAddress; return `<div style="border-top:1px dashed var(--border);padding-top:8px;margin-top:2px"><div class="row between small"><b>العنوان الوطني</b>${can(u, "customers.create") || canAny(u, "customers.viewAll") ? `<button class="btn sm ghost" data-act="editAddress" data-c="${c.id}">${ic(na ? "edit" : "plus")}${na ? "تعديل" : "إضافة"}</button>` : ""}</div>${na ? `<div class="small">${na.building ? "مبنى <b class=\"num\">" + na.building + "</b>، " : ""}${esc(na.street || "")}${na.district ? "، حي " + esc(na.district) : ""}، ${esc(c.city || "")} <b class="num">${na.postal || ""}</b>${na.extra ? ` · إضافي <b class="num">${na.extra}</b>` : ""}</div>` : ""}${miss.length ? `<div class="xs" style="color:var(--red)">ينقص للفاتورة الضريبية: ${miss.join("، ")}</div>` : '<div class="xs" style="color:var(--green)">مكتمل للفاتورة الضريبية</div>'}</div>`; })() : ""}
       <div style="border-top:1px dashed var(--border);padding-top:8px;margin-top:2px"><div class="row between small"><b>الكفيل الغارم</b>${can(u, "customers.create") || canAny(u, "customers.viewAll") ? `<button class="btn sm ghost" data-act="editGuarantor" data-c="${c.id}">${ic(c.guarantor ? "edit" : "plus")}${c.guarantor ? "تعديل" : "إضافة"}</button>` : ""}</div>${c.guarantor ? `<div class="row between small"><span class="muted">الاسم</span><b>${esc(c.guarantor)}</b></div>${c.guarantorId ? `<div class="row between small"><span class="muted">الهوية / الإقامة</span><b class="num">${c.guarantorId}</b></div>` : ""}${c.guarantorMobile ? `<div class="row between small"><span class="muted">الجوال</span><b class="num">${c.guarantorMobile}</b></div>` : ""}` : '<div class="xs faint">لا يوجد كفيل — اختياري</div>'}</div>
       <div class="row between small"><span class="muted">المندوب</span><b>${esc(byId(S.reps, c.repId)?.name || "—")}</b></div>
       <div class="row between small"><span class="muted">التقييم</span><b style="color:var(--amber)">${ratings[0] ? "★".repeat(ratings[0].rating) + "☆".repeat(5 - ratings[0].rating) : "—"}</b></div>
@@ -4844,6 +4875,8 @@ function customerForm() {
     ${fld("projectName", "المشروع الأول", "مثال: فيلا حي العزيزية")}
     ${fld("projectLocation", "موقع المشروع")}
   </div>
+  ${f.type === "COMPANY" ? `<div class="section-title">العنوان الوطني <span class="faint xs">(مطلوب للفاتورة الضريبية — يمكن إكماله لاحقًا، وتبقى فواتير المنشأة معلّقة حتى ذلك)</span></div>
+  <div class="form-grid">${fld("building", "رقم المبنى", "4 أرقام", "", 'inputmode="numeric"')}${fld("street", "الشارع")}${fld("district", "الحي")}${fld("postal", "الرمز البريدي", "5 أرقام", "", 'inputmode="numeric"')}${fld("extra", "الرقم الإضافي", "اختياري", "", 'inputmode="numeric"')}</div>` : ""}
   <div class="section-title">الكفيل الغارم <span class="faint xs">(اختياري)</span></div>
   <div class="form-grid">${fld("guarantor", "اسم الكفيل الغارم")}${fld("guarantorId", "رقم الهوية / الإقامة", "1xxxxxxxxx", "", 'inputmode="numeric"')}${fld("guarantorMobile", "جوال الكفيل", "05XXXXXXXX", "", 'inputmode="tel"')}</div>`;
 }
@@ -4996,6 +5029,7 @@ function invoicesTable(id, rows, opts = {}) {
       { key: "late", label: "التأخير", value: (i) => (invStatus(i) === "OVERDUE" ? today - dayNo(i.due) : 0), render: (i) => (invStatus(i) === "OVERDUE" ? `<span class="badge b-red">${today - dayNo(i.due)} يوم</span>` : "—") },
       { key: "seller", label: "البائع", text: (i) => userName(i.sellerId) },
       { key: "st", label: "الحالة", text: (i) => BADGES[invStatus(i)][0], render: (i) => badge(invStatus(i)) },
+      { key: "z", label: "الهيئة", text: (i) => ZATCA_BADGE[i.zatca?.status]?.[0] || "", render: (i) => zBadge(i.zatca) },
       { key: "act", label: "", search: false, text: () => "", render: (i) => (can(ME, "payments.create") && invRemaining(i) > 0 ? `<button class="btn sm" data-act="pay" data-inv="${i.id}">${ic("cash")}تحصيل</button>` : "") },
     ],
     rows,
@@ -5005,6 +5039,7 @@ function invoicesTable(id, rows, opts = {}) {
       hidden: ["seller", "p"],
       filters: [
         { key: "st", label: "الحالة", options: [["PAID", "مدفوعة"], ["PARTIAL", "جزئي"], ["UNPAID", "غير مدفوعة"], ["OVERDUE", "متأخرة"]], match: (i, v) => invStatus(i) === v },
+        { key: "z", label: "الهيئة", options: Object.entries(ZATCA_BADGE).map(([k, v]) => [k, v[0]]), match: (i, v) => i.zatca?.status === v },
         { key: "kind", label: "النوع", options: [["SALE", "بيع"], ["RENTAL", "إيجار"], ["FEES", "صيانة"]], match: (i, v) => i.kind === v },
       ],
       footer: (c, data) => (c.key === "t" ? sar(data.reduce((a, i) => a + i.total, 0)) : c.key === "paid" ? sar(data.reduce((a, i) => a + invPaid(i), 0)) : c.key === "rem" ? sar(data.reduce((a, i) => a + invRemaining(i), 0)) : c.key === "no" ? "الإجمالي (كل النتائج)" : ""),
@@ -5062,11 +5097,12 @@ route("/invoices/:id", ["invoices", "invoices.own"], ({ id }) => {
   const pays = S.payments.filter((p) => p.allocations.some((a) => a.invoiceId === i.id));
   const ref = i.kind === "SALE" ? byId(S.sales, i.refId) : byId(S.rentals, i.refId);
   const refLink = i.kind === "SALE" ? `#/sales/${i.refId}` : `#/rentals/${i.refId}`;
-  return `${pageHead(`فاتورة ${i.no}`, `${esc(custName(i.customerId))} · ${esc(projName(i.projectId))}`, `${badge(invStatus(i))}${can(ME, "payments.create") && invRemaining(i) > 0 ? `<button class="btn primary" data-act="pay" data-inv="${i.id}">${ic("cash")}تسجيل تحصيل</button>` : ""}<a class="btn" href="#/print/invoice/${i.id}">${ic("print")}طباعة</a>${i.status !== "CANCELLED" ? waButton(byId(S.customers, i.customerId).mobile, msgInvoice(i)) : ""}`, `<a href="#/invoices">الفواتير</a> / ${i.no}`)}
-  ${i.status === "CANCELLED" ? `<div class="alert danger" style="margin-bottom:14px">${ic("ban")}<div><b>فاتورة ملغاة</b> — ${esc(i.cancelNote || "")}</div></div>` : ""}<div class="grid g4">${kpi({ label: "الإجمالي", value: sar(i.total), icon: "file" })}${kpi({ label: "المدفوع", value: sar(invPaid(i)), icon: "cash", color: "#047857" })}${kpi({ label: "المتبقي", value: sar(invRemaining(i)), icon: "alert", color: "#d1495b" })}${kpi({ label: "الاستحقاق", value: dateNum(i.due), icon: "calendar", sub: invStatus(i) === "OVERDUE" ? `متأخرة ${dayNo(Date.now()) - dayNo(i.due)} يوم` : "" })}</div>
+  return `${pageHead(`فاتورة ${i.no}`, `${esc(custName(i.customerId))} · ${esc(projName(i.projectId))}`, `${badge(invStatus(i))}${can(ME, "payments.create") && invRemaining(i) > 0 ? `<button class="btn primary" data-act="pay" data-inv="${i.id}">${ic("cash")}تسجيل تحصيل</button>` : ""}<a class="btn" href="#/print/invoice/${i.id}">${ic("print")}طباعة</a>${i.status !== "CANCELLED" && canDeliver(i) ? waButton(byId(S.customers, i.customerId).mobile, msgInvoice(i)) : ""}`, `<a href="#/invoices">الفواتير</a> / ${i.no}`)}
+  ${i.status === "CANCELLED" ? `<div class="alert danger" style="margin-bottom:14px">${ic("ban")}<div><b>فاتورة ملغاة</b> — ${esc(i.cancelNote || "")}${i.creditNoteId ? ` · <a class="link" href="#/print/cn/${i.creditNoteId}">عرض الإشعار الدائن</a>` : ""}</div></div>` : ""}
+  ${!canDeliver(i) ? `<div class="alert ${i.zatca?.status === "HELD" ? "danger" : "warn"}" style="margin-bottom:14px">${ic("alert")}<div><b>فاتورة ضريبية لم تعتمدها الهيئة بعد — لا تُطبع ولا تُرسل للعميل.</b> ${esc(i.zatca?.reason || "")}${i.zatca?.status === "HELD" ? ` <button class="btn sm" data-act="editAddress" data-c="${i.customerId}">${ic("edit")}إكمال العنوان الوطني</button>` : can(ME, "invoices") ? ` <button class="btn sm" data-act="zRetry" data-id="${i.id}" data-t="INV">${ic("repeat")}إرسال الآن</button>` : ""}</div></div>` : ""}<div class="grid g4">${kpi({ label: "الإجمالي", value: sar(i.total), icon: "file" })}${kpi({ label: "المدفوع", value: sar(invPaid(i)), icon: "cash", color: "#047857" })}${kpi({ label: "المتبقي", value: sar(invRemaining(i)), icon: "alert", color: "#d1495b" })}${kpi({ label: "الاستحقاق", value: dateNum(i.due), icon: "calendar", sub: invStatus(i) === "OVERDUE" ? `متأخرة ${dayNo(Date.now()) - dayNo(i.due)} يوم` : "" })}</div>
   <div class="grid g3" style="margin-top:14px">
     <div class="card span2"><div class="card-h"><h3>البنود</h3><span class="chip">ضريبة ${i.rate}% محفوظة في المستند</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>البيان</th><th>الكمية</th><th>السعر</th><th>الخصم</th><th>الصافي</th></tr></thead><tbody>${i.items.map((it) => `<tr><td>${esc(it.desc)}</td><td>${int(it.qty)}</td><td>${money(it.price)}</td><td>${money(it.disc)}</td><td>${money(it.net)}</td></tr>`).join("")}</tbody><tfoot><tr><td colspan="3">الإجمالي ${money(i.gross)} − خصم ${money(i.disc)} = وعاء ${money(i.taxable)} + ضريبة ${money(i.vat)}</td><td colspan="2">${sar(i.total)}</td></tr></tfoot></table></div></div>
-    <div class="card"><div class="card-h"><h3>المرجع</h3></div><div class="card-b col" style="gap:6px"><div class="row between"><span class="muted">${i.kind === "SALE" ? "البيع" : "عقد الإيجار"}</span><a class="link num" href="${refLink}">${ref?.no}</a></div><div class="row between"><span class="muted">العميل</span><a class="link" href="#/customers/${i.customerId}?project=${i.projectId}">${esc(custName(i.customerId))}</a></div><div class="row between"><span class="muted">البائع</span><b>${esc(userName(i.sellerId))}</b></div>${i.periodFrom ? `<div class="row between"><span class="muted">فترة الإيجار</span><b class="num">${fmtDate(i.periodFrom)} ← ${fmtDate(i.periodTo)}</b></div>` : ""}<div class="row between"><span class="muted">UUID</span><span class="xs num faint">${i.uuid.slice(0, 18)}…</span></div></div></div>
+    <div class="card"><div class="card-h"><h3>المرجع</h3></div><div class="card-b col" style="gap:6px"><div class="row between"><span class="muted">${i.kind === "SALE" ? "البيع" : "عقد الإيجار"}</span><a class="link num" href="${refLink}">${ref?.no}</a></div><div class="row between"><span class="muted">العميل</span><a class="link" href="#/customers/${i.customerId}?project=${i.projectId}">${esc(custName(i.customerId))}</a></div><div class="row between"><span class="muted">البائع</span><b>${esc(userName(i.sellerId))}</b></div>${i.periodFrom ? `<div class="row between"><span class="muted">فترة الإيجار</span><b class="num">${fmtDate(i.periodFrom)} ← ${fmtDate(i.periodTo)}</b></div>` : ""}<div class="row between"><span class="muted">UUID</span><span class="xs num faint">${i.uuid.slice(0, 18)}…</span></div><div class="row between"><span class="muted">نوع الفاتورة</span><b class="small">${FORM_LABEL[i.form] || "—"}</b></div><div class="row between"><span class="muted">الهيئة</span>${zBadge(i.zatca)}</div></div></div>
     <div class="card span3"><div class="card-h"><h3>الدفعات المخصصة لهذه الفاتورة</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>السند</th><th>التاريخ</th><th>المبلغ المخصص</th><th>الطريقة</th><th>الحساب</th><th>المندوب</th><th>سجّله</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-go="/payments/${p.id}"><td class="num link">${p.no}</td><td class="num">${fmtDT(p.at)}</td><td>${sar(p.allocations.find((a) => a.invoiceId === i.id).amount)}</td><td>${METHOD[p.method]}</td><td>${esc(accName(p.accountId))}</td><td>${esc(p.repName || "—")}</td><td>${esc(userName(p.recordedBy))}</td></tr>`).join("") || `<tr><td colspan="7">${emptyBox("لا دفعات بعد", "cash")}</td></tr>`}</tbody></table></div></div>
   </div>`;
 });
@@ -5853,16 +5889,20 @@ route("/print/invoice/:id", ["invoices", "invoices.own"], ({ id }) => {
   const i = byId(S.invoices, id);
   if (!canSeeInvoice(ME, i)) throw new DomainError("خارج نطاق صلاحيتك");
   const c = byId(S.customers, i.customerId);
+  // CR-013 / BR-054: الضريبية لا تُطبع قبل اعتماد الهيئة
+  if (!canDeliver(i)) return printBlocked(i, "#/invoices/" + id);
   const qr = typeof qrSvg === "function" ? qrSvg(zatcaTLV(i)) : "";
-  const simplified = !c.vat;
+  const simplified = i.form ? i.form === "SIMPLIFIED" : !c.vat;
+  const na = c.nationalAddress;
   return printWrap(
     `<div class="print-sheet">${sheetHead(i.no, simplified ? "فاتورة ضريبية مبسطة — Simplified Tax Invoice" : "فاتورة ضريبية — Tax Invoice")}
     <div class="row between" style="align-items:flex-start;margin-top:10px"><div class="ps-fields" style="flex:1;grid-template-columns:1fr 1fr">
       <div>العميل: <b>${esc(c.name)}</b></div><div>تاريخ الإصدار: <b class="num">${fmtDate(i.at)}</b> — <b class="num">${fmtHijri(i.at)}</b></div>
       <div>المشروع: <b>${esc(projName(i.projectId))}</b></div><div>تاريخ الاستحقاق: <b class="num">${fmtDate(i.due)}</b></div>
-      ${c.vat ? `<div>الرقم الضريبي للعميل: <b class="num">${c.vat}</b></div>` : `<div>جوال العميل: <b class="num">${c.mobile}</b></div>`}<div>${i.kind === "SALE" ? "رقم البيع" : "رقم العقد"}: <b class="num">${(i.kind === "SALE" ? byId(S.sales, i.refId) : byId(S.rentals, i.refId))?.no}</b></div>
-      ${i.periodFrom ? `<div>فترة الإيجار: <b class="num">${fmtDate(i.periodFrom)} ← ${fmtDate(i.periodTo)}</b></div>` : ""}<div>البائع: <b>${esc(userName(i.sellerId))}</b></div>
-    </div><div style="width:130px;text-align:center">${qr}<div class="xs" style="color:#64748b">رمز ZATCA</div></div></div>
+      ${c.vat ? `<div>الرقم الضريبي للعميل: <b class="num">${c.vat}</b></div>` : !simplified && c.cr ? `<div>السجل التجاري للعميل: <b class="num">${c.cr}</b></div>` : `<div>جوال العميل: <b class="num">${c.mobile}</b></div>`}
+      ${!simplified && na ? `<div style="grid-column:1/-1">العنوان الوطني للعميل: <b>${na.building ? "مبنى " + na.building + "، " : ""}${esc(na.street || "")}، حي ${esc(na.district || "")}، ${esc(c.city || "")} ${na.postal || ""}${na.extra ? " — الرقم الإضافي " + na.extra : ""}</b></div>` : ""}<div>${i.kind === "SALE" ? "رقم البيع" : "رقم العقد"}: <b class="num">${(i.kind === "SALE" ? byId(S.sales, i.refId) : byId(S.rentals, i.refId))?.no}</b></div>
+      ${i.periodFrom ? `<div>فترة التوريد (الإيجار): <b class="num">${fmtDate(i.periodFrom)} ← ${fmtDate(i.periodTo)}</b></div>` : ""}<div>البائع: <b>${esc(userName(i.sellerId))}</b></div>
+    </div><div style="width:130px;text-align:center">${qr}<div class="xs" style="color:#64748b">${i.zatca?.status === "CLEARED" ? "معتمدة من الهيئة" : i.zatca?.status === "REPORTED" ? "مُبلّغ عنها للهيئة" : i.zatca?.status === "PRE" || !i.zatca ? "رمز ZATCA" : "بانتظار الإبلاغ"}</div></div></div>
     <table class="ps-table"><thead><tr><th>#</th><th style="width:45%">البيان</th><th>الكمية</th><th>سعر الوحدة</th><th>الخصم</th><th>الصافي</th></tr></thead><tbody>${i.items.map((it, k) => `<tr><td>${k + 1}</td><td style="text-align:right">${esc(it.desc)}</td><td class="num">${nf0.format(it.qty)}</td><td class="num">${nf2.format(it.price / 100)}</td><td class="num">${nf2.format(it.disc / 100)}</td><td class="num">${nf2.format(it.net / 100)}</td></tr>`).join("")}</tbody></table>
     <div class="row" style="justify-content:flex-end;margin-top:10px"><table class="ps-table" style="width:340px"><tr><td>الإجمالي قبل الخصم</td><td class="num">${nf2.format(i.gross / 100)}</td></tr><tr><td>الخصم</td><td class="num">${nf2.format(i.disc / 100)}</td></tr><tr><td>الإجمالي الخاضع للضريبة</td><td class="num">${nf2.format(i.taxable / 100)}</td></tr><tr><td>ضريبة القيمة المضافة ${i.rate}%</td><td class="num">${nf2.format(i.vat / 100)}</td></tr><tr><th>الإجمالي المستحق</th><th class="num">${nf2.format(i.total / 100)} ر.س</th></tr><tr><td>المدفوع</td><td class="num">${nf2.format(invPaid(i) / 100)}</td></tr><tr><td>المتبقي</td><td class="num">${nf2.format(invRemaining(i) / 100)}</td></tr></table></div>
     <div class="small" style="margin-top:8px;color:#0f172a">${tafqeet(i.total)}</div>
@@ -6863,7 +6903,7 @@ function parseBackup(text) {
     throw new DomainError("الملف ليس نسخة احتياطية صالحة (تالف أو بصيغة أخرى)");
   }
   if (!f || f.format !== BACKUP_FORMAT || !f.data) throw new DomainError("الملف ليس نسخة احتياطية من نظام سقالات البرق");
-  if (![6, 7].includes(f.version) || f.data.version !== f.version) throw new DomainError(`إصدار النسخة (${f.version}) لا يطابق إصدار النظام (7)`);
+  if (![6, 7, 8].includes(f.version) || f.data.version !== f.version) throw new DomainError(`إصدار النسخة (${f.version}) لا يطابق إصدار النظام (8)`);
   if (backupSum(JSON.stringify(f.data)) !== f.sum) throw new DomainError("بصمة الملف لا تطابق محتواه — الملف معدّل أو تالف ولن يُستعاد");
   for (const k of BACKUP_REQUIRED) if (f.data[k] == null) throw new DomainError(`النسخة ناقصة: لا يوجد جدول ${k}`);
   if (!f.data.users.some((u) => u.role === "OWNER" && u.active)) throw new DomainError("النسخة لا تحتوي مالكًا نشطًا");
@@ -7656,6 +7696,260 @@ ACTIONS.clReopen = () => {
   }
 };
 
+/* ── zatca.js ── */
+/* ═══════════ CR-013 الفوترة الإلكترونية (المرحلة الثانية) — في نسخة العرض محاكاة لمحرك 3 TECH ═══════════
+   في النظام الفعلي ترسل المنصة الفاتورة لمحرك الربط (khbadwais1/zatca-engine) فيوقّعها ويعتمدها أو يبلّغ عنها لدى الهيئة.
+   هنا يُحاكى رد المحرك فورًا (أو يتأخر عند «محاكاة انقطاع الهيئة») حتى يراجع العميل سير العمل والشاشات والمطبوعات. */
+"use strict";
+
+const ZATCA_BADGE = {
+  CLEARED: ["معتمدة من الهيئة", "b-green"],
+  REPORTED: ["مُبلّغ عنها", "b-green"],
+  PENDING: ["بانتظار الهيئة", "b-amber"],
+  HELD: ["معلّقة: بيانات ناقصة", "b-red"],
+  PRE: ["قبل الربط", "b-gray"],
+};
+const zBadge = (z) => {
+  const [t, cls] = ZATCA_BADGE[z?.status] || ZATCA_BADGE.PRE;
+  return `<span class="badge ${cls}">${t}</span>`;
+};
+const FORM_LABEL = { STANDARD: "فاتورة ضريبية (منشأة)", SIMPLIFIED: "فاتورة ضريبية مبسطة (فرد)" };
+const ADDR_FIELDS = [
+  ["building", "رقم المبنى", "4 أرقام"],
+  ["street", "اسم الشارع", ""],
+  ["district", "الحي", ""],
+  ["postal", "الرمز البريدي", "5 أرقام"],
+  ["extra", "الرقم الإضافي", "اختياري — 4 أرقام"],
+];
+
+/** الشكل يُحدد من نوع العميل: المنشأة فاتورة ضريبية (اعتماد قبل التسليم)، والفرد مبسطة (تُسلّم ثم تُبلّغ) */
+const invForm = (customer) => (customer?.type === "COMPANY" ? "STANDARD" : "SIMPLIFIED");
+
+/** نواقص العنوان الوطني للمشتري المنشأة (شرط الهيئة للفاتورة الضريبية) */
+function addrMissing(c) {
+  if (!c || c.type !== "COMPANY") return [];
+  const a = c.nationalAddress || {};
+  const miss = [];
+  if (!/^\d{4}$/.test(a.building || "")) miss.push("رقم المبنى");
+  if (!a.street) miss.push("الشارع");
+  if (!a.district) miss.push("الحي");
+  if (!c.city) miss.push("المدينة");
+  if (!/^\d{5}$/.test(a.postal || "")) miss.push("الرمز البريدي");
+  if (!c.vat && !c.cr) miss.push("الرقم الضريبي أو السجل التجاري");
+  return miss;
+}
+
+/** محاكاة المحرك: يرسل المستند (فاتورة أو إشعار) ويحدّث حالته */
+function zatcaSubmit(doc, at = Date.now()) {
+  const z = doc.zatca;
+  if (!z || ["CLEARED", "REPORTED", "PRE"].includes(z.status)) return z;
+  const c = byId(S.customers, doc.customerId);
+  const miss = doc.form === "STANDARD" ? addrMissing(c) : [];
+  if (miss.length) {
+    Object.assign(z, { status: "HELD", reason: "ينقص في بيانات العميل: " + miss.join("، ") });
+    return z;
+  }
+  z.attempts = (z.attempts || 0) + 1;
+  if (S.settings.zatcaOffline) {
+    Object.assign(z, { status: "PENDING", reason: "تعذّر الاتصال بالهيئة — يُعاد الإرسال تلقائيًا", lastTry: at });
+    return z;
+  }
+  Object.assign(z, { status: doc.form === "STANDARD" ? "CLEARED" : "REPORTED", reason: "", doneAt: at });
+  return z;
+}
+function newZatca(doc, at) {
+  doc.zatca = { status: "PENDING", queuedAt: at, attempts: 0 };
+  zatcaSubmit(doc, at);
+}
+/** كل المستندات المعلّقة (فواتير وإشعارات) */
+const zatcaDocs = () => [...S.invoices.map((d) => ({ d, type: "INV" })), ...(S.creditNotes || []).map((d) => ({ d, type: "CN" }))];
+function zatcaRetryAll(filter = () => true) {
+  let n = 0;
+  for (const { d } of zatcaDocs()) {
+    if (!d.zatca || !["PENDING", "HELD"].includes(d.zatca.status) || !filter(d)) continue;
+    zatcaSubmit(d);
+    if (["CLEARED", "REPORTED"].includes(d.zatca.status)) n++;
+  }
+  touch();
+  return n;
+}
+
+/** BR-054: الفاتورة الضريبية لا تُطبع ولا تُرسل للعميل قبل اعتماد الهيئة؛ المبسطة تُسلّم فورًا */
+const canDeliver = (doc) => doc.form !== "STANDARD" || ["CLEARED", "PRE"].includes(doc.zatca?.status);
+
+/** إشعار دائن مستقل يحل محل علامة «ملغاة» — يشير للفاتورة الأصلية بسبب إلزامي */
+function createCreditNote(inv, reason, actor, at = Date.now()) {
+  if (!reason) throw new DomainError("سبب الإشعار الدائن مطلوب");
+  S.creditNotes ||= [];
+  const cn = {
+    id: uid("cn"),
+    no: nextNo("CN", at),
+    invoiceId: inv.id,
+    customerId: inv.customerId,
+    projectId: inv.projectId,
+    at,
+    reason,
+    form: inv.form,
+    taxable: inv.taxable,
+    rate: inv.rate,
+    vat: inv.vat,
+    total: inv.total,
+    by: actor.id,
+  };
+  S.creditNotes.push(cn);
+  inv.creditNoteId = cn.id;
+  newZatca(cn, at);
+  audit(actor, "CREDIT_NOTE", "Invoice", inv.id, null, { creditNote: cn.no, reason, zatca: cn.zatca.status }, at);
+  return cn;
+}
+
+/** تحديث العنوان الوطني (المالية/المالك/البائع المنشئ) ثم إعادة إرسال المعلّق للعميل */
+function updateNationalAddress(cid, input, actor) {
+  const c = byId(S.customers, cid);
+  if (c.type !== "COMPANY") throw new DomainError("العنوان الوطني مطلوب للمنشآت فقط");
+  const a = {
+    building: toLatin(input.building || "").replace(/\D/g, ""),
+    street: (input.street || "").trim(),
+    district: (input.district || "").trim(),
+    postal: toLatin(input.postal || "").replace(/\D/g, ""),
+    extra: toLatin(input.extra || "").replace(/\D/g, ""),
+  };
+  if (a.building && !/^\d{4}$/.test(a.building)) throw new DomainError("رقم المبنى 4 أرقام");
+  if (a.postal && !/^\d{5}$/.test(a.postal)) throw new DomainError("الرمز البريدي 5 أرقام");
+  if (a.extra && !/^\d{4}$/.test(a.extra)) throw new DomainError("الرقم الإضافي 4 أرقام");
+  const before = c.nationalAddress || null;
+  c.nationalAddress = a;
+  if (input.city) c.city = input.city.trim();
+  audit(actor, "ADDRESS_UPDATE", "Customer", c.id, before, a);
+  const sent = zatcaRetryAll((d) => d.customerId === c.id);
+  touch();
+  return { c, sent };
+}
+
+/** ترقية البيانات المحفوظة من الإصدار 7: الفواتير السابقة «قبل الربط»، والملغاة تأخذ إشعارًا دائنًا مستقلًا */
+function migrateZatca(st) {
+  st.creditNotes ||= [];
+  const custs = Object.fromEntries(st.customers.map((c) => [c.id, c]));
+  for (const inv of st.invoices) {
+    inv.form ||= invForm(custs[inv.customerId]);
+    inv.zatca ||= { status: "PRE" };
+    if (inv.status === "CANCELLED" && !inv.creditNoteId) {
+      const key = "CN-" + new Date(inv.at + 3 * 3600000).getUTCFullYear();
+      st.seq[key] = (st.seq[key] || 0) + 1;
+      const cn = { id: "cn-m-" + inv.id, no: `${key}-${String(st.seq[key]).padStart(5, "0")}`, invoiceId: inv.id, customerId: inv.customerId, projectId: inv.projectId, at: inv.at, reason: (inv.cancelNote || "").replace(/^أُلغيت بإشعار دائن — /, "") || "إلغاء", form: inv.form, taxable: inv.taxable, rate: inv.rate, vat: inv.vat, total: inv.total, by: inv.createdBy, zatca: { status: "PRE" } };
+      st.creditNotes.push(cn);
+      inv.creditNoteId = cn.id;
+    }
+  }
+  st.settings.zatcaOffline ??= false;
+}
+
+/* ─── صفحة الفوترة الإلكترونية ─── */
+route("/zatca", ["invoices"], () => {
+  const docs = zatcaDocs();
+  const count = (s) => docs.filter(({ d }) => d.zatca?.status === s).length;
+  const open = docs.filter(({ d }) => ["PENDING", "HELD"].includes(d.zatca?.status)).sort((a, b) => a.d.at - b.d.at);
+  const hrs = (d) => Math.floor((Date.now() - (d.zatca.queuedAt || d.at)) / 3600000);
+  const late = open.filter(({ d }) => d.form === "SIMPLIFIED" && hrs(d) >= 20);
+  const sellerAddr = COMPANY.nationalAddress;
+  const check = (ok, t, note) => `<div class="row between small"><span class="row" style="gap:6px"><span style="color:var(${ok ? "--green" : "--red"})">${ic(ok ? "checkc" : "alert").replace("<svg", '<svg style="width:16px;height:16px"')}</span>${t}</span><span class="xs muted">${note}</span></div>`;
+  return `${pageHead("الفوترة الإلكترونية — الربط مع الهيئة", "المرحلة الثانية: الفاتورة الضريبية تُعتمد قبل تسليمها، والمبسطة تُسلّم فورًا ثم تُبلّغ خلال 24 ساعة", `${open.length ? `<button class="btn primary" data-act="zRetryAll" data-label="إرسال المعلّق الآن">${ic("repeat")}إرسال المعلّق الآن (${open.length})</button>` : ""}${ME.role === "OWNER" ? `<button class="btn ${S.settings.zatcaOffline ? "danger" : ""}" data-act="zOffline">${ic(S.settings.zatcaOffline ? "ban" : "shield")}${S.settings.zatcaOffline ? "إيقاف محاكاة الانقطاع" : "محاكاة انقطاع الهيئة"}</button>` : ""}`)}
+  <div class="alert info" style="margin-bottom:14px">${ic("info")}<div><b>نسخة العرض تحاكي رد الهيئة.</b> في النظام الفعلي ترسل المنصة كل فاتورة وإشعار لمحرك الربط (3 TECH) فيوقّعه ويرسله للهيئة. ${S.settings.zatcaOffline ? "<b>محاكاة الانقطاع مفعّلة الآن:</b> الفواتير الجديدة تبقى «بانتظار الهيئة»؛ المبسطة تُطبع وتُسلّم، والضريبية لا تُطبع حتى الاعتماد." : ""}</div></div>
+  ${late.length ? `<div class="alert danger" style="margin-bottom:14px">${ic("alert")}<div><b>${late.length} فاتورة مبسطة لم تُبلّغ منذ 20 ساعة أو أكثر</b> — المهلة النظامية 24 ساعة.</div></div>` : ""}
+  <div class="grid g5">${kpi({ label: "معتمدة (ضريبية)", value: nf0.format(count("CLEARED")), icon: "checkc", color: "#047857" })}${kpi({ label: "مُبلّغ عنها (مبسطة)", value: nf0.format(count("REPORTED")), icon: "checkc", color: "#047857" })}${kpi({ label: "بانتظار الهيئة", value: nf0.format(count("PENDING")), icon: "clock", color: "#b45309" })}${kpi({ label: "معلّقة لبيانات ناقصة", value: nf0.format(count("HELD")), icon: "alert", color: "#d1495b" })}${kpi({ label: "قبل الربط", value: nf0.format(count("PRE")), icon: "file" })}</div>
+  <div class="grid g3" style="margin-top:14px">
+    <div class="card span2"><div class="card-h"><h3>المستندات المعلّقة</h3><span class="chip">${open.length}</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>المستند</th><th>النوع</th><th>العميل</th><th>المبلغ</th><th>منذ</th><th>الحالة</th><th>السبب</th><th></th></tr></thead><tbody>${
+      open
+        .map(({ d, type }) => `<tr><td class="num"><a class="link" href="${type === "INV" ? "#/invoices/" + d.id : "#/print/cn/" + d.id}">${d.no}</a></td><td class="small">${type === "CN" ? "إشعار دائن" : d.form === "STANDARD" ? "ضريبية" : "مبسطة"}</td><td class="small">${esc(custName(d.customerId))}</td><td>${sar(d.total)}</td><td class="num small">${hrs(d) < 48 ? hrs(d) + " ساعة" : Math.floor(hrs(d) / 24) + " يوم"}</td><td>${zBadge(d.zatca)}</td><td class="xs">${esc(d.zatca.reason || "")}</td><td>${d.zatca.status === "HELD" ? `<a class="btn sm" href="#/customers/${d.customerId}">${ic("edit")}إكمال البيانات</a>` : `<button class="btn sm" data-act="zRetry" data-id="${d.id}" data-t="${type}">${ic("repeat")}إرسال</button>`}</td></tr>`)
+        .join("") || `<tr><td colspan="8">${emptyBox("لا مستندات معلّقة — كل شيء معتمد أو مُبلّغ عنه", "checkc")}</td></tr>`
+    }</tbody></table></div></div>
+    <div class="card"><div class="card-h"><h3>جاهزية المؤسسة للربط</h3></div><div class="card-b col" style="gap:8px">
+      ${check(false, "الرقم الضريبي الحقيقي", `المسجّل تجريبي ${COMPANY.vat}`)}
+      ${check(!!sellerAddr, "العنوان الوطني الكامل للمؤسسة", sellerAddr ? "" : "رقم المبنى، الشارع، الحي، الرمز البريدي")}
+      ${check(false, "تسجيل جهاز الإصدار لدى الهيئة", "يحتاج OTP من بوابة فاتورة")}
+      ${check(true, "محرك الربط (3 TECH)", "اجتاز الاعتماد والإبلاغ في بيئة الهيئة التجريبية")}
+      <div class="xs faint" style="margin-top:4px">البنود الحمراء تُستكمل من المؤسسة قبل التشغيل الفعلي.</div>
+    </div></div>
+    <div class="card span3"><div class="card-h"><h3>الإشعارات الدائنة</h3><span class="chip">${(S.creditNotes || []).length}</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الإشعار</th><th>التاريخ</th><th>الفاتورة الأصلية</th><th>العميل</th><th>المبلغ</th><th>السبب</th><th>الهيئة</th></tr></thead><tbody>${
+      [...(S.creditNotes || [])]
+        .sort((a, b) => b.at - a.at)
+        .map((n) => `<tr class="click" data-go="/print/cn/${n.id}"><td class="num link">${n.no}</td><td class="num">${fmtDate(n.at)}</td><td class="num">${byId(S.invoices, n.invoiceId)?.no || "—"}</td><td class="small">${esc(custName(n.customerId))}</td><td>${sar(n.total)}</td><td class="small">${esc(n.reason)}</td><td>${zBadge(n.zatca)}</td></tr>`)
+        .join("") || `<tr><td colspan="7">${emptyBox("لا إشعارات دائنة", "file")}</td></tr>`
+    }</tbody></table></div></div>
+  </div>`;
+});
+
+/* ─── طباعة الإشعار الدائن ─── */
+route("/print/cn/:id", ["invoices", "invoices.own"], ({ id }) => {
+  const n = (S.creditNotes || []).find((x) => x.id === id);
+  if (!n) return emptyBox("غير موجود");
+  const inv = byId(S.invoices, n.invoiceId);
+  if (!canSeeInvoice(ME, inv)) throw new DomainError("خارج نطاق صلاحيتك");
+  if (!canDeliver(n)) return printBlocked(n, "#/invoices/" + inv.id);
+  const c = byId(S.customers, n.customerId);
+  return printWrap(
+    `<div class="print-sheet">${sheetHead(n.no, n.form === "STANDARD" ? "إشعار دائن — Credit Note" : "إشعار دائن مبسط — Simplified Credit Note")}
+    <div class="ps-fields" style="grid-template-columns:1fr 1fr;margin-top:10px">
+      <div>العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtDate(n.at)}</b> — <b class="num">${fmtHijri(n.at)}</b></div>
+      <div>الفاتورة الأصلية: <b class="num">${inv.no}</b> بتاريخ <b class="num">${fmtDate(inv.at)}</b></div><div>المشروع: <b>${esc(projName(n.projectId))}</b></div>
+      <div style="grid-column:1/-1">سبب الإشعار: <b>${esc(n.reason)}</b></div>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><table class="ps-table" style="width:340px"><tr><td>المبلغ الخاضع للضريبة</td><td class="num">${nf2.format(n.taxable / 100)}</td></tr><tr><td>ضريبة القيمة المضافة ${n.rate}%</td><td class="num">${nf2.format(n.vat / 100)}</td></tr><tr><th>إجمالي الإشعار</th><th class="num">${nf2.format(n.total / 100)} ر.س</th></tr></table></div>
+    <div class="small" style="margin-top:8px">${tafqeet(n.total)}</div>
+    <div class="xs" style="margin-top:6px;color:#64748b">حالة الهيئة: ${ZATCA_BADGE[n.zatca?.status]?.[0] || "قبل الربط"}</div>${tplStamp(n.at)}${sheetFoot()}</div>`,
+    "#/invoices/" + inv.id,
+  );
+});
+
+function printBlocked(doc, back) {
+  return `<div class="content" style="max-width:760px">${pageHead("لا يمكن الطباعة بعد", doc.no, `<a class="btn" href="${back}">رجوع</a>`)}<div class="alert danger">${ic("ban")}<div><b>الفاتورة الضريبية لا تُطبع ولا تُرسل للعميل قبل اعتماد الهيئة.</b><br>الحالة الآن: ${ZATCA_BADGE[doc.zatca?.status]?.[0]}${doc.zatca?.reason ? " — " + esc(doc.zatca.reason) : ""}.${doc.zatca?.status === "HELD" ? ` <a class="link" href="#/customers/${doc.customerId}">أكمل بيانات العميل</a> فتُرسل تلقائيًا.` : ' <a class="link" href="#/zatca">صفحة الفوترة الإلكترونية</a>.'}</div></div></div>`;
+}
+
+/* ─── نافذة العنوان الوطني ─── */
+function openAddressModal(cid) {
+  const c = byId(S.customers, cid);
+  UI.af = { c: c.id, city: c.city || "", ...(c.nationalAddress || {}) };
+  openModal(
+    "العنوان الوطني — " + esc(c.name),
+    () => `<div class="form-grid">${ADDR_FIELDS.map(([k, l, h]) => `<div class="field"><label>${l}</label><input class="input" id="af-${k}" value="${esc(UI.af[k] || "")}" ${["building", "postal", "extra"].includes(k) ? 'inputmode="numeric"' : ""} data-act-input="afSet" data-k="${k}">${h ? `<span class="hint">${h}</span>` : ""}</div>`).join("")}<div class="field"><label>المدينة</label><input class="input" id="af-city" value="${esc(UI.af.city)}" data-act-input="afSet" data-k="city"></div></div><div class="hint" style="margin-top:8px">مطلوب للفاتورة الضريبية للمنشآت (شرط الهيئة). بعد الحفظ تُرسل فواتير العميل المعلّقة تلقائيًا. يُسجّل التعديل في التدقيق.</div>`,
+    `<button class="btn primary" data-act="afSave" data-label="حفظ">${ic("check")}حفظ</button><button class="btn" data-act="closeModal">إلغاء</button>`,
+  );
+}
+
+Object.assign(ACTIONS, {
+  zRetryAll: (el) => runAction(el, () => zatcaRetryAll(), (n) => (S.settings.zatcaOffline ? "الهيئة غير متاحة (محاكاة) — ستُعاد المحاولة" : `أُرسل ${n} مستند`)),
+  zRetry: (el) =>
+    runAction(
+      el,
+      () => {
+        const d = el.dataset.t === "CN" ? S.creditNotes.find((x) => x.id === el.dataset.id) : byId(S.invoices, el.dataset.id);
+        zatcaSubmit(d);
+        touch();
+        return d;
+      },
+      (d) => (["CLEARED", "REPORTED"].includes(d.zatca.status) ? `${d.no}: ${ZATCA_BADGE[d.zatca.status][0]}` : `${d.no}: ${ZATCA_BADGE[d.zatca.status][0]}`),
+    ),
+  zOffline: () => {
+    S.settings.zatcaOffline = !S.settings.zatcaOffline;
+    audit(ME, "ZATCA_SIMULATION", "Settings", "zatca", null, { offline: S.settings.zatcaOffline });
+    touch();
+    toast(S.settings.zatcaOffline ? "محاكاة انقطاع الهيئة مفعّلة" : "عاد الاتصال بالهيئة (محاكاة) — اضغط «إرسال المعلّق الآن»");
+    render();
+  },
+  editAddress: (el) => openAddressModal(el.dataset.c),
+  afSet: (el) => (UI.af[el.dataset.k] = el.value),
+  afSave: (el) =>
+    runAction(
+      el,
+      () => {
+        const r = updateNationalAddress(UI.af.c, UI.af, ME);
+        closeModal();
+        return r;
+      },
+      (r) => `تم حفظ العنوان الوطني${r.sent ? ` — أُرسلت ${r.sent} فاتورة معلّقة` : ""}`,
+    ),
+});
+
 /* ── acceptance.js ── */
 /* ═══════════ سيناريوهات القبول: تُنفَّذ آليًا على نسخة معزولة من البيانات ═══════════ */
 "use strict";
@@ -7992,9 +8286,62 @@ function runAcceptance() {
     for (const x of old.products) if (x.family === "بلايود جديد") { x.family = "بلايود"; x.name = x.name.replace("بلايود جديد", "بلايود"); }
     const nOld = old.products.length, movN = old.movements.length;
     const mig = migrateState(old);
-    check(G18, "بيانات محفوظة قديمة (إصدار 6) تُرقّى بلا فقد: البلايود يصير «جديد» وتُضاف الأصناف الجديدة برصيد صفر", mig.version === 7 && !mig.products.some((x) => x.family === "بلايود") && mig.products.length === nOld + buildProducts().filter((x) => x.late).length && mig.movements.length === movN && new Set(mig.products.map((x) => x.id)).size === mig.products.length, `${nOld} ← ${mig.products.length}`);
+    check(G18, "بيانات محفوظة قديمة (إصدار 6) تُرقّى بلا فقد (حتى الإصدار الحالي 8): البلايود يصير «جديد» وتُضاف الأصناف الجديدة برصيد صفر", mig.version === 8 && !mig.products.some((x) => x.family === "بلايود") && mig.products.length === nOld + buildProducts().filter((x) => x.late).length && mig.movements.length === movN && new Set(mig.products.map((x) => x.id)).size === mig.products.length, `${nOld} ← ${mig.products.length}`);
     const rnT = S.returns.find((x) => x.lines.some((l) => isTimber(l.pid)));
     check(G18, "كشف الدخول الذي فيه أخشاب يُطبع على نموذج «كشف دخول اخشاب»", !!rnT && timberReturnSheet(rnT, byId(S.customers, rnT.customerId), byId(S.rentals, rnT.rentalId)).includes("إجمالي الطويل"));
+
+    /* ١٩. الفوترة الإلكترونية — المرحلة الثانية (CR-013) */
+    // قواعد الأعمال: BR-054
+    const G19 = "١٩. الفوترة الإلكترونية: الاعتماد قبل التسليم، الإبلاغ، الإشعار الدائن";
+    const zProj = (c) => S.projects.find((p) => p.customerId === c.id)?.id;
+    // صفحة الطباعة نفسها (كما يفتحها المستخدم) ترفض الضريبية غير المعتمدة
+    const route_print_blocked = (inv) => {
+      const r = ROUTES.find((x) => x.re.test("/print/invoice/" + inv.id));
+      const meBefore = ME;
+      ME = owner;
+      try {
+        return r.fn({ id: inv.id }, {}).includes("لا تُطبع ولا تُرسل للعميل قبل اعتماد الهيئة");
+      } finally {
+        ME = meBefore;
+      }
+    };
+    const zSell = (c, key) => createSale({ customerId: c.id, projectId: zProj(c), wh: "w1", lines: [{ pid: frame.id, count: 1, price: 10000 }], docDisc: 0, term: "CREDIT", idemKey: key }, s1).invoice;
+    const zCo = S.customers.find((c) => c.type === "COMPANY" && !addrMissing(c).length && zProj(c));
+    const zInd = S.customers.find((c) => c.type === "INDIVIDUAL" && zProj(c));
+    const z1 = zSell(zCo, "z-1");
+    check(G19, "عميل منشأة ← فاتورة ضريبية تعتمدها الهيئة قبل التسليم", z1.form === "STANDARD" && z1.zatca.status === "CLEARED" && canDeliver(z1), `${z1.no}: ${z1.zatca.status}`);
+    const z2 = zSell(zInd, "z-2");
+    check(G19, "عميل فرد ← فاتورة مبسطة تُسلّم ثم تُبلّغ", z2.form === "SIMPLIFIED" && z2.zatca.status === "REPORTED" && canDeliver(z2), `${z2.no}: ${z2.zatca.status}`);
+    S.settings.zatcaOffline = true;
+    const z3 = zSell(zCo, "z-3"), z4 = zSell(zInd, "z-4");
+    check(G19, "انقطاع الهيئة: الضريبية معلّقة ولا تُطبع، والمبسطة تُسلّم فورًا وتنتظر الإبلاغ", z3.zatca.status === "PENDING" && !canDeliver(z3) && route_print_blocked(z3) && z4.zatca.status === "PENDING" && canDeliver(z4));
+    check(G19, "البيع نفسه لم يتوقف عند الانقطاع: الفاتورة والذمة والمخزون مسجلة", invRemaining(z3) === z3.total && S.sales.some((x) => x.invoiceId === z3.id));
+    S.settings.zatcaOffline = false;
+    const zSent = zatcaRetryAll();
+    check(G19, "عودة الاتصال: إرسال المعلّق ← معتمدة ومُبلّغ عنها", z3.zatca.status === "CLEARED" && z4.zatca.status === "REPORTED" && zSent >= 2, `أُرسل ${zSent}`);
+    const zGold = S.customers.find((c) => c.tradeName === "المسار الذهبي");
+    const z5 = zSell(zGold, "z-5");
+    check(G19, "منشأة بلا عنوان وطني ← «معلّقة: بيانات ناقصة» برسالة تسمي الناقص، ولا تُطبع", z5.zatca.status === "HELD" && z5.zatca.reason.includes("رقم المبنى") && !canDeliver(z5), z5.zatca.reason);
+    check(G19, "تنبيه للمالك والمالية بالفاتورة المعلّقة", notificationsFor(owner).some((n) => n.key === "zh-" + z5.id) && !notificationsFor(s1).some((n) => n.key === "zh-" + z5.id));
+    check(G19, "عنوان غير صالح يُرفض (رقم المبنى 4 أرقام)", !!expectErr(() => updateNationalAddress(zGold.id, { building: "12", street: "قباء", district: "قربان", postal: "42311" }, fin)));
+    const zUp = updateNationalAddress(zGold.id, { building: "2468", street: "قباء", district: "قربان", postal: "42311" }, fin);
+    check(G19, "إكمال العنوان ← تُرسل فواتير العميل المعلّقة تلقائيًا وتُعتمد", z5.zatca.status === "CLEARED" && zUp.sent >= 1);
+    const z6 = zSell(zCo, "z-6");
+    const zBefore = customerSummary(zCo.id).balance;
+    cancelSale(S.sales.find((x) => x.invoiceId === z6.id).id, "مرتجع كامل بطلب العميل", owner);
+    const zCn = S.creditNotes.find((n) => n.invoiceId === z6.id);
+    check(G19, "إلغاء البيع يصدر إشعارًا دائنًا مستقلًا برقمه وسببه ويشير للفاتورة الأصلية", !!zCn && zCn.no.startsWith("CN-") && zCn.reason === "مرتجع كامل بطلب العميل" && zCn.total === z6.total && z6.creditNoteId === zCn.id && z6.cancelNote.includes(zCn.no), zCn?.no);
+    check(G19, "الإشعار الدائن يُرسل للهيئة بنفس نوع الفاتورة", zCn.form === "STANDARD" && zCn.zatca.status === "CLEARED");
+    check(G19, "الذمة تنقص بقيمة الفاتورة بالضبط", zBefore - customerSummary(zCo.id).balance === z6.total);
+    const zOld7 = JSON.parse(JSON.stringify(S));
+    zOld7.version = 7;
+    for (const i of zOld7.invoices) delete i.form, delete i.zatca, delete i.creditNoteId;
+    delete zOld7.creditNotes;
+    const zCancelled = zOld7.invoices.filter((i) => i.status === "CANCELLED").length;
+    const zTotals7 = zOld7.invoices.reduce((a, i) => a + i.total, 0);
+    const zM8 = migrateState(zOld7);
+    check(G19, "ترقية بيانات الإصدار 7: الفواتير السابقة «قبل الربط»، والملغاة تأخذ إشعارًا دائنًا، والمبالغ لا تتغير", zM8.version === 8 && zM8.invoices.every((i) => i.zatca?.status === "PRE" && i.form) && zM8.creditNotes.length === zCancelled && zM8.invoices.reduce((a, i) => a + i.total, 0) === zTotals7, `${zCancelled} إشعار`);
+    docs.push(["إشعار دائن", zCn.no]);
 
     /* ١٤. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045

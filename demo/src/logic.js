@@ -488,6 +488,72 @@ function createRental(input, actor) {
   return result;
 }
 
+/** أيام وحدة التسعير للبند: بند الإضافة بسعر مختلف له أساسه (يومي/أسبوعي/شهري)، وغيره يتبع العقد */
+const lineDays = (r, l) => BASIS_DAYS[l.basis || r.basis];
+
+/** CR-015 / BR-055 — إضافة كمية على عقد قائم لنفس المشروع.
+ *  بند مستقل دائمًا (بنفس سعر العقد أو بسعر وأساس مختلفين) يُفوتر من يوم تسليمه قطعة × يوم،
+ *  حتى لا تضيع أيام القطع الإضافية في عقد محدد المدة فُوترت مدته الأصلية مقدمًا. */
+function addToRental(rentalId, input, actor) {
+  const dup = idem(input.idemKey);
+  if (dup) return { ...dup, duplicate: true };
+  const r = byId(S.rentals, rentalId);
+  if (!r) throw new DomainError("العقد غير موجود");
+  if (!can(actor, "rentals.create") || !canSeeRental(actor, r)) throw new DomainError("لا تملك صلاحية الإضافة على هذا العقد");
+  if (["CLOSED", "CANCELLED"].includes(r.status)) throw new DomainError("العقد مغلق — افتح عقدًا جديدًا");
+  const at = input.at || Date.now();
+  assertOpenPeriod(at);
+  assertCanTransact(r.customerId, "CREDIT");
+  const p = byId(S.products, input.pid);
+  if (!p) throw new DomainError("اختر الصنف");
+  const qty = input.qty;
+  if (!Number.isInteger(qty) || qty <= 0) throw new DomainError("الكمية غير صالحة");
+  const avail = bal(p.id, r.wh).AVAILABLE;
+  if (qty > avail) throw new DomainError(`الكمية غير متوفرة: ${p.name} — المتاح ${avail}`);
+  const custom = input.pricing === "CUSTOM";
+  let basis = r.basis,
+    rate;
+  if (custom) {
+    basis = input.basis;
+    if (!BASIS_DAYS[basis]) throw new DomainError("اختر أساس السعر (يومي/أسبوعي/شهري)");
+    rate = Math.round(input.rate);
+    if (!(rate > 0)) throw new DomainError("أدخل سعر الإضافة");
+  } else rate = r.lines.find((l) => l.pid === p.id && !l.addition)?.rate ?? rateFor(p, r.basis);
+  const days = input.days ? Math.round(input.days) : null;
+  if (days !== null && !(days > 0)) throw new DomainError("مدة الإضافة غير صالحة");
+  const startDay = dayNo(at);
+  const line = { pid: p.id, sku: p.sku, name: p.name, len: p.len, qty, rate, delivered: 0, returned: 0, billedThrough: null, addition: { at, by: actor.id, pricing: custom ? "CUSTOM" : "SAME", startDay, endDay: days ? startDay + days : null } };
+  if (custom) line.basis = basis;
+  r.lines.push(line);
+  const idx = r.lines.length - 1;
+  move({ type: "RESERVE", pid: p.id, wh: r.wh, qty, from: "AVAILABLE", to: "RESERVED", at, rentalId: r.id, lineIdx: idx, customerId: r.customerId, projectId: r.projectId, by: actor.id });
+  r.status = rentalStatusCalc(r);
+  audit(actor, "RENTAL_ADD", "Rental", r.id, null, { no: r.no, item: p.name, qty, rate, basis, pricing: line.addition.pricing, days }, at);
+  const result = { rental: r, line, idx };
+  remember(input.idemKey, result);
+  touch();
+  return result;
+}
+
+/** BR-055 — توزيع المرتجع على بنود الصنف نفسه: الإضافات أولًا (الأقرب انتهاءً ثم الأحدث)، والبند الأصلي أخيرًا */
+function suggestReturnSplit(r, pid, qty) {
+  const order = r.lines
+    .map((l, idx) => ({ l, idx, onSite: l.delivered - l.returned }))
+    .filter((x) => x.l.pid === pid && x.onSite > 0)
+    .sort((a, b) => (a.l.addition ? 0 : 1) - (b.l.addition ? 0 : 1) || (a.l.addition?.endDay ?? Infinity) - (b.l.addition?.endDay ?? Infinity) || b.idx - a.idx);
+  const total = order.reduce((s, x) => s + x.onSite, 0);
+  if (qty > total) throw new DomainError(`المرتجع أكبر من الموجود لدى العميل من هذا الصنف (${total})`);
+  const out = [];
+  let left = qty;
+  for (const x of order) {
+    if (left <= 0) break;
+    const take = Math.min(left, x.onSite);
+    out.push({ idx: x.idx, qty: take });
+    left -= take;
+  }
+  return out;
+}
+
 /** أحداث العهدة لبند: تسليم (+) ورد (−) بأيام الرياض */
 function lineEvents(rentalId, idx) {
   return S.movements
@@ -523,7 +589,7 @@ function rentalUnbilled(r, untilDay = dayNo(Date.now()) + 1) {
     const firstDay = Math.min(...ev.map((e) => e.day));
     const from = l.billedThrough ?? firstDay;
     const pd = pieceDays(ev, from, untilDay);
-    const amount = Math.round((pd * l.rate) / BASIS_DAYS[r.basis]);
+    const amount = Math.round((pd * l.rate) / lineDays(r, l));
     gross += amount;
     return { pd, amount, from };
   });
@@ -537,7 +603,7 @@ function rentalAccruedToDate(r) {
     const ev = lineEvents(r.id, i);
     if (!ev.length) return;
     const first = Math.min(...ev.map((e) => e.day));
-    gross += Math.round((pieceDays(ev, first, today) * l.rate) / BASIS_DAYS[r.basis]);
+    gross += Math.round((pieceDays(ev, first, today) * l.rate) / lineDays(r, l));
   });
   return gross;
 }
@@ -556,7 +622,11 @@ function rentalStatusCalc(r) {
 }
 function isRentalOverdue(r) {
   const st = rentalStatusCalc(r);
-  return (st === "ACTIVE" || st === "PARTIALLY_RETURNED") && r.mode === "FIXED" && dayNo(Date.now()) >= r.endDay;
+  if (st !== "ACTIVE" && st !== "PARTIALLY_RETURNED") return false;
+  const today = dayNo(Date.now());
+  // إضافة بمدة انتهت وما زالت قطعها بالموقع = تجاوز مدتها حتى لو لم ينتهِ العقد الأصلي
+  const addLate = r.lines.some((l) => l.addition?.endDay && l.delivered - l.returned > 0 && today >= l.addition.endDay);
+  return (r.mode === "FIXED" && today >= r.endDay) || addLate;
 }
 
 function deliverRental(rentalId, input, actor) {
@@ -645,7 +715,7 @@ function returnRental(rentalId, input, actor) {
     counter: input.counter || actor.name,
     gate: input.gate || "",
     fee,
-    lines: lines.map((x) => ({ idx: x.idx, pid: r.lines[x.idx].pid, name: r.lines[x.idx].name, qty: x.qty, cond: x.cond || "GOOD" })),
+    lines: lines.map((x) => ({ idx: x.idx, pid: r.lines[x.idx].pid, name: r.lines[x.idx].name, qty: x.qty, cond: x.cond || "GOOD", add: !!r.lines[x.idx].addition })),
     createdBy: actor.id,
     notes: input.notes || "",
   };
@@ -667,6 +737,17 @@ function returnRental(rentalId, input, actor) {
   // عند اكتمال الرد يُلغى حجز ما لم يُسلَّم
   r.status = rentalStatusCalc(r);
   audit(actor, "RENTAL_RETURN", "Rental", r.id, null, { rn: rn.no, qty: rn.lines.reduce((a, x) => a + x.qty, 0), fee }, at);
+  // BR-055: إن عدّل الموظف التوزيع المقترح يُسجّل باسمه
+  if (input.suggested) {
+    const pids = new Set(Object.keys(input.suggested).map((k) => r.lines[k]?.pid));
+    const actual = {};
+    for (const x of rn.lines) if (pids.has(x.pid)) actual[x.idx] = (actual[x.idx] || 0) + x.qty;
+    const keys = new Set([...Object.keys(input.suggested), ...Object.keys(actual)]);
+    if ([...keys].some((k) => (input.suggested[k] || 0) !== (actual[k] || 0))) {
+      rn.splitOverride = true;
+      audit(actor, "RETURN_SPLIT_OVERRIDE", "Rental", r.id, input.suggested, actual, at);
+    }
+  }
   const result = { rn, feeInvoice };
   remember(input.idemKey, result);
   touch();
@@ -699,7 +780,7 @@ function billRental(rentalId, actor, untilDay, at) {
     items: r.lines
       .map((l, i) => ({ l, p: ub.parts[i] }))
       .filter((x) => x.p.amount > 0)
-      .map(({ l, p }) => ({ desc: `إيجار ${l.name}: ${p.pd} قطعة×يوم`, qty: p.pd, price: Math.round(l.rate / BASIS_DAYS[r.basis]), disc: 0, net: p.amount })),
+      .map(({ l, p }) => ({ desc: `إيجار ${l.name}: ${p.pd} قطعة×يوم`, qty: p.pd, price: Math.round(l.rate / lineDays(r, l)), disc: 0, net: p.amount })),
     actor,
   });
   r.lines.forEach((l, i) => {

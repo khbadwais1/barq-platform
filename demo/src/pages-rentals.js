@@ -168,7 +168,7 @@ route("/rentals/:id", [], ({ id }) => {
   const canClose = open && canAny(ME, "rentals.bill") && onSite === 0 && r.lines.some((l) => l.delivered > 0);
   const canCancel = open && ME.role === "OWNER" && r.lines.every((l) => l.delivered === 0);
   const canReturn = can(ME, "rentals.return") && onSite > 0;
-  return `${pageHead(`عقد إيجار ${r.no}`, `${esc(custName(r.customerId))} · مشروع <b>${esc(projName(r.projectId))}</b> · ${BASIS_LABEL[r.basis]} × ${r.periods} ${BASIS_UNIT[r.basis]} (${r.mode === "FIXED" ? "مدة محددة" : "مفتوح"})`, `${rentalBadge(r)}${canDeliver ? `<button class="btn primary" data-act="deliver" data-r="${r.id}">${ic("truck")}تسليم للعميل</button>` : ""}${canReturn ? `<button class="btn primary" data-act="returnNote" data-r="${r.id}">${ic("undo")}كشف دخول (مرتجع)</button>` : ""}${canClose ? `<button class="btn success" data-act="closeRental" data-r="${r.id}">${ic("checkc")}إغلاق العقد</button>` : ""}${canCancel ? `<button class="btn danger" data-act="cancelRental" data-r="${r.id}">${ic("ban")}إلغاء العقد</button>` : ""}${open && can(ME, "rentals.bill") && unb.gross > 0 ? `<button class="btn" data-act="billRental" data-r="${r.id}">${ic("file")}فوترة حتى اليوم (${nf2.format(unb.gross / 100)})</button>` : ""}`, `<a href="#/rentals">الإيجارات</a> / ${r.no}`)}
+  return `${pageHead(`عقد إيجار ${r.no}`, `${esc(custName(r.customerId))} · مشروع <b>${esc(projName(r.projectId))}</b> · ${BASIS_LABEL[r.basis]} × ${r.periods} ${BASIS_UNIT[r.basis]} (${r.mode === "FIXED" ? "مدة محددة" : "مفتوح"})`, `${rentalBadge(r)}${canDeliver ? `<button class="btn primary" data-act="deliver" data-r="${r.id}">${ic("truck")}تسليم للعميل</button>` : ""}${canReturn ? `<button class="btn primary" data-act="returnNote" data-r="${r.id}">${ic("undo")}كشف دخول (مرتجع)</button>` : ""}${open && can(ME, "rentals.create") && canSeeRental(ME, r) ? `<button class="btn" data-act="addRental" data-r="${r.id}">${ic("plus")}إضافة كمية</button>` : ""}${canClose ? `<button class="btn success" data-act="closeRental" data-r="${r.id}">${ic("checkc")}إغلاق العقد</button>` : ""}${canCancel ? `<button class="btn danger" data-act="cancelRental" data-r="${r.id}">${ic("ban")}إلغاء العقد</button>` : ""}${open && can(ME, "rentals.bill") && unb.gross > 0 ? `<button class="btn" data-act="billRental" data-r="${r.id}">${ic("file")}فوترة حتى اليوم (${nf2.format(unb.gross / 100)})</button>` : ""}`, `<a href="#/rentals">الإيجارات</a> / ${r.no}`)}
   ${r.status === "CANCELLED" ? `<div class="alert danger" style="margin-bottom:14px">${ic("ban")}<div><b>العقد ملغى</b> — ${esc(r.cancelReason || "")}. فُك حجز المعدات وأُلغيت فاتورته بإشعار دائن.</div></div>` : ""}${r.status === "CLOSED" ? `<div class="alert ok" style="margin-bottom:14px">${ic("checkc")}<div><b>العقد مغلق</b> في ${fmtDate(r.closedAt)} — رُدت المعدات وفُوترت كل الأيام وفُك حجز ما لم يُسلَّم.</div></div>` : ""}${isRentalOverdue(r) ? `<div class="alert danger" style="margin-bottom:14px">${ic("alert")}<div>انتهت مدة العقد في ${fmtDate(dayStart(r.endDay))} وما زالت ${onSite} قطعة بالموقع — تُحتسب الأيام الزائدة بالقطعة × اليوم.</div></div>` : ""}
   ${st === "RETURNED" && invs.some((i) => invRemaining(i) > 0) ? `<div class="alert warn" style="margin-bottom:14px">${ic("info")}<div><b>المعدات رُدّت بالكامل والعهدة صفر — لكن الدين المالي باقٍ:</b> ${nf2.format(invs.reduce((a, i) => a + invRemaining(i), 0) / 100)} ر.س حتى قبضه.</div></div>` : ""}
   <div class="split-box">
@@ -182,7 +182,9 @@ route("/rentals/:id", [], ({ id }) => {
       const ev = lineEvents(r.id, i);
       const first = ev.length ? Math.min(...ev.map((e) => e.day)) : today;
       const pd = pieceDays(ev, first, today + 1);
-      return `<tr><td><a class="link" href="#/inventory/${l.pid}">${esc(l.name)}</a></td><td>${money(l.rate)}</td><td>${int(l.qty)}</td><td>${int(l.delivered)}</td><td>${int(l.returned)}</td><td><b>${int(l.delivered - l.returned)}</b></td><td>${int(pd)}</td><td>${money(Math.round((pd * l.rate) / BASIS_DAYS[r.basis]))}</td><td>${l.billedThrough ? dateNum(dayStart(l.billedThrough)) : "—"}</td></tr>`;
+      const ad = l.addition;
+      const tag = ad ? `<div class="xs" style="margin-top:2px"><span class="badge b-blue">إضافة ${fmtDate(ad.at)}</span> ${ad.pricing === "CUSTOM" ? "سعر خاص" : "بنفس سعر العقد"}${ad.endDay ? ` · حتى ${fmtDate(dayStart(ad.endDay))}` : ""}</div>` : "";
+      return `<tr><td><a class="link" href="#/inventory/${l.pid}">${esc(l.name)}</a>${tag}</td><td>${money(l.rate)}${l.basis && l.basis !== r.basis ? ` <span class="xs muted">/ ${BASIS_UNIT[l.basis]}</span>` : ""}</td><td>${int(l.qty)}</td><td>${int(l.delivered)}</td><td>${int(l.returned)}</td><td><b>${int(l.delivered - l.returned)}</b></td><td>${int(pd)}</td><td>${money(Math.round((pd * l.rate) / lineDays(r, l)))}</td><td>${l.billedThrough ? dateNum(dayStart(l.billedThrough)) : "—"}</td></tr>`;
     })
     .join("")}</tbody></table></div></div>
   <div class="grid g3" style="margin-top:14px">
@@ -202,14 +204,25 @@ function deliverModal(r) {
   <div class="form-grid" style="margin-top:12px"><div class="field"><label>اسم السائق</label><input class="input" id="dldrv" value="${esc(st.driver)}" data-act-input="dlDriver"></div><div class="field"><label>المستلم بالموقع</label><input class="input" id="dlrcv" value="${esc(st.receiver)}" data-act-input="dlRcv"></div><div class="field"><label>أجرة النقل (ر.س، قبل الضريبة)</label><input class="input" id="dltr" value="${st.transport ? (st.transport / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="dlTr"><span class="hint">تصدر بها فاتورة «نقل» مستقلة وتظهر بندًا في كشف الحساب</span></div></div>`;
 }
 function returnModal(r) {
-  const st = (UI.rn ||= { r: r.id, rows: r.lines.map((l, i) => ({ idx: i, good: 0, maint: 0, damaged: 0, lost: 0 })), fee: 0, driver: "", gate: "", key: newKey("rn") });
-  return `<div class="alert info" style="margin-bottom:12px">${ic("undo")}<div>سجّل لكل بند الكمية وحالتها. لا يُقبل مرتجع أكبر من الموجود بالموقع. السليم يعود «متاح»، وما يحتاج صيانة/التالف/المفقود يُسجل بحالته ليقرر المالك تسويته. رد جزء من الشحنة لا يقفل العقد.</div></div>
+  const st = (UI.rn ||= { r: r.id, rows: r.lines.map((l, i) => ({ idx: i, good: 0, maint: 0, damaged: 0, lost: 0 })), fee: 0, driver: "", gate: "", key: newKey("rn"), totals: {}, suggested: null });
+  // BR-055: الصنف الموجود على أكثر من بند (أصل + إضافات) يُدخل مرتجعه مرة واحدة ويوزّعه النظام
+  const multi = [...new Set(r.lines.map((l) => l.pid))].filter((pid) => r.lines.filter((l) => l.pid === pid && l.delivered - l.returned > 0).length > 1);
+  const splitBox = multi.length
+    ? `<div class="card card-b" style="margin-bottom:12px;border-color:var(--brand)"><b>${ic("layers").replace("<svg", '<svg style="width:15px;height:15px;vertical-align:-3px"')} صنف على أكثر من بند — أدخل المرتجع الكلي ويوزّعه النظام</b><div class="xs muted" style="margin:4px 0 8px">القاعدة: تُغلق الإضافات أولًا (الأقرب انتهاءً ثم الأحدث)، ثم البند الأصلي. التوزيع يُملأ في «سليم» ويمكنك تعديله، وأي تعديل يُسجّل باسمك.</div>${multi
+        .map((pid) => {
+          const name = r.lines.find((l) => l.pid === pid).name;
+          const onSite = r.lines.filter((l) => l.pid === pid).reduce((a, l) => a + l.delivered - l.returned, 0);
+          return `<div class="row" style="gap:10px;margin-top:6px"><span class="grow">${esc(name)} <span class="xs muted">— بالموقع ${int(onSite)}</span></span><input class="input" style="width:110px;height:32px" id="rnt-${pid}" value="${st.totals[pid] || ""}" placeholder="المرتجع الكلي" data-act-input="rnTotal" data-p="${pid}" inputmode="numeric"></div>`;
+        })
+        .join("")}</div>`
+    : "";
+  return `${splitBox}<div class="alert info" style="margin-bottom:12px">${ic("undo")}<div>سجّل لكل بند الكمية وحالتها. لا يُقبل مرتجع أكبر من الموجود بالموقع. السليم يعود «متاح»، وما يحتاج صيانة/التالف/المفقود يُسجل بحالته ليقرر المالك تسويته. رد جزء من الشحنة لا يقفل العقد.</div></div>
   <div class="tbl-wrap"><table class="tbl"><thead><tr><th>الصنف</th><th>بالموقع</th><th>سليم</th><th>يحتاج صيانة</th><th>تالف</th><th>مفقود</th></tr></thead><tbody>${r.lines
     .map((l, i) => {
       const row = st.rows[i];
       const onSite = l.delivered - l.returned;
       const inp = (k) => `<input class="input" style="width:74px;height:32px" id="rn-${k}-${i}" value="${row[k] || ""}" placeholder="0" data-act-input="rnQty" data-i="${i}" data-k="${k}">`;
-      return `<tr><td>${esc(l.name)}</td><td><b>${int(onSite)}</b></td><td>${inp("good")}</td><td>${inp("maint")}</td><td>${inp("damaged")}</td><td>${inp("lost")}</td></tr>`;
+      return `<tr><td>${esc(l.name)}${l.addition ? ` <span class="badge b-blue">إضافة</span>` : ""}</td><td><b>${int(onSite)}</b></td><td>${inp("good")}</td><td>${inp("maint")}</td><td>${inp("damaged")}</td><td>${inp("lost")}</td></tr>`;
     })
     .join("")}</tbody></table></div>
   <div class="form-grid" style="margin-top:12px"><div class="field"><label>مبلغ الصيانة/التعويض (قبل الضريبة)</label><input class="input" id="rnfee" value="${st.fee ? (st.fee / 100).toFixed(2) : ""}" placeholder="0.00" data-act-input="rnFee"><span class="hint">يصدر به فاتورة رسوم مستقلة على العميل</span></div><div class="field"><label>السائق</label><input class="input" id="rndrv" value="${esc(st.driver)}" data-act-input="rnDriver"></div><div class="field"><label>مسؤول البوابة</label><input class="input" id="rngate" value="${esc(st.gate)}" data-act-input="rnGate"></div><div class="field"><label>أجرة نقل المرتجع (قبل الضريبة)</label><input class="input" id="rntr" value="${st.transport ? (st.transport / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="rnTr"></div><div class="field"><label>مسؤول العدد</label><input class="input" value="${esc(ME.name)}" disabled></div></div>`;
@@ -241,6 +254,32 @@ Object.assign(ACTIONS, {
     openModal(`كشف دخول (مرتجع) — ${r.no}`, () => returnModal(r), `<button class="btn primary" data-act="rnSave" data-label="حفظ كشف الدخول">${ic("check")}حفظ كشف الدخول</button><button class="btn" data-act="closeModal">إلغاء</button>`, "wide");
   },
   rnQty: (el) => (UI.rn.rows[+el.dataset.i][el.dataset.k] = parseInt(toLatin(el.value).replace(/\D/g, ""), 10) || 0),
+  rnTotal: (el) => {
+    const st = UI.rn;
+    const r = byId(S.rentals, st.r);
+    const pid = el.dataset.p;
+    const n = parseInt(toLatin(el.value).replace(/\D/g, ""), 10) || 0;
+    st.totals[pid] = n;
+    st.suggested ||= {};
+    r.lines.forEach((l, i) => {
+      if (l.pid !== pid) return;
+      st.rows[i] = { idx: i, good: 0, maint: 0, damaged: 0, lost: 0 };
+      delete st.suggested[i];
+    });
+    try {
+      for (const x of suggestReturnSplit(r, pid, n)) {
+        st.rows[x.idx].good = x.qty;
+        st.suggested[x.idx] = x.qty;
+      }
+    } catch (e) {
+      toast(e.message, "error");
+    }
+    rerenderModal();
+    setTimeout(() => {
+      const inp = document.getElementById("rnt-" + pid);
+      if (inp) (inp.focus(), inp.setSelectionRange(inp.value.length, inp.value.length));
+    });
+  },
   rnFee: (el) => (UI.rn.fee = parseMoney(el.value)),
   rnDriver: (el) => (UI.rn.driver = el.value),
   rnGate: (el) => (UI.rn.gate = el.value),
@@ -253,7 +292,7 @@ Object.assign(ACTIONS, {
         const lines = [];
         const map = { good: "GOOD", maint: "MAINTENANCE", damaged: "DAMAGED", lost: "LOST" };
         st.rows.forEach((row) => Object.entries(map).forEach(([k, c]) => row[k] > 0 && lines.push({ idx: row.idx, qty: row[k], cond: c })));
-        const res = returnRental(st.r, { lines, fee: st.fee, transport: st.transport, driver: st.driver, gate: st.gate, counter: ME.name, idemKey: st.key }, ME);
+        const res = returnRental(st.r, { lines, fee: st.fee, transport: st.transport, driver: st.driver, gate: st.gate, counter: ME.name, idemKey: st.key, suggested: st.suggested || undefined }, ME);
         closeModal();
         return res;
       },
@@ -303,5 +342,75 @@ Object.assign(ACTIONS, {
         return d;
       },
       "تم تسجيل حركة التأمين",
+    ),
+});
+
+/* ─── CR-015: إضافة كمية على عقد قائم لنفس المشروع ─── */
+/** معاينة التكلفة اليومية — تُحدَّث أثناء الكتابة دون إعادة رسم النافذة (حتى لا يضيع مكان المؤشر) */
+function arPreview(r) {
+  const f = UI.ar;
+  const p = byId(S.products, f.pid);
+  if (!p || !(f.qty > 0)) return "";
+  const baseRate = r.lines.find((l) => l.pid === p.id && !l.addition)?.rate ?? rateFor(p, r.basis);
+  const basis = f.pricing === "CUSTOM" ? f.basis : r.basis;
+  const rate = f.pricing === "CUSTOM" ? f.rate : baseRate;
+  const perDay = rate && BASIS_DAYS[basis] ? rate / BASIS_DAYS[basis] : 0;
+  if (!perDay) return "";
+  return `<div class="alert ok" style="margin-top:12px">${ic("calc")}<div>كل يوم تبقى فيه الإضافة بالموقع = ${int(f.qty)} × ${nf2.format(perDay / 100)} = <b>${nf2.format((f.qty * perDay) / 100)} ر.س</b> قبل الضريبة${f.days ? ` · ولمدة ${int(f.days)} يومًا ≈ <b>${nf2.format((f.qty * perDay * f.days) / 100)} ر.س</b>` : ""}.</div></div>`;
+}
+const arRefresh = () => {
+  const box = document.getElementById("ar-prev");
+  if (box) box.innerHTML = arPreview(byId(S.rentals, UI.ar.r));
+};
+function addRentalModal(r) {
+  const f = UI.ar;
+  const prods = S.products.filter((p) => p.rentM > 0);
+  const p = byId(S.products, f.pid);
+  const baseRate = p ? r.lines.find((l) => l.pid === p.id && !l.addition)?.rate ?? rateFor(p, r.basis) : 0;
+  return `<div class="alert info" style="margin-bottom:12px">${ic("info")}<div>تُضاف الكمية على نفس العقد ونفس المشروع (<b>${esc(projName(r.projectId))}</b>) كبند مستقل يظهر في العقد والفاتورة. <b>تُحسب من يوم تسليمها: الكمية × الأيام</b> بسعرها، وعند الرد تُغلق الإضافة أولًا تلقائيًا.</div></div>
+  <div class="form-grid">
+    <div class="field"><label>الصنف *</label><select class="select" data-act-change="arSet" data-k="pid"><option value="">— اختر —</option>${prods.map((x) => `<option value="${x.id}" ${f.pid === x.id ? "selected" : ""}>${esc(x.name)} — المتاح ${int(bal(x.id, r.wh).AVAILABLE)}</option>`).join("")}</select></div>
+    <div class="field"><label>الكمية *</label><input class="input" id="ar-qty" value="${f.qty || ""}" inputmode="numeric" data-act-input="arSet" data-k="qty"></div>
+    <div class="field full"><label>السعر</label><div class="seg"><button class="${f.pricing === "SAME" ? "on" : ""}" data-act="arPricing" data-k="SAME">نفس سعر العقد${p ? ` (${nf2.format(baseRate / 100)} / ${BASIS_UNIT[r.basis]})` : ""}</button><button class="${f.pricing === "CUSTOM" ? "on" : ""}" data-act="arPricing" data-k="CUSTOM">سعر ومدة مختلفة</button></div></div>
+    ${
+      f.pricing === "CUSTOM"
+        ? `<div class="field"><label>أساس السعر</label><select class="select" data-act-change="arSet" data-k="basis">${Object.entries(BASIS_LABEL).map(([k, v]) => `<option value="${k}" ${f.basis === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+    <div class="field"><label>السعر للقطعة / ${BASIS_UNIT[f.basis]} *</label><input class="input" id="ar-rate" value="${f.rate ? (f.rate / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="arRate"></div>`
+        : ""
+    }
+    <div class="field"><label>مدة الإضافة بالأيام <span class="faint xs">(اختياري)</span></label><input class="input" id="ar-days" value="${f.days || ""}" inputmode="numeric" data-act-input="arSet" data-k="days"><span class="hint">للتنبيه عند انتهائها إن بقيت القطع بالموقع</span></div>
+  </div>
+  <div id="ar-prev">${arPreview(r)}</div>`;
+}
+Object.assign(ACTIONS, {
+  addRental: (el) => {
+    const r = byId(S.rentals, el.dataset.r);
+    UI.ar = { r: r.id, pid: r.lines[0]?.pid || "", qty: 0, pricing: "SAME", basis: "DAILY", rate: 0, days: 0, key: newKey("ar") };
+    openModal(`إضافة كمية على العقد ${r.no}`, () => addRentalModal(r), `<button class="btn primary" data-act="arSave" data-label="إضافة على العقد">${ic("check")}إضافة على العقد</button><button class="btn" data-act="closeModal">إلغاء</button>`, "wide");
+  },
+  arSet: (el) => {
+    const k = el.dataset.k;
+    UI.ar[k] = k === "pid" || k === "basis" ? el.value : parseInt(toLatin(el.value).replace(/\D/g, ""), 10) || 0;
+    if (k === "pid" || k === "basis") rerenderModal();
+    else arRefresh();
+  },
+  arRate: (el) => {
+    UI.ar.rate = parseMoney(el.value);
+    arRefresh();
+  },
+  arPricing: (el) => {
+    UI.ar.pricing = el.dataset.k;
+    rerenderModal();
+  },
+  arSave: (el) =>
+    runAction(
+      el,
+      () => {
+        const f = UI.ar;
+        const res = addToRental(f.r, { pid: f.pid, qty: f.qty, pricing: f.pricing, basis: f.basis, rate: f.rate, days: f.days || null, idemKey: f.key }, ME);
+        closeModal();
+        return res;
+      },
+      (res) => (res.duplicate ? "الإضافة مسجلة مسبقًا — لم تتكرر" : `أُضيفت ${res.line.qty} ${res.line.name} على العقد — سلّمها من زر «تسليم للعميل»`),
     ),
 });

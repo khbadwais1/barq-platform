@@ -390,6 +390,42 @@ function runAcceptance() {
     check(G19, "ترقية بيانات الإصدار 7: الفواتير السابقة «قبل الربط»، والملغاة تأخذ إشعارًا دائنًا، والمبالغ لا تتغير", zM8.version === 8 && zM8.invoices.every((i) => i.zatca?.status === "PRE" && i.form) && zM8.creditNotes.length === zCancelled && zM8.invoices.reduce((a, i) => a + i.total, 0) === zTotals7, `${zCancelled} إشعار`);
     docs.push(["إشعار دائن", zCn.no]);
 
+    /* ٢٠. إضافة كمية على عقد قائم لنفس المشروع (CR-015) */
+    // قواعد الأعمال: BR-055
+    const G20 = "٢٠. إضافة كمية على نفس العقد، والرد يُغلق الإضافة أولًا";
+    const aDay = dayNo(Date.now());
+    const aAt = (d, h = 10) => dayStart(aDay + d) + h * 3600000;
+    const aProd = S.products.find((x) => !x.testTag && x.rentM > 0 && bal(x.id, "w1").AVAILABLE >= 400);
+    const aCust = S.customers.find((c) => c.type === "COMPANY" && S.projects.some((x) => x.customerId === c.id));
+    const aProj = S.projects.find((x) => x.customerId === aCust.id).id;
+    const ar0 = createRental({ customerId: aCust.id, projectId: aProj, wh: "w1", basis: "MONTHLY", periods: 1, mode: "FIXED", lines: [{ pid: aProd.id, qty: 200 }], start: aAt(-29), at: aAt(-29), idemKey: "acc-add-r" }, owner).rental;
+    deliverRental(ar0.id, { lines: [{ idx: 0, qty: 200 }], at: aAt(-29, 11), idemKey: "acc-add-d0" }, owner);
+    const avail0 = bal(aProd.id, "w1").AVAILABLE;
+    const add1 = addToRental(ar0.id, { pid: aProd.id, qty: 100, pricing: "SAME", days: 10, at: aAt(-19), idemKey: "acc-add-1" }, owner);
+    check(G20, "الإضافة بنفس السعر بند مستقل بسعر العقد نفسه، والكمية تُحجز من المستودع", add1.idx === 1 && add1.line.rate === ar0.lines[0].rate && add1.line.addition.pricing === "SAME" && bal(aProd.id, "w1").AVAILABLE === avail0 - 100);
+    deliverRental(ar0.id, { lines: [{ idx: 1, qty: 100 }], at: aAt(-19, 11), idemKey: "acc-add-d1" }, owner);
+    const split = suggestReturnSplit(ar0, aProd.id, 150);
+    check(G20, "رد 150 من 300: الإضافة (100) تُغلق أولًا ثم 50 من الأصل", JSON.stringify(split) === JSON.stringify([{ idx: 1, qty: 100 }, { idx: 0, qty: 50 }]), JSON.stringify(split));
+    check(G20, "لا يُقبل توزيع أكبر من الموجود من الصنف لدى العميل", !!expectErr(() => suggestReturnSplit(ar0, aProd.id, 301)));
+    const sug = Object.fromEntries(split.map((x) => [x.idx, x.qty]));
+    returnRental(ar0.id, { lines: split.map((x) => ({ ...x, cond: "GOOD" })), suggested: sug, at: aAt(0), idemKey: "acc-add-rn1" }, owner);
+    const onSite = (i) => ar0.lines[i].delivered - ar0.lines[i].returned;
+    check(G20, "بعد الرد: الإضافة صفر، والأصل 150 بالموقع، ولا تعديل مسجل على التوزيع", onSite(1) === 0 && onSite(0) === 150 && !S.audit.some((a) => a.action === "RETURN_SPLIT_OVERRIDE" && a.entityId === ar0.id));
+    const ub = rentalUnbilled(ar0, aDay + 1);
+    const expectAdd = Math.round((100 * 20 * ar0.lines[0].rate) / 30);
+    check(G20, "الإضافة تُفوتر من يوم تسليمها حتى ردها: 100 × 20 يومًا × الشهري ÷ 30، والأصل المفوتر مقدمًا لا يُفوتر مرة ثانية", ub.parts[1].amount === expectAdd && ub.parts[0].amount === 0, `${(ub.parts[1].amount / 100).toFixed(2)} = ${(expectAdd / 100).toFixed(2)}`);
+    const bill1 = billRental(ar0.id, fin, aDay + 1, aAt(0, 12));
+    check(G20, "فاتورة الإضافة تُصدر مرة واحدة، والفوترة الثانية لنفس الأيام تُرفض", bill1.taxable === expectAdd && !!expectErr(() => billRental(ar0.id, fin, aDay + 1, aAt(0, 13))));
+    const add2 = addToRental(ar0.id, { pid: aProd.id, qty: 40, pricing: "CUSTOM", basis: "DAILY", rate: 500, days: 10, at: aAt(-12), idemKey: "acc-add-2" }, owner);
+    deliverRental(ar0.id, { lines: [{ idx: add2.idx, qty: 40 }], at: aAt(-12, 11), idemKey: "acc-add-d2" }, owner);
+    check(G20, "إضافة بسعر يومي خاص: تُحسب بسعرها وأساسها (40 × 5 ر.س × أيامها)", rentalUnbilled(ar0, aDay + 1).parts[add2.idx].amount === 40 * 500 * 13, (rentalUnbilled(ar0, aDay + 1).parts[add2.idx].amount / 100).toFixed(2));
+    check(G20, "إضافة انتهت مدتها وقطعها بالموقع = تنبيه تجاوز المدة حتى لو لم ينتهِ العقد الأصلي", isRentalOverdue(ar0) && aDay < ar0.endDay);
+    returnRental(ar0.id, { lines: [{ idx: 0, qty: 30, cond: "GOOD" }], suggested: Object.fromEntries(suggestReturnSplit(ar0, aProd.id, 30).map((x) => [x.idx, x.qty])), at: aAt(0, 14), idemKey: "acc-add-rn2" }, fin);
+    check(G20, "الموظف عدّل التوزيع المقترح (رد من الأصل بدل الإضافة) ← يُسجّل التعديل باسمه", S.audit.some((a) => a.action === "RETURN_SPLIT_OVERRIDE" && a.entityId === ar0.id && a.userId === fin.id));
+    check(G20, "مسؤول العدد لا يضيف على العقود، ولا إضافة أكبر من المتاح", !!expectErr(() => addToRental(ar0.id, { pid: aProd.id, qty: 1, idemKey: "acc-add-x" }, yard)) && !!expectErr(() => addToRental(ar0.id, { pid: aProd.id, qty: 999999, idemKey: "acc-add-y" }, owner)));
+    check(G20, "عهدة المشروع = مجموع ما بالموقع من كل البنود (لا قطعة تضيع بين الأصل والإضافات)", custodyRows(aCust.id, aProj).find((x) => x.pid === aProd.id).onSite >= ar0.lines.reduce((a, l) => a + l.delivered - l.returned, 0));
+    docs.push(["عقد بإضافات", ar0.no]);
+
     /* ١٤. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
     const G14 = "١٤. النسخ الاحتياطي والاستعادة";

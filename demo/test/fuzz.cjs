@@ -17,7 +17,7 @@ ctx.window.qrSvg = ctx.qrSvg = () => "<svg/>";
 vm.createContext(ctx);
 vm.runInContext(app, ctx);
 const X = vm.runInContext(
-  "({closeRental,cancelRental,cancelSale,seedState,createSale,recordPayment,createRental,deliverRental,returnRental,billRental,rentalDeposit,depositHeld,createExpense,decideApproval,invRemaining,invPaid,bal,balances,STATES,accountBalance,transactions,customerSummary,lineEvents,DomainError,get S(){return S},openPayModal,openCustomerModal,openExpenseModal,openPaymentPicker,ACTIONS,UI,setMe:(u)=>{ME=u},ledgerReconcile,journal,isBalanced,createJournalEntry,reverseJournalEntry})",
+  "({closeRental,cancelRental,cancelSale,seedState,createSale,recordPayment,createRental,addToRental,suggestReturnSplit,deliverRental,returnRental,billRental,rentalDeposit,depositHeld,createExpense,decideApproval,invRemaining,invPaid,bal,balances,STATES,accountBalance,transactions,customerSummary,lineEvents,DomainError,get S(){return S},openPayModal,openCustomerModal,openExpenseModal,openPaymentPicker,ACTIONS,UI,setMe:(u)=>{ME=u},ledgerReconcile,journal,isBalanced,createJournalEntry,reverseJournalEntry})",
   ctx,
 );
 X.seedState();
@@ -116,11 +116,26 @@ for (let step = 0; step < 1500 && !fails.length; step++) {
   else if (op < 0.38) {
     const inv = pick(S.invoices.filter((i) => X.invRemaining(i) > 0));
     if (inv) tryOp("payment", () => X.recordPayment({ customerId: inv.customerId, allocations: [{ invoiceId: inv.id, amount: R() < 0.15 ? X.invRemaining(inv) + 100 : Math.max(1, Math.floor(X.invRemaining(inv) * R())) }], method: pick(["CASH", "TRANSFER"]), accountId: pick(["a-cash", "a-rajhi", "a-ahli"]), repId: pick(S.reps).id, idemKey: "p" + step }, fin));
+  } else if (op < 0.5 && R() < 0.35) {
+    // CR-015: إضافة كمية على عقد مفتوح (نفس السعر أو سعر خاص)، أحيانًا أكبر من المتاح لاختبار الرفض
+    const r = pick(S.rentals.filter((x) => !["CLOSED", "CANCELLED"].includes(x.status)));
+    if (r) tryOp("addRental", () => X.addToRental(r.id, { pid: pick(r.lines).pid, qty: R() < 0.1 ? 999999 : 1 + Math.floor(R() * 20), pricing: R() < 0.5 ? "SAME" : "CUSTOM", basis: pick(["DAILY", "WEEKLY", "MONTHLY"]), rate: 100 + Math.floor(R() * 5000), days: R() < 0.5 ? 1 + Math.floor(R() * 14) : null, idemKey: "ad" + step }, owner));
   } else if (op < 0.5)
     tryOp("rental", () => X.createRental({ customerId: c.id, projectId: proj.id, wh: "w1", basis: pick(["DAILY", "WEEKLY", "MONTHLY"]), periods: 1 + Math.floor(R() * 3), mode: pick(["FIXED", "OPEN"]), lines: [{ pid: pick(products).id, qty: 1 + Math.floor(R() * 40) }], deposit: R() < 0.3 ? 10000 : 0, idemKey: "r" + step }, pick(sellers)));
   else if (op < 0.62) {
     const r = pick(S.rentals.filter((r) => r.lines.some((l) => l.delivered < l.qty)));
     if (r) tryOp("deliver", () => X.deliverRental(r.id, { lines: r.lines.map((l, idx) => ({ idx, qty: Math.ceil((l.qty - l.delivered) * (R() < 0.3 ? 2 : R())) })), transport: R() < 0.3 ? 5000 : 0, idemKey: "d" + step }, yard));
+  } else if (op < 0.76 && R() < 0.3) {
+    // CR-015: رد بالكمية الكلية للصنف وتوزيع النظام (الإضافات أولًا)
+    const r = pick(S.rentals.filter((r) => r.lines.some((l) => l.delivered > l.returned)));
+    if (r) {
+      const l = pick(r.lines.filter((x) => x.delivered > x.returned));
+      const total = r.lines.filter((x) => x.pid === l.pid).reduce((a, x) => a + x.delivered - x.returned, 0);
+      tryOp("returnSplit", () => {
+        const split = X.suggestReturnSplit(r, l.pid, Math.max(1, Math.ceil(total * (R() < 0.15 ? 1.3 : R()))));
+        return X.returnRental(r.id, { lines: split.map((x) => ({ ...x, cond: "GOOD" })), suggested: Object.fromEntries(split.map((x) => [x.idx, x.qty])), idemKey: "rs" + step }, yard);
+      });
+    }
   } else if (op < 0.76) {
     const r = pick(S.rentals.filter((r) => r.lines.some((l) => l.delivered > l.returned)));
     if (r) tryOp("return", () => X.returnRental(r.id, { lines: r.lines.map((l, idx) => ({ idx, qty: Math.ceil((l.delivered - l.returned) * (R() < 0.2 ? 1.5 : R())), cond: pick(["GOOD", "GOOD", "MAINTENANCE", "DAMAGED", "LOST"]) })), fee: R() < 0.2 ? 3000 : 0, idemKey: R() < 0.1 ? "rdup" : "rn" + step }, yard));

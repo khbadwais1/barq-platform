@@ -36,8 +36,8 @@ function rentalPeriodRows(cid, pid, fromDay, toDay) {
           fromDay: a,
           toDay: b - 1,
           days,
-          monthly: Math.round((l.rate * 30) / BASIS_DAYS[r.basis]),
-          amount: Math.round((qty * days * l.rate) / BASIS_DAYS[r.basis]),
+          monthly: Math.round((l.rate * 30) / lineDays(r, l)),
+          amount: Math.round((qty * days * l.rate) / lineDays(r, l)),
           ref: dn ? byId(S.deliveries, dn.dnId)?.no : "",
         });
       }

@@ -141,6 +141,9 @@ function sellerRanking(p) {
 
 /* ═════════ لوحة المالك ═════════ */
 route("/owner/dashboard", ["*"], () => {
+  // الثيمات المقترحة: لكل ثيم لوحة مالك بتصميمه، من نفس الأرقام
+  if (currentSkin() === "ledger") return ownerLedger();
+  if (currentSkin() === "site") return ownerSite();
   const p = period();
   const m = metrics(p);
   const cash = S.accounts.filter((a) => a.type === "CASH").reduce((x, a) => x + accountBalance(a.id), 0);

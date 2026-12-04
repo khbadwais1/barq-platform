@@ -592,6 +592,109 @@ kbd{display:inline-block;min-width:28px;text-align:center;border:1px solid var(-
 .cb-acc{transition:box-shadow .15s}
 .cb-acc.on{box-shadow:0 0 0 2px var(--brand)}
 .cashbook td,.cashbook th{vertical-align:top}
+
+/* ══════════ الثيمات المقترحة للمراجعة (skins.js) ══════════ */
+.skin-pick{display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;margin-inline-end:8px}
+.demo-banner .skin-pick button{padding:1px 8px}
+.demo-banner .skin-pick button.on{background:#78350f;color:#fff;border-color:#78350f}
+.bi small{display:block;font-size:10px;font-weight:400;color:var(--text-3);letter-spacing:.2px}
+.lg-en{font-size:11px;color:var(--text-3);letter-spacing:.4px}
+
+/* ── «السجل»: أبيض وكحلي، خطوط رفيعة كالدفتر المطبوع ── */
+html[data-skin="ledger"]:not([data-theme="dark"]){--bg:#f4f5f8;--border:#d3d8e3;--border-strong:#b9c0d0;--brand:#1f2a6b;--brand-2:#2a378a;--brand-soft:#eef0f8;--text:#161c33;--radius:2px;--radius-sm:2px;--shadow:none}
+html[data-skin="ledger"]:not([data-theme="dark"]) .sidebar{background:#fff;color:var(--text);border-left:1px solid var(--border)}
+html[data-skin="ledger"]:not([data-theme="dark"]) .brand{color:var(--brand);margin:0 14px;padding:18px 2px 14px;border-bottom:4px double var(--brand)}
+html[data-skin="ledger"]:not([data-theme="dark"]) .logo{background:#fff;border:2px solid var(--brand);border-radius:0;color:var(--brand)}
+html[data-skin="ledger"]:not([data-theme="dark"]) .brand .s{color:#6b7389}
+html[data-skin="ledger"]:not([data-theme="dark"]) .nav{padding:8px 0}
+html[data-skin="ledger"]:not([data-theme="dark"]) .nav-section{color:#8a92a6;padding:14px 22px 6px}
+html[data-skin="ledger"]:not([data-theme="dark"]) .nav a{color:#27304d;border-radius:0;margin:0;padding:9px 22px}
+html[data-skin="ledger"]:not([data-theme="dark"]) .nav a svg{display:none}
+html[data-skin="ledger"]:not([data-theme="dark"]) .app.collapsed .nav a svg{display:block}
+html[data-skin="ledger"]:not([data-theme="dark"]) .nav a:hover{background:var(--brand-soft);color:var(--brand)}
+html[data-skin="ledger"]:not([data-theme="dark"]) .nav a.active{background:var(--brand);color:#fff;font-weight:700}
+html[data-skin="ledger"]:not([data-theme="dark"]) .side-foot{border-top:1px solid var(--border)}
+html[data-skin="ledger"]:not([data-theme="dark"]) .collapse-btn{background:var(--brand-soft);color:var(--brand)}
+html[data-skin="ledger"]:not([data-theme="dark"]) .header{background:#fff}
+html[data-skin="ledger"]:not([data-theme="dark"]) .page-head h1{color:var(--brand);font-size:26px;font-weight:800}
+html[data-skin="ledger"]:not([data-theme="dark"]) .card{border-color:var(--border)}
+html[data-skin="ledger"]:not([data-theme="dark"]) .card-h{border-bottom:4px double var(--brand)}
+html[data-skin="ledger"]:not([data-theme="dark"]) .card-h h3{color:var(--brand);font-weight:800;font-size:16px}
+html[data-skin="ledger"]:not([data-theme="dark"]) .tbl th{background:#fff;color:var(--brand);font-weight:700;border-bottom:2px solid var(--brand)}
+html[data-skin="ledger"]:not([data-theme="dark"]) .tbl tfoot td{border-top:2px solid var(--brand);font-weight:700;color:var(--brand)}
+html[data-skin="ledger"]:not([data-theme="dark"]) .tbl td{border-inline-start:1px solid #eceff5}
+html[data-skin="ledger"]:not([data-theme="dark"]) .badge{background:#fff;border:1px solid currentColor;border-radius:2px;padding:2px 8px}
+html[data-skin="ledger"]:not([data-theme="dark"]) .badge::before{display:none}
+html[data-skin="ledger"]:not([data-theme="dark"]) .tbl a.link.num,html[data-skin="ledger"]:not([data-theme="dark"]) .lg-no,html[data-skin="ledger"]:not([data-theme="dark"]) .tbl .num.link{color:#b5410f;font-family:"IBM Plex Mono",Menlo,Consolas,monospace;font-weight:600}
+html[data-skin="ledger"]:not([data-theme="dark"]) .btn{border-color:var(--brand);color:var(--brand);border-radius:2px}
+html[data-skin="ledger"]:not([data-theme="dark"]) .btn.primary{background:var(--brand);color:#fff}
+html[data-skin="ledger"]:not([data-theme="dark"]) .btn.danger{border-color:var(--red);color:var(--red)}
+html[data-skin="ledger"]:not([data-theme="dark"]) .input,html[data-skin="ledger"]:not([data-theme="dark"]) .select{border-radius:2px}
+html[data-skin="ledger"]:not([data-theme="dark"]) .section-title{color:var(--brand)}
+.lg-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.lg-strip>div{padding:14px 18px;display:flex;flex-direction:column;gap:6px;border-inline-start:1px solid var(--border)}
+.lg-strip>div:first-child{border-inline-start:0}
+.lg-strip span{font-size:12px;color:var(--text-2)}.lg-strip b{font-size:22px;font-weight:800;color:var(--text)}
+.lg-bar{display:flex;height:10px;gap:2px}.lg-bar span{display:block}
+.lg-ap{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px dashed var(--border)}
+.lg-ap:last-child{border-bottom:0}
+
+/* ── «الموقع»: فحمي وأصفر، قائمة علوية ── */
+html[data-skin="site"] .app{flex-direction:column}
+html[data-skin="site"] .sidebar{width:100%!important;height:58px;flex-direction:row;align-items:stretch;background:#26282c;color:#e5e5e5;z-index:40}
+html[data-skin="site"] .brand{padding:0 18px;color:#fff;margin:0}
+html[data-skin="site"] .brand .s{display:none}
+html[data-skin="site"] .logo{width:30px;height:30px;border-radius:2px;background:#f5c400;color:#1c1d1f;font-family:inherit;font-size:16px}
+html[data-skin="site"] .nav{display:flex;align-items:stretch;padding:0;overflow:visible;flex:1}
+html[data-skin="site"] .side-foot,html[data-skin="site"] .menu-btn{display:none}
+html[data-skin="site"] .header{top:58px}
+.tn-group{position:relative;display:flex}
+.tn-tab{display:flex;align-items:center;gap:6px;padding:0 15px;color:#cfcfcf;font-weight:600;border-bottom:3px solid transparent;white-space:nowrap}
+.tn-tab:hover,.tn-group:focus-within .tn-tab{color:#fff}
+.tn-group.on .tn-tab{color:#fff;border-bottom-color:#f5c400}
+.tn-menu{display:none;position:absolute;top:58px;right:0;min-width:240px;background:#fff;border:1px solid #ddd;box-shadow:0 12px 30px rgba(0,0,0,.18);padding:6px;z-index:60}
+.tn-group:hover .tn-menu,.tn-group:focus-within .tn-menu{display:block}
+.tn-menu a{display:flex;align-items:center;gap:10px;padding:9px 10px;color:#1c1d1f;border-inline-start:3px solid transparent}
+.tn-menu a:hover{background:#f6f6f3}
+.tn-menu a.active{border-inline-start-color:#f5c400;font-weight:700;background:#fffbe6}
+.tn-menu .badge-count,.tn-tab .badge-count{margin-inline-start:auto;background:#dc2626;color:#fff;border-radius:999px;font-size:11px;padding:0 7px;line-height:18px}
+@media (max-width:760px){
+  html[data-skin="site"] .sidebar{position:sticky;transform:none;width:100%!important;box-shadow:none}
+  html[data-skin="site"] .nav{overflow-x:auto}
+  html[data-skin="site"] .tn-menu{display:none!important}
+  html[data-skin="site"] .brand .txt{display:none}
+}
+html[data-skin="site"]:not([data-theme="dark"]){--bg:#f3f3f1;--surface-2:#fafaf8;--border:#e2e2de;--border-strong:#cfcfca;--text:#1c1d1f;--text-2:#55575c;--brand:#26282c;--brand-2:#3a3d42;--brand-soft:#fff8d6;--radius:2px;--radius-sm:2px;--shadow:none}
+html[data-skin="site"]:not([data-theme="dark"]) .page-head h1{font-size:26px;font-weight:800}
+html[data-skin="site"]:not([data-theme="dark"]) .btn{border-radius:2px}
+html[data-skin="site"]:not([data-theme="dark"]) .btn.primary,html[data-skin="site"]:not([data-theme="dark"]) .icon-btn.primary{background:#f5c400;border-color:#f5c400;color:#1c1d1f;font-weight:700}
+html[data-skin="site"]:not([data-theme="dark"]) .btn.primary:hover{background:#e6b800}
+html[data-skin="site"]:not([data-theme="dark"]) .input,html[data-skin="site"]:not([data-theme="dark"]) .select{border-radius:2px}
+html[data-skin="site"]:not([data-theme="dark"]) .tbl th{background:#fff;color:var(--text-2);border-bottom:2px solid #1c1d1f}
+html[data-skin="site"]:not([data-theme="dark"]) .tbl a.link{color:#1c1d1f;font-weight:700}
+html[data-skin="site"]:not([data-theme="dark"]) .badge{border-radius:2px;border:0;font-weight:700}
+html[data-skin="site"]:not([data-theme="dark"]) .b-green{background:#15803d;color:#fff}
+html[data-skin="site"]:not([data-theme="dark"]) .b-amber{background:#f5c400;color:#1c1d1f}
+html[data-skin="site"]:not([data-theme="dark"]) .b-red{background:#dc2626;color:#fff}
+html[data-skin="site"]:not([data-theme="dark"]) .b-gray{background:#6b7280;color:#fff}
+html[data-skin="site"]:not([data-theme="dark"]) .b-blue{background:#1d4ed8;color:#fff}
+html[data-skin="site"]:not([data-theme="dark"]) .b-purple{background:#7c3aed;color:#fff}
+html[data-skin="site"]:not([data-theme="dark"]) .card-h h3{font-weight:800}
+.st-kpis{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr}
+.st-kpis>*{padding:16px 18px;display:flex;flex-direction:column;gap:6px;border-inline-start:1px solid var(--border)}
+.st-kpis span{font-size:12px;color:var(--text-2)}.st-kpis b{font-size:22px;font-weight:800}.st-kpis small{font-size:12px;font-weight:500;color:var(--text-2)}
+.st-kpis .st-dark{background:#26282c;color:#fff;border:0}.st-kpis .st-dark span,.st-kpis .st-dark small{color:#cfcfcf}
+.st-main{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}
+.st-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.st-col{border-inline-start:1px solid var(--border)}.st-col:first-child{border-inline-start:0}
+.st-col-h{padding:14px 16px;border-bottom:1px solid var(--border)}.st-col-h .big{font-size:24px;font-weight:800;margin:8px 0 2px}
+.st-row{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border)}
+.st-row:hover,.st-todo:hover{background:var(--surface-2)}
+.st-todo{display:block;padding:14px 16px;border-bottom:1px solid var(--border)}
+.st-todo b{display:block;margin-top:8px}
+@media (max-width:980px){.st-main,.st-cols{grid-template-columns:1fr}.st-kpis,.lg-strip{grid-template-columns:1fr 1fr}.st-col{border-inline-start:0;border-top:1px solid var(--border)}}
+.lg-strip>div>b,.st-kpis>*>b{font-size:22px;line-height:1.3}.lg-strip b .num,.st-kpis b .num{font-size:inherit;font-weight:inherit}
+html[data-skin="ledger"]:not([data-theme="dark"]) .tbl td,html[data-skin="ledger"]:not([data-theme="dark"]) .tbl th{padding-inline:9px}
 </style>
 </head>
 <body>
@@ -3288,11 +3391,11 @@ function layout(content, path, enter) {
     ["@payment", "cash", "تحصيل جديد", can(u, "payments.create")],
     ["@expense", "cashOut", "سند صرف / مصروف جديد", can(u, "expenses")],
   ].filter((x) => x[3]);
-  return `<button class="skip" data-act="skip">تخطَّ إلى المحتوى</button><div class="demo-banner"><span>${ic("info", "")} نسخة عرض للمراجعة — بيانات تجريبية محفوظة في هذا المتصفح فقط، وكل العمليات تعمل وتُحدّث الأرقام.</span><button data-act="reset">إعادة البيانات للبداية</button></div>
+  return `<button class="skip" data-act="skip">تخطَّ إلى المحتوى</button><div class="demo-banner"><span>${ic("info", "")} نسخة عرض للمراجعة — بيانات تجريبية محفوظة في هذا المتصفح فقط، وكل العمليات تعمل وتُحدّث الأرقام.</span>${skinPicker()}<button data-act="reset">إعادة البيانات للبداية</button></div>
   <div class="app ${UI.collapsed ? "collapsed" : ""} ${UI.mnav ? "mnav" : ""}">
     <aside class="sidebar">
       <div class="brand"><div class="logo">B</div><div class="txt"><div class="t">سقالات البرق</div><div class="s">نظام البيع والتأجير</div></div></div>
-      <nav class="nav">${nav}</nav>
+      <nav class="nav">${currentSkin() === "site" ? topNav(items, path) : nav}</nav>
       <div class="side-foot"><button class="collapse-btn" data-act="collapse">${ic("collapse")}<span class="lbl">${UI.collapsed ? "" : "طي القائمة"}</span></button></div>
     </aside>
     <div class="main">
@@ -3788,6 +3891,9 @@ function sellerRanking(p) {
 
 /* ═════════ لوحة المالك ═════════ */
 route("/owner/dashboard", ["*"], () => {
+  // الثيمات المقترحة: لكل ثيم لوحة مالك بتصميمه، من نفس الأرقام
+  if (currentSkin() === "ledger") return ownerLedger();
+  if (currentSkin() === "site") return ownerSite();
   const p = period();
   const m = metrics(p);
   const cash = S.accounts.filter((a) => a.type === "CASH").reduce((x, a) => x + accountBalance(a.id), 0);
@@ -7988,6 +8094,174 @@ function zatcaSeedExamples(owner, now = Date.now()) {
   const waitStd = live.find((i) => i.form === "STANDARD" && i.zatca?.status === "CLEARED");
   if (waitStd) waitStd.zatca = { status: "PENDING", queuedAt: now - 40 * 60000, attempts: 1, reason: "تعذّر الاتصال بالهيئة — يُعاد الإرسال تلقائيًا", lastTry: now - 40 * 60000 };
 }
+
+/* ── skins.js ── */
+/* ═══════════ الثيمات المقترحة للمراجعة: «السجل» و«الموقع» بجانب الشكل الحالي ═══════════
+   الثيم تفضيل لكل جهاز (مثل الوضع الليلي) ولا يغيّر أي رقم أو صلاحية: كل الأرقام من نفس دوال النظام. */
+"use strict";
+
+const SKINS = { default: "الحالي", ledger: "السجل", site: "الموقع" };
+const rootEl = () => (typeof document !== "undefined" && document.documentElement && document.documentElement.dataset ? document.documentElement : null);
+const currentSkin = () => rootEl()?.dataset.skin || "default";
+function setSkin(s) {
+  if (!SKINS[s]) s = "default";
+  if (rootEl()) rootEl().dataset.skin = s;
+  try {
+    localStorage.setItem("barq-skin", s);
+  } catch (e) {}
+}
+(function initSkin() {
+  let s = "default";
+  try {
+    s = localStorage.getItem("barq-skin") || "default";
+  } catch (e) {}
+  if (rootEl()) rootEl().dataset.skin = SKINS[s] ? s : "default";
+})();
+
+/** مبدّل الثيم في شريط نسخة العرض — ظاهر دائمًا حتى يجربه العميل بسهولة */
+const skinPicker = () =>
+  `<span class="skin-pick" role="group" aria-label="شكل النظام"><span class="xs">الشكل:</span>${Object.entries(SKINS)
+    .map(([k, v]) => `<button data-act="setSkin" data-s="${k}" class="${currentSkin() === k ? "on" : ""}" aria-pressed="${currentSkin() === k}">${v}</button>`)
+    .join("")}</span>`;
+
+/** «الموقع»: القائمة تصير شريطًا علويًا؛ كل قسم تبويب يفتح قائمة صفحاته */
+function topNav(items, path) {
+  const groups = [];
+  for (const it of items) {
+    let g = groups.find((x) => x.sec === it.sec);
+    if (!g) groups.push((g = { sec: it.sec, items: [] }));
+    g.items.push(it);
+  }
+  const isActive = (it) => path === it.href || (it.href.length > 1 && path.startsWith(it.href + "/"));
+  return groups
+    .map((g) => {
+      const on = g.items.some(isActive);
+      const count = g.items.reduce((a, it) => a + (it.count || 0), 0);
+      return `<div class="tn-group ${on ? "on" : ""}"><a class="tn-tab" href="#${g.items[0].href}">${g.sec === "الرئيسية" ? "الرئيسية" : g.sec}${count ? `<span class="badge-count">${count}</span>` : ""}</a>${
+        g.items.length > 1 ? `<div class="tn-menu">${g.items.map((it) => `<a href="#${it.href}" class="${isActive(it) ? "active" : ""}">${ic(it.icon)}<span>${it.label}</span>${it.count ? `<span class="badge-count">${it.count}</span>` : ""}</a>`).join("")}</div>` : ""
+      }</div>`;
+    })
+    .join("");
+}
+
+/* ─── بيانات مشتركة للوحتي المالك المقترحتين ─── */
+function ownerFacts() {
+  const now = Date.now();
+  const d30 = now - 30 * DAY;
+  const t = new Date(now + RIYADH);
+  const mStart = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) - RIYADH;
+  const accounts = S.accounts.map((a) => {
+    const tx = transactions().filter((x) => x.accountId === a.id && x.at >= mStart);
+    return {
+      a,
+      opening: accountBalance(a.id, mStart),
+      inn: tx.filter((x) => x.dir === "IN").reduce((s, x) => s + x.amount, 0),
+      out: tx.filter((x) => x.dir === "OUT").reduce((s, x) => s + x.amount, 0),
+      bal: accountBalance(a.id),
+    };
+  });
+  const open = S.invoices.filter((i) => invRemaining(i) > 0);
+  const late = (i) => dayNo(now) - dayNo(i.due);
+  return {
+    accounts,
+    liquidity: accounts.reduce((s, x) => s + x.bal, 0),
+    receivable: open.reduce((s, i) => s + invRemaining(i), 0),
+    coll30: S.payments.filter((p) => p.status !== "VOID" && p.at >= d30).reduce((s, p) => s + p.amount, 0),
+    exp30: S.expenses.filter((e) => e.status === "APPROVED" && (e.postedAt || e.at) >= d30).reduce((s, e) => s + e.amount, 0),
+    open,
+    late,
+    notDue: open.filter((i) => late(i) <= 0).sort((a, b) => a.due - b.due),
+    warn: open.filter((i) => late(i) > 0 && late(i) <= 30).sort((a, b) => late(b) - late(a)),
+    stuck: open.filter((i) => late(i) > 30).sort((a, b) => late(b) - late(a)),
+    pending: S.approvals.filter((a) => a.status === "PENDING"),
+    lateRentals: S.rentals.filter(isRentalOverdue),
+    mLabel: new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { month: "long", year: "numeric" }).format(now),
+  };
+}
+const sumOf = (list) => list.reduce((s, i) => s + invRemaining(i), 0);
+const approveBtns = (a) =>
+  `<button class="btn sm primary" data-act="decide" data-a="${a.id}" data-d="APPROVED" data-label="اعتماد">${ic("check")}اعتماد</button><a class="btn sm" href="#/approvals">${ic("x")}رفض</a>`;
+const bi = (ar, en) => `<span class="bi">${ar}<small>${en}</small></span>`;
+
+/* ─── «السجل»: موقف المؤسسة ─── */
+function ownerLedger() {
+  const f = ownerFacts();
+  const ag = agingBuckets(f.open);
+  const agTotal = ag.reduce((s, b) => s + b.value, 0) || 1;
+  const ledgerAg = [
+    ["لم يحن موعده", ag[0].value],
+    ["متأخرة حتى 30 يومًا", ag[1].value],
+    ["31 — 60 يومًا", ag[2].value],
+    ["أكثر من 60 يومًا", ag[3].value + ag[4].value],
+  ];
+  const tot = f.accounts.reduce((s, x) => ({ opening: s.opening + x.opening, inn: s.inn + x.inn, out: s.out + x.out, bal: s.bal + x.bal }), { opening: 0, inn: 0, out: 0, bal: 0 });
+  const topLate = [...f.warn, ...f.stuck].sort((a, b) => invRemaining(b) - invRemaining(a)).slice(0, 5);
+  return `${pageHead("موقف المؤسسة", "كشف اليوم — الأرصدة كما هي الآن، والحركة لآخر 30 يومًا", `${can(ME, "sales.create") ? `<a class="btn primary" href="#/sales/new">${ic("plus")}بيع جديد</a>` : ""}<a class="btn" href="#/statements">${ic("print")}القوائم المالية</a>`)}
+  <div class="lg-strip card">
+    <div><span>السيولة (صندوق + بنوك)</span><b class="num">${money(f.liquidity)}</b></div>
+    <div><span>عند العملاء (ذمم)</span><b class="num">${money(f.receivable)}</b></div>
+    <div><span>تحصيل آخر 30 يومًا</span><b class="num">${money(f.coll30)}</b></div>
+    <div><span>مصروفات آخر 30 يومًا</span><b class="num">${money(f.exp30)}</b></div>
+  </div>
+  <div class="grid g2" style="margin-top:18px;align-items:start">
+    <div class="col" style="gap:18px">
+      <div class="card"><div class="card-h"><h3>الصندوق والبنوك</h3><span class="lg-en">${esc(f.mLabel)} · CASH &amp; BANKS</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${bi("الحساب", "Account")}</th><th>${bi("أول الشهر", "Opening")}</th><th>${bi("داخل", "In")}</th><th>${bi("خارج", "Out")}</th><th>${bi("الرصيد", "Balance")}</th></tr></thead><tbody>${f.accounts
+        .map((x) => `<tr class="click" data-go="/accounts"><td>${esc(x.a.name)}</td><td class="num">${money(x.opening)}</td><td class="num">${money(x.inn)}</td><td class="num">${money(x.out)}</td><td class="num"><b>${money(x.bal)}</b></td></tr>`)
+        .join("")}</tbody><tfoot><tr><td>الإجمالي</td><td class="num">${money(tot.opening)}</td><td class="num">${money(tot.inn)}</td><td class="num">${money(tot.out)}</td><td class="num">${money(tot.bal)}</td></tr></tfoot></table></div></div>
+      <div class="card"><div class="card-h"><h3>تنتظر توقيعك</h3><span class="lg-en">${f.pending.length} مستند</span></div><div class="card-b col" style="gap:0">${
+        f.pending.map((a) => `<div class="lg-ap"><div class="grow"><div class="row" style="gap:10px"><span class="lg-no num">${esc((a.entity === "Sale" ? byId(S.sales, a.entityId) : a.entity === "Expense" ? byId(S.expenses, a.entityId) : null)?.no || "")}</span><b>${esc(a.summary)}</b></div><div class="xs muted">${esc(userName(a.requestedBy))} · ${fmtDate(a.at)}</div></div><div class="row">${approveBtns(a)}</div></div>`).join("") || emptyBox("لا شيء ينتظر توقيعك", "checkc")
+      }</div></div>
+    </div>
+    <div class="col" style="gap:18px">
+      <div class="card"><div class="card-h"><h3>أعمار الديون</h3><span class="lg-en">RECEIVABLES AGING</span></div>
+        <div style="padding:14px 16px 6px"><div class="lg-bar">${ledgerAg.map(([, v], k) => `<span style="flex:${v || 0.0001};background:${["#c5cbe0", "#7d88b6", "#3d4a8a", "#b42318"][k]}"></span>`).join("")}</div></div>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>${bi("الفئة", "Bucket")}</th><th>${bi("المبلغ", "Amount")}</th><th>${bi("النسبة", "%")}</th></tr></thead><tbody>${ledgerAg
+          .map(([l, v], k) => `<tr><td>${l}</td><td class="num"${k === 3 && v ? ' style="color:var(--red);font-weight:700"' : ""}>${money(v)}</td><td class="num">${((v / agTotal) * 100).toFixed(1)}%</td></tr>`)
+          .join("")}</tbody><tfoot><tr><td>المجموع</td><td class="num">${money(f.receivable)}</td><td class="num">100%</td></tr></tfoot></table></div></div>
+      <div class="card"><div class="card-h"><h3>أكبر المتأخرات</h3><span class="lg-en">OVERDUE</span></div><div class="tbl-wrap"><table class="tbl"><tbody>${
+        topLate.map((i) => `<tr class="click" data-go="/invoices/${i.id}"><td><a class="link num" href="#/invoices/${i.id}">${i.no}</a></td><td>${esc(custName(i.customerId))}</td><td class="num">${f.late(i)} يوم</td><td class="num"><b>${money(invRemaining(i))}</b></td></tr>`).join("") || `<tr><td>${emptyBox("لا متأخرات", "checkc")}</td></tr>`
+      }</tbody></table></div></div>
+    </div>
+  </div>`;
+}
+
+/* ─── «الموقع»: صباح الخير ─── */
+function ownerSite() {
+  const f = ownerFacts();
+  const h = new Date(Date.now() + RIYADH).getUTCHours();
+  const first = (ME.name || "").split(" ")[0];
+  const col = (title, cls, list, sub, red) =>
+    `<div class="st-col"><div class="st-col-h"><span class="badge ${cls}">${title}</span><div class="big num">${money(sumOf(list))}</div><div class="xs muted">${sub}</div></div>${
+      list
+        .slice(0, 5)
+        .map((i) => `<a class="st-row" href="#/invoices/${i.id}"><div class="grow"><b class="small">${esc(custName(i.customerId))}</b><div class="xs muted"><span class="num">${i.no}</span> · ${f.late(i) > 0 ? `متأخرة ${f.late(i)} يومًا` : `تستحق ${fmtDate(i.due)}`}</div></div><b class="num small"${red ? ' style="color:var(--red)"' : ""}>${money(invRemaining(i))}</b></a>`)
+        .join("") || `<div class="xs faint" style="padding:14px">لا شيء</div>`
+    }</div>`;
+  const todo = [
+    ...f.pending.map((a) => `<div class="st-todo"><span class="badge b-amber">موافقة</span><b>${esc(a.summary)}</b><div class="xs muted">${esc(userName(a.requestedBy))}</div><div class="row" style="margin-top:8px">${approveBtns(a)}</div></div>`),
+    ...f.lateRentals.slice(0, 4).map((r) => `<a class="st-todo" href="#/rentals/${r.id}"><span class="badge b-red">عقد تجاوز مدته</span><b><span class="num">${r.no}</span> — ${esc(custName(r.customerId))}</b><div class="xs muted">${esc(projName(r.projectId))} · المعدات ما زالت بالموقع</div></a>`),
+  ];
+  return `${pageHead(`${h < 12 ? "صباح الخير" : "مساء الخير"}، ${esc(first)}`, `${fmtDate(Date.now())} · ${fmtHijri(Date.now())}`, `${can(ME, "rentals.create") ? `<a class="btn" href="#/rentals/new">${ic("plus")}إيجار جديد</a>` : ""}${can(ME, "sales.create") ? `<a class="btn primary" href="#/sales/new">${ic("plus")}بيع جديد</a>` : ""}`)}
+  <div class="st-kpis card"><div class="st-dark"><span>السيولة الآن — صندوق + بنوك</span><b><span class="num">${money(f.liquidity)}</span> <small>ر.س</small></b></div>${f.accounts
+    .slice(0, 3)
+    .map((x) => `<a href="#/accounts"><span>${esc(x.a.name)}</span><b><span class="num">${money(x.bal)}</span> <small>ر.س</small></b></a>`)
+    .join("")}</div>
+  <div class="st-main">
+    <div class="card"><div class="card-h"><h3>مطلوب منك اليوم</h3><span class="xs muted">${todo.length} بنود</span></div><div>${todo.join("") || `<div style="padding:16px">${emptyBox("لا شيء مطلوب منك اليوم", "checkc")}</div>`}</div></div>
+    <div class="card"><div class="card-h"><h3>فحص الذمم — <span class="num">${money(f.receivable)}</span> ر.س عند العملاء</h3><span class="xs muted">حسب موعد الاستحقاق</span></div>
+      <div class="st-cols">${col("سليمة", "b-green", f.notDue, "لم يحن موعدها")}${col("تنبيه", "b-amber", f.warn, "متأخرة حتى 30 يومًا")}${col("متوقفة", "b-red", f.stuck, "متأخرة أكثر من 30 يومًا — اتصل اليوم", true)}</div></div>
+  </div>`;
+}
+
+Object.assign(ACTIONS, {
+  setSkin: (el) => {
+    setSkin(el.dataset.s);
+    if (el.dataset.s !== "default" && rootEl()?.dataset.theme === "dark") setTheme("light");
+    UI.menu = null;
+    toast(`الشكل: ${SKINS[currentSkin()]}`);
+    render();
+  },
+});
 
 /* ── acceptance.js ── */
 /* ═══════════ سيناريوهات القبول: تُنفَّذ آليًا على نسخة معزولة من البيانات ═══════════ */

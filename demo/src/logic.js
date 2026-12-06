@@ -154,7 +154,7 @@ function createInvoice({ kind, refId, customerId, projectId, sellerId, at, due, 
   return inv;
 }
 
-/* ─── الحسابات المالية: الرصيد = الافتتاحي + الداخل − الخارج ─── */
+/* ─── الحسابات المالية (صندوق/بنك): الرصيد = الافتتاحي + المدين − الدائن ─── */
 function transactions() {
   return cached("txs", () => {
     const t = [];

@@ -107,7 +107,7 @@ function ownerLedger() {
   </div>
   <div class="grid g2" style="margin-top:18px;align-items:start">
     <div class="col" style="gap:18px">
-      <div class="card"><div class="card-h"><h3>الصندوق والبنوك</h3><span class="lg-en">${esc(f.mLabel)} · CASH &amp; BANKS</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${bi("الحساب", "Account")}</th><th>${bi("أول الشهر", "Opening")}</th><th>${bi("داخل", "In")}</th><th>${bi("خارج", "Out")}</th><th>${bi("الرصيد", "Balance")}</th></tr></thead><tbody>${f.accounts
+      <div class="card"><div class="card-h"><h3>الصندوق والبنوك</h3><span class="lg-en">${esc(f.mLabel)} · CASH &amp; BANKS</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${bi("الحساب", "Account")}</th><th>${bi("رصيد أول المدة", "Opening balance")}</th><th>${bi("مدين", "Debit")}</th><th>${bi("دائن", "Credit")}</th><th>${bi("رصيد آخر المدة", "Closing balance")}</th></tr></thead><tbody>${f.accounts
         .map((x) => `<tr class="click" data-go="/accounts"><td>${esc(x.a.name)}</td><td class="num">${money(x.opening)}</td><td class="num">${money(x.inn)}</td><td class="num">${money(x.out)}</td><td class="num"><b>${money(x.bal)}</b></td></tr>`)
         .join("")}</tbody><tfoot><tr><td>الإجمالي</td><td class="num">${money(tot.opening)}</td><td class="num">${money(tot.inn)}</td><td class="num">${money(tot.out)}</td><td class="num">${money(tot.bal)}</td></tr></tfoot></table></div></div>
       <div class="card"><div class="card-h"><h3>تنتظر توقيعك</h3><span class="lg-en">${f.pending.length} مستند</span></div><div class="card-b col" style="gap:0">${

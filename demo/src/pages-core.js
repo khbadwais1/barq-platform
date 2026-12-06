@@ -213,7 +213,7 @@ route("/owner/dashboard", ["*"], () => {
     ${kpi({ label: "الإيرادات (قبل الضريبة)", value: sar(revenue), icon: "trend", cur: revenue, prev: S.invoices.filter((i) => i.status !== "CANCELLED" && inRange(i.at, p.prevFrom, p.prevTo)).reduce((a, i) => a + i.taxable, 0), link: "/invoices", spark: revSeries })}
     ${kpi({ label: "التحصيلات", value: sar(m.collected), icon: "cash", cur: m.collected, prev: m.collectedPrev, link: "/payments", spark: cv, color: "#047857" })}
     ${kpi({ label: "المصروفات المعتمدة", value: sar(m.expenses), icon: "wallet", cur: m.expenses, prev: m.expensesPrev, link: "/expenses", invertGood: true, color: "#d1495b", spark: ev })}
-    ${kpi({ label: "صافي حركة النقد", value: sar(m.cashIn - m.cashOut), icon: "repeat", cur: m.cashIn - m.cashOut, prev: m.cashInPrev - m.cashOutPrev, link: "/accounts", sub: "داخل − خارج الحسابات", color: "#0f9f8f" })}
+    ${kpi({ label: "صافي حركة النقد", value: sar(m.cashIn - m.cashOut), icon: "repeat", cur: m.cashIn - m.cashOut, prev: m.cashInPrev - m.cashOutPrev, link: "/accounts", sub: "المدين − الدائن في الصندوق والبنوك", color: "#0f9f8f" })}
     ${kpi({ label: "الربح التشغيلي التقديري", value: sar(profit), icon: "chart", sub: "تعريفه أسفل اللوحة", color: "#9b5de5" })}
   </div>
   <div class="grid g5" style="margin-top:14px">

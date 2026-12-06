@@ -227,8 +227,8 @@ function txTable(id, rows) {
       { key: "acc", label: "الحساب", text: (t) => accName(t.accountId) },
       { key: "desc", label: "البيان", text: (t) => t.desc },
       { key: "src", label: "المصدر", text: (t) => ({ PAYMENT: "سند قبض", EXPENSE: "مصروف", DEPOSIT: "تأمين" })[t.src] },
-      { key: "in", label: "داخل", value: (t) => (t.dir === "IN" ? t.amount : 0), render: (t) => (t.dir === "IN" ? `<span style="color:var(--green)">${money(t.amount)}</span>` : "") },
-      { key: "out", label: "خارج", value: (t) => (t.dir === "OUT" ? t.amount : 0), render: (t) => (t.dir === "OUT" ? `<span style="color:var(--red)">${money(t.amount)}</span>` : "") },
+      { key: "in", label: "مدين", value: (t) => (t.dir === "IN" ? t.amount : 0), render: (t) => (t.dir === "IN" ? `<span style="color:var(--green)">${money(t.amount)}</span>` : "") },
+      { key: "out", label: "دائن", value: (t) => (t.dir === "OUT" ? t.amount : 0), render: (t) => (t.dir === "OUT" ? `<span style="color:var(--red)">${money(t.amount)}</span>` : "") },
     ],
     rows,
     { sort: "at", rowLink: (t) => (t.src === "PAYMENT" ? "/payments/" + t.ref : t.src === "EXPENSE" ? "/expenses" : "/rentals/" + t.ref), filters: [{ key: "acc", label: "الحساب", options: S.accounts.map((a) => [a.id, a.name]), match: (t, v) => t.accountId === v }, { key: "src", label: "المصدر", options: [["PAYMENT", "قبض"], ["EXPENSE", "مصروف"], ["DEPOSIT", "تأمين"]], match: (t, v) => t.src === v }], footer: (c, data) => (c.key === "in" ? money(data.filter((t) => t.dir === "IN").reduce((a, t) => a + t.amount, 0)) : c.key === "out" ? money(data.filter((t) => t.dir === "OUT").reduce((a, t) => a + t.amount, 0)) : "") },
@@ -244,8 +244,8 @@ route("/accounts/:id", ["accounts"], ({ id }) => {
   <div class="section-title">دفتر الحساب</div>${table("acc-" + id, [
     { key: "at", label: "التاريخ", value: (t) => t.at, render: (t) => `<span class="num">${fmtDT(t.at)}</span>` },
     { key: "desc", label: "البيان", text: (t) => t.desc },
-    { key: "in", label: "داخل", value: (t) => (t.dir === "IN" ? t.amount : 0), render: (t) => (t.dir === "IN" ? money(t.amount) : "") },
-    { key: "out", label: "خارج", value: (t) => (t.dir === "OUT" ? t.amount : 0), render: (t) => (t.dir === "OUT" ? money(t.amount) : "") },
+    { key: "in", label: "مدين", value: (t) => (t.dir === "IN" ? t.amount : 0), render: (t) => (t.dir === "IN" ? money(t.amount) : "") },
+    { key: "out", label: "دائن", value: (t) => (t.dir === "OUT" ? t.amount : 0), render: (t) => (t.dir === "OUT" ? money(t.amount) : "") },
     { key: "bal", label: "الرصيد بعد الحركة", value: (t) => t.bal, render: (t) => `<b>${money(t.bal)}</b>` },
   ], withBal, { sort: "at", rowLink: (t) => (t.src === "PAYMENT" ? "/payments/" + t.ref : t.src === "EXPENSE" ? "/expenses" : "/rentals/" + t.ref) })}`;
 });

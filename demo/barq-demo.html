@@ -1342,7 +1342,7 @@ function createInvoice({ kind, refId, customerId, projectId, sellerId, at, due, 
   return inv;
 }
 
-/* ─── الحسابات المالية: الرصيد = الافتتاحي + الداخل − الخارج ─── */
+/* ─── الحسابات المالية (صندوق/بنك): الرصيد = الافتتاحي + المدين − الدائن ─── */
 function transactions() {
   return cached("txs", () => {
     const t = [];
@@ -4044,7 +4044,7 @@ route("/owner/dashboard", ["*"], () => {
     ${kpi({ label: "الإيرادات (قبل الضريبة)", value: sar(revenue), icon: "trend", cur: revenue, prev: S.invoices.filter((i) => i.status !== "CANCELLED" && inRange(i.at, p.prevFrom, p.prevTo)).reduce((a, i) => a + i.taxable, 0), link: "/invoices", spark: revSeries })}
     ${kpi({ label: "التحصيلات", value: sar(m.collected), icon: "cash", cur: m.collected, prev: m.collectedPrev, link: "/payments", spark: cv, color: "#047857" })}
     ${kpi({ label: "المصروفات المعتمدة", value: sar(m.expenses), icon: "wallet", cur: m.expenses, prev: m.expensesPrev, link: "/expenses", invertGood: true, color: "#d1495b", spark: ev })}
-    ${kpi({ label: "صافي حركة النقد", value: sar(m.cashIn - m.cashOut), icon: "repeat", cur: m.cashIn - m.cashOut, prev: m.cashInPrev - m.cashOutPrev, link: "/accounts", sub: "داخل − خارج الحسابات", color: "#0f9f8f" })}
+    ${kpi({ label: "صافي حركة النقد", value: sar(m.cashIn - m.cashOut), icon: "repeat", cur: m.cashIn - m.cashOut, prev: m.cashInPrev - m.cashOutPrev, link: "/accounts", sub: "المدين − الدائن في الصندوق والبنوك", color: "#0f9f8f" })}
     ${kpi({ label: "الربح التشغيلي التقديري", value: sar(profit), icon: "chart", sub: "تعريفه أسفل اللوحة", color: "#9b5de5" })}
   </div>
   <div class="grid g5" style="margin-top:14px">
@@ -5536,8 +5536,8 @@ function txTable(id, rows) {
       { key: "acc", label: "الحساب", text: (t) => accName(t.accountId) },
       { key: "desc", label: "البيان", text: (t) => t.desc },
       { key: "src", label: "المصدر", text: (t) => ({ PAYMENT: "سند قبض", EXPENSE: "مصروف", DEPOSIT: "تأمين" })[t.src] },
-      { key: "in", label: "داخل", value: (t) => (t.dir === "IN" ? t.amount : 0), render: (t) => (t.dir === "IN" ? `<span style="color:var(--green)">${money(t.amount)}</span>` : "") },
-      { key: "out", label: "خارج", value: (t) => (t.dir === "OUT" ? t.amount : 0), render: (t) => (t.dir === "OUT" ? `<span style="color:var(--red)">${money(t.amount)}</span>` : "") },
+      { key: "in", label: "مدين", value: (t) => (t.dir === "IN" ? t.amount : 0), render: (t) => (t.dir === "IN" ? `<span style="color:var(--green)">${money(t.amount)}</span>` : "") },
+      { key: "out", label: "دائن", value: (t) => (t.dir === "OUT" ? t.amount : 0), render: (t) => (t.dir === "OUT" ? `<span style="color:var(--red)">${money(t.amount)}</span>` : "") },
     ],
     rows,
     { sort: "at", rowLink: (t) => (t.src === "PAYMENT" ? "/payments/" + t.ref : t.src === "EXPENSE" ? "/expenses" : "/rentals/" + t.ref), filters: [{ key: "acc", label: "الحساب", options: S.accounts.map((a) => [a.id, a.name]), match: (t, v) => t.accountId === v }, { key: "src", label: "المصدر", options: [["PAYMENT", "قبض"], ["EXPENSE", "مصروف"], ["DEPOSIT", "تأمين"]], match: (t, v) => t.src === v }], footer: (c, data) => (c.key === "in" ? money(data.filter((t) => t.dir === "IN").reduce((a, t) => a + t.amount, 0)) : c.key === "out" ? money(data.filter((t) => t.dir === "OUT").reduce((a, t) => a + t.amount, 0)) : "") },
@@ -5553,8 +5553,8 @@ route("/accounts/:id", ["accounts"], ({ id }) => {
   <div class="section-title">دفتر الحساب</div>${table("acc-" + id, [
     { key: "at", label: "التاريخ", value: (t) => t.at, render: (t) => `<span class="num">${fmtDT(t.at)}</span>` },
     { key: "desc", label: "البيان", text: (t) => t.desc },
-    { key: "in", label: "داخل", value: (t) => (t.dir === "IN" ? t.amount : 0), render: (t) => (t.dir === "IN" ? money(t.amount) : "") },
-    { key: "out", label: "خارج", value: (t) => (t.dir === "OUT" ? t.amount : 0), render: (t) => (t.dir === "OUT" ? money(t.amount) : "") },
+    { key: "in", label: "مدين", value: (t) => (t.dir === "IN" ? t.amount : 0), render: (t) => (t.dir === "IN" ? money(t.amount) : "") },
+    { key: "out", label: "دائن", value: (t) => (t.dir === "OUT" ? t.amount : 0), render: (t) => (t.dir === "OUT" ? money(t.amount) : "") },
     { key: "bal", label: "الرصيد بعد الحركة", value: (t) => t.bal, render: (t) => `<b>${money(t.bal)}</b>` },
   ], withBal, { sort: "at", rowLink: (t) => (t.src === "PAYMENT" ? "/payments/" + t.ref : t.src === "EXPENSE" ? "/expenses" : "/rentals/" + t.ref) })}`;
 });
@@ -6710,7 +6710,7 @@ route("/cashbook", ["daily"], (_, query) => {
   const tableOf = (b) => {
     const cash = b.a.type === "CASH";
     return `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>${esc(label(b.a))}</h3><span class="chip">${M.key.replace("-", "/")}</span></div>
-    <div class="tbl-wrap"><table class="tbl cashbook"><thead><tr><th style="width:92px">التاريخ</th><th style="width:150px">رقم السند</th><th>البيان</th><th style="width:130px">${cash ? "مدين (داخل)" : "إيداع"}</th><th style="width:130px">${cash ? "دائن (خارج)" : "سحب"}</th><th style="width:140px">الرصيد</th></tr></thead>
+    <div class="tbl-wrap"><table class="tbl cashbook"><thead><tr><th style="width:92px">التاريخ</th><th style="width:150px">رقم السند</th><th>البيان</th><th style="width:130px">مدين</th><th style="width:130px">دائن</th><th style="width:140px">الرصيد</th></tr></thead>
     <tbody><tr style="background:var(--bg-2,#f8fafc)"><td class="num">${fmtDate(M.from)}</td><td></td><td class="bold">رصيد أول الشهر</td><td></td><td></td><td><b>${money(b.open)}</b></td></tr>${b.rows.map((r) => `<tr class="click" data-go="${go(r.t)}"><td class="num">${fmtDate(r.t.at)}</td><td class="num small">${ledgerNo(r.t)}</td><td style="white-space:normal">${esc(ledgerDesc(r.t))}</td><td style="color:var(--green)">${r.t.dir === "IN" ? money(r.t.amount) : ""}</td><td style="color:var(--red)">${r.t.dir === "OUT" ? money(r.t.amount) : ""}</td><td><b>${money(r.bal)}</b></td></tr>`).join("") || `<tr><td colspan="6" class="muted center">لا حركة في هذا الشهر</td></tr>`}</tbody>
     <tfoot><tr><td colspan="3" class="bold">الإجمالي ورصيد آخر الشهر</td><td style="color:var(--green)"><b>${money(b.inn)}</b></td><td style="color:var(--red)"><b>${money(b.out)}</b></td><td><b>${money(b.close)}</b></td></tr></tfoot></table></div></div>`;
   };
@@ -8401,7 +8401,7 @@ function ownerLedger() {
   </div>
   <div class="grid g2" style="margin-top:18px;align-items:start">
     <div class="col" style="gap:18px">
-      <div class="card"><div class="card-h"><h3>الصندوق والبنوك</h3><span class="lg-en">${esc(f.mLabel)} · CASH &amp; BANKS</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${bi("الحساب", "Account")}</th><th>${bi("أول الشهر", "Opening")}</th><th>${bi("داخل", "In")}</th><th>${bi("خارج", "Out")}</th><th>${bi("الرصيد", "Balance")}</th></tr></thead><tbody>${f.accounts
+      <div class="card"><div class="card-h"><h3>الصندوق والبنوك</h3><span class="lg-en">${esc(f.mLabel)} · CASH &amp; BANKS</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${bi("الحساب", "Account")}</th><th>${bi("رصيد أول المدة", "Opening balance")}</th><th>${bi("مدين", "Debit")}</th><th>${bi("دائن", "Credit")}</th><th>${bi("رصيد آخر المدة", "Closing balance")}</th></tr></thead><tbody>${f.accounts
         .map((x) => `<tr class="click" data-go="/accounts"><td>${esc(x.a.name)}</td><td class="num">${money(x.opening)}</td><td class="num">${money(x.inn)}</td><td class="num">${money(x.out)}</td><td class="num"><b>${money(x.bal)}</b></td></tr>`)
         .join("")}</tbody><tfoot><tr><td>الإجمالي</td><td class="num">${money(tot.opening)}</td><td class="num">${money(tot.inn)}</td><td class="num">${money(tot.out)}</td><td class="num">${money(tot.bal)}</td></tr></tfoot></table></div></div>
       <div class="card"><div class="card-h"><h3>تنتظر توقيعك</h3><span class="lg-en">${f.pending.length} مستند</span></div><div class="card-b col" style="gap:0">${
@@ -8924,7 +8924,7 @@ function runAcceptance() {
       const t = transactions().filter((x) => x.accountId === a.id);
       if (accountBalance(a.id) !== a.opening + t.filter((x) => x.dir === "IN").reduce((s, x) => s + x.amount, 0) - t.filter((x) => x.dir === "OUT").reduce((s, x) => s + x.amount, 0)) okAcc = false;
     }
-    check(G10, "رصيد كل حساب = الافتتاحي + الداخل − الخارج", okAcc);
+    check(G10, "رصيد كل حساب = الافتتاحي + المدين − الدائن", okAcc);
     let okPay = S.payments.every((p) => p.amount === p.allocations.reduce((a, x) => a + x.amount, 0));
     check(G10, "مجموع تخصيصات كل سند = مبلغه", okPay);
     let okRent = S.rentals.every((r) => r.lines.every((l, i) => l.delivered - l.returned === lineEvents(r.id, i).reduce((a, e) => a + e.delta, 0)));

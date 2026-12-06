@@ -14,10 +14,10 @@ test("دفتر الصندوق والبنوك بتبويبات وجدول بعر�
   await page.goto("/#/cashbook");
   await expect(page.locator("#cb-sheet .card")).toHaveCount(1);
   await expect(page.locator("#cb-sheet thead")).toContainText("البيان");
-  await expect(page.locator("#cb-sheet thead")).toContainText("مدين (داخل)");
+  await expect(page.locator("#cb-sheet thead")).toContainText("مدين");
   // تبويب البنك
   await page.locator(".seg a", { hasText: "الراجحي" }).click();
-  await expect(page.locator("#cb-sheet thead")).toContainText("إيداع");
+  await expect(page.locator("#cb-sheet thead")).toContainText("دائن");
   await expect(page.locator("#cb-sheet h3")).toContainText("الراجحي");
   // كل الحسابات: جدول لكل حساب
   await page.locator(".seg a", { hasText: "كل الحسابات" }).click();

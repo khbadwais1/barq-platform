@@ -462,7 +462,7 @@ function runAcceptance() {
       const t = transactions().filter((x) => x.accountId === a.id);
       if (accountBalance(a.id) !== a.opening + t.filter((x) => x.dir === "IN").reduce((s, x) => s + x.amount, 0) - t.filter((x) => x.dir === "OUT").reduce((s, x) => s + x.amount, 0)) okAcc = false;
     }
-    check(G10, "رصيد كل حساب = الافتتاحي + الداخل − الخارج", okAcc);
+    check(G10, "رصيد كل حساب = الافتتاحي + المدين − الدائن", okAcc);
     let okPay = S.payments.every((p) => p.amount === p.allocations.reduce((a, x) => a + x.amount, 0));
     check(G10, "مجموع تخصيصات كل سند = مبلغه", okPay);
     let okRent = S.rentals.every((r) => r.lines.every((l, i) => l.delivered - l.returned === lineEvents(r.id, i).reduce((a, e) => a + e.delta, 0)));

@@ -9,7 +9,7 @@
     "lint": "eslint",
     "test": "vitest run && npm run test:demo",
     "test:unit": "vitest run",
-    "test:demo": "cd demo && node build.mjs && node test/smoke.cjs && node test/crawl.cjs && node test/fuzz.cjs 7",
+    "test:demo": "cd demo && node build.mjs && node test/smoke.cjs && node test/crawl.cjs && node test/fuzz.cjs 7 && node test/audit.cjs",
     "typecheck": "tsc --noEmit",
     "db:start": "node scripts/dev-db.mjs",
     "db:migrate": "prisma migrate deploy",

@@ -32,5 +32,5 @@ test("كرت الحديد وكرت الأخشاب بأعمدة الورق، وك
   await page.goto(`/#/print/rn/${ids.rn}`);
   const rn = page.locator(".print-sheet").last();
   await expect(rn).toContainText("كشف دخول اخشاب");
-  for (const h of ["إجمالي القصير", "إجمالي الطويل", "ملخص إجماليات", "٥٠ سم", "شراء", "إيجار"]) await expect(rn).toContainText(h);
+  for (const h of ["إجمالي القصير", "إجمالي الطويل", "ملخص إجماليات", "50 سم", "شراء", "إيجار"]) await expect(rn).toContainText(h);
 });

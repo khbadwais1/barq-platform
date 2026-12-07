@@ -307,6 +307,7 @@ function navItems(u) {
   add("المالية", "/cashbook", "layers", "دفتر الصندوق والبنوك", can(u, "daily"));
   add("المحاسبة", "/ledger", "doc", "القيود اليومية", can(u, "ledger"));
   add("المحاسبة", "/coa", "layers", "دليل الحسابات", can(u, "ledger"));
+  add("المحاسبة", "/coa-tree", "tree", "الشجرة المحاسبية", can(u, "ledger"));
   add("المحاسبة", "/gl", "history", "دفتر الأستاذ", can(u, "ledger"));
   add("المحاسبة", "/trial", "pie", "ميزان المراجعة", can(u, "ledger"));
   add("المحاسبة", "/statements", "chart", "القوائم المالية", can(u, "ledger"));

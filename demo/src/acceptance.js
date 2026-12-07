@@ -39,9 +39,9 @@ function runAcceptance() {
       bank0 = accountBalance("a-rajhi");
     const bal0 = customerSummary(cust.id).balance;
 
-    /* ١. بيع آجل 3 × 100 */
+    /* 1. بيع آجل 3 × 100 */
     // قواعد الأعمال: BR-001 BR-005
-    const G1 = "١. بيع آجل وتحصيل على دفعتين (الرقم المرجعي 345)";
+    const G1 = "1. بيع آجل وتحصيل على دفعتين (الرقم المرجعي 345)";
     check(G1, "الرصيد الابتدائي للإطار 20", bal(frame.id, "w1").AVAILABLE === 20, `المتاح ${bal(frame.id, "w1").AVAILABLE}`);
     const r1 = createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: frame.id, count: 3, price: 10000 }], docDisc: 0, term: "CREDIT", idemKey: "acc-sale-1" }, s1);
     docs.push(["بيع", r1.sale.no], ["فاتورة", r1.invoice.no], ["سند استلام (بيع)", r1.dn.no]);
@@ -61,9 +61,9 @@ function runAcceptance() {
     check(G1, "البحث باسم المندوب «المندوب 3» يجد السند ولا يخلطه بـ«المندوب 4»", S.payments.filter((p) => normText(p.repName).includes(normText("المندوب 3"))).some((p) => p.id === p1.id) && !S.payments.filter((p) => normText(p.repName).includes(normText("المندوب 4"))).some((p) => p.id === p1.id));
     check(G1, "اسم المندوب محفوظ في السند وقت الإصدار", p1.repName === "المندوب 3");
 
-    /* ٢. خصم 20 */
+    /* 2. خصم 20 */
     // قواعد الأعمال: BR-001 BR-006
-    const G2 = "٢. الخصم والموافقة";
+    const G2 = "2. الخصم والموافقة";
     const t = saleTotals([{ pid: frame.id, count: 3, price: 10000 }], 2000, 15);
     check(G2, "خصم 20: الوعاء 280 والضريبة 42 والإجمالي 322", t.taxable === 28000 && t.vat === 4200 && t.total === 32200, `${t.taxable / 100} / ${t.vat / 100} / ${t.total / 100}`);
     const stockBefore = bal(frame.id, "w1").AVAILABLE;
@@ -75,9 +75,9 @@ function runAcceptance() {
     check(G2, "بعد اعتماد المالك: فاتورة 322 وخصم المخزون", byId(S.invoices, r2.sale.invoiceId)?.total === 32200 && bal(frame.id, "w1").AVAILABLE === stockBefore - 3);
     check(G2, "إعادة الاعتماد مرة ثانية مرفوضة", !!expectErr(() => decideApproval(ap.id, "APPROVED", "", owner)));
 
-    /* ٣. الحماية */
+    /* 3. الحماية */
     // قواعد الأعمال: BR-002 BR-003 BR-004 BR-008 BR-021
-    const G3 = "٣. الحماية: النقص، التكرار، التزامن، الصلاحيات";
+    const G3 = "3. الحماية: النقص، التكرار، التزامن، الصلاحيات";
     check(G3, "بيع كمية أكبر من المتاح مرفوض", !!expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: frame.id, count: 50, price: 10000 }], term: "CREDIT", idemKey: "acc-x1" }, s1)));
     const nSales = S.sales.length;
     const a1 = createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: frame.id, count: 1, price: 10000 }], term: "CREDIT", idemKey: "acc-dup" }, s1);
@@ -95,17 +95,17 @@ function runAcceptance() {
     const e8 = expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: dual.id, count: 8 }], term: "CREDIT" }, s1));
     check(G3, "صنف متاحه 5 في أ و10 في ب: بيع 8 من أ مرفوض مع اقتراح ب", !!e8 && e8.includes("مستودع ب"), e8 || "");
 
-    /* ٤. السعر */
+    /* 4. السعر */
     // قواعد الأعمال: BR-007
-    const G4 = "٤. تغيير السعر لا يمس المستندات السابقة";
+    const G4 = "4. تغيير السعر لا يمس المستندات السابقة";
     frame.price = 11000;
     check(G4, "الفاتورة الأولى بقيت على 100", r1.invoice.items[0].price === 10000);
     check(G4, "البيع الجديد يقترح 110", frame.price === 11000);
     frame.price = 10000;
 
-    /* ٥. الإيجار 138 */
+    /* 5. الإيجار 138 */
     // قواعد الأعمال: BR-003 BR-010 BR-011 BR-012
-    const G5 = "٥. عقد إيجار 4 × 10 × 3 أيام (الرقم المرجعي 138)";
+    const G5 = "5. عقد إيجار 4 × 10 × 3 أيام (الرقم المرجعي 138)";
     const day0 = dayNo(Date.now()) - 3;
     const rr = createRental({ customerId: cust.id, projectId: pB.id, wh: "w1", basis: "DAILY", periods: 3, mode: "FIXED", lines: [{ pid: mach.id, qty: 4, rate: 1000 }], at: dayStart(day0) + 9 * 3600000, start: dayStart(day0), idemKey: "acc-rent" }, s1);
     docs.push(["عقد إيجار", rr.rental.no], ["فاتورة الإيجار", rr.invoice.no]);
@@ -127,9 +127,9 @@ function runAcceptance() {
     check(G5, "تحصيل الإيجار يحدّث الفاتورة ورصيد العقد المالي", invStatus(rr.invoice) === "PAID" && rentalInvoiced(rr.rental) - S.invoices.filter((i) => i.refId === rr.rental.id).reduce((a, i) => a + invPaid(i), 0) === 0);
     check(G5, "لا قيمة إضافية لأن الرد تم خلال المدة", rentalUnbilled(rr.rental).gross === 0);
 
-    /* ٦. مشروعان */
+    /* 6. مشروعان */
     // قواعد الأعمال: BR-011
-    const G6 = "٦. مشروعان لنفس العميل ونفس الصنف دون اختلاط";
+    const G6 = "6. مشروعان لنفس العميل ونفس الصنف دون اختلاط";
     const q3 = S.products.find((p) => p.family === "قائم" && p.len === 3);
     const cA = custodyRows(cust.id, pA.id).filter((r) => r.pid === q3.id).reduce((a, r) => a + r.onSite, 0);
     const cAll = custodyRows(cust.id).filter((r) => r.pid === q3.id).reduce((a, r) => a + r.onSite, 0);
@@ -144,9 +144,9 @@ function runAcceptance() {
     check(G6, "سندات مشروع لا تظهر في المشروع الآخر", customerDocuments(cust.id, pA.id).every((d) => d.projectId === pA.id) && customerDocuments(cust.id, pB.id).every((d) => d.projectId === pB.id));
     check(G6, "مستندات عميل لا تظهر في ملف عميل آخر", customerDocuments(S.customers[1].id).every((d) => byId(S.sales, d.id)?.customerId !== cust.id && byId(S.payments, d.id)?.customerId !== cust.id));
 
-    /* ٧. البحث */
+    /* 7. البحث */
     // قواعد الأعمال: BR-020
-    const G7 = "٧. البحث بالمفاتيح الخمسة";
+    const G7 = "7. البحث بالمفاتيح الخمسة";
     const comp = S.customers.find((c) => c.type === "COMPANY" && c.cr);
     const ind = S.customers.find((c) => c.nationalId);
     const iq = S.customers.find((c) => c.iqama);
@@ -159,9 +159,9 @@ function runAcceptance() {
     check(G7, "الإقامة", found(iq.iqama, iq), iq.iqama);
     check(G7, "لا تُملأ حقول غير منطبقة (منشأة بلا هوية، فرد بلا سجل)", !comp.nationalId && !comp.iqama && !ind.cr);
 
-    /* ٨. المصروف */
+    /* 8. المصروف */
     // قواعد الأعمال: BR-040
-    const G8 = "٨. المصروفات وحد الاعتماد 5,000";
+    const G8 = "8. المصروفات وحد الاعتماد 5,000";
     const c0 = accountBalance("a-cash");
     const e1 = createExpense({ cat: "إعاشة وطعام", amount: 499999, accountId: "a-cash", idemKey: "acc-e1" }, fin).expense;
     check(G8, "4,999.99 يُرحّل مباشرة", e1.status === "APPROVED" && accountBalance("a-cash") === c0 - 499999);
@@ -177,18 +177,18 @@ function runAcceptance() {
     decideApproval(ap2.id, "REJECTED", "غير ضروري", owner);
     check(G8, "رفض مصروف يترك الحساب دون خصم ويحفظ السبب", accountBalance("a-cash") === c1 - 750000 && e2.reason === "غير ضروري" && e2.reviewedBy === owner.id);
 
-    /* ٩. سند لأمر */
+    /* 9. سند لأمر */
     // قواعد الأعمال: BR-022
-    const G9 = "٩. سند لأمر";
+    const G9 = "9. سند لأمر";
     const cc = accountBalance("a-cash");
     S.promissory.push({ id: "pn-acc", no: "PN-TEST", customerId: cust.id, projectId: pA.id, amount: 100000, at: Date.now(), due: null, status: "ACTIVE", by: fin.id });
     VER++;
     check(G9, "إصدار سند لأمر 1,000 لا يغيّر الصندوق", accountBalance("a-cash") === cc);
     check(G9, "يظهر في بروفايل المشروع الصحيح فقط", customerDocuments(cust.id, pA.id).some((d) => d.id === "pn-acc") && !customerDocuments(cust.id, pB.id).some((d) => d.id === "pn-acc"));
 
-    /* ١١. مطابقة كشف «محمد» من ملفات المؤسسة */
+    /* 11. مطابقة كشف «محمد» من ملفات المؤسسة */
     // قواعد الأعمال: BR-015
-    const G11 = "١١. فاتورة إيجارات الفترة بطريقة المؤسسة (كشف محمد)";
+    const G11 = "11. فاتورة إيجارات الفترة بطريقة المؤسسة (كشف محمد)";
     const moh = S.customers.find((c) => c.name === "محمد");
     const rMoh = S.rentals.find((r) => r.customerId === moh.id);
     const t0 = Math.min(...S.movements.filter((m) => m.rentalId === rMoh.id && m.type === "RENTAL_OUT").map((m) => dayNo(m.at)));
@@ -205,9 +205,9 @@ function runAcceptance() {
     const bills = S.rentals.filter((r) => r.customerId === moh.id).map((r) => billRental(r.id, fin, t0 + 119));
     check(G11, "إصدار الفاتورة ثم إعادة الحساب لنفس الفترة ⇐ لا شيء غير مفوتر", bills[0].taxable === 1690250 && rentalPeriodRows(moh.id, null, t0, t0 + 118).length === 0);
 
-    /* ١٢. الإلغاء والإغلاق وحماية الصندوق */
+    /* 12. الإلغاء والإغلاق وحماية الصندوق */
     // قواعد الأعمال: BR-013 BR-041 BR-042 BR-043
-    const G12 = "١٢. إلغاء البيع، إغلاق العقد وإلغاؤه، وحماية الصندوق";
+    const G12 = "12. إلغاء البيع، إغلاق العقد وإلغاؤه، وحماية الصندوق";
     const fr2 = S.products.find((p) => p.testTag === "TEST_FRAME");
     const av0 = bal(fr2.id, "w1").AVAILABLE;
     const cs1 = createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: fr2.id, count: 2, price: 10000 }], term: "CREDIT", idemKey: "acc-cancel-sale" }, s1);
@@ -228,9 +228,9 @@ function runAcceptance() {
     check(G12, "الكفيل الغارم: الهوية بلا اسم مرفوضة، والصيغ العربية و+966 تُوحَّد، والهوية القصيرة مرفوضة", !!expectErr(() => updateGuarantor(cust.id, { guarantorId: "1023456789" }, s1)) && updateGuarantor(cust.id, { guarantor: "كفيل", guarantorId: "١٠٢٣٤٥٦٧٨٩", guarantorMobile: "+966 55 123 4567" }, s1).guarantorMobile === "0551234567" && !!expectErr(() => updateGuarantor(cust.id, { guarantor: "كفيل", guarantorId: "12345" }, s1)));
     check(G12, "الصندوق لا يصرف أكثر من رصيده (يُرفض الاعتماد)", big.status === "PENDING" && !!expectErr(() => decideApproval(S.approvals.find((x) => x.entityId === big.id).id, "APPROVED", "", owner)) && accountBalance("a-cash") >= 0);
 
-    /* ١٣. الأدوات المساعدة */
+    /* 13. الأدوات المساعدة */
     // قواعد الأعمال: BR-015 BR-044
-    const G13 = "١٣. الأدوات المساعدة (الحاسبة، حاسبة الإيجار، التاريخ، واتساب)";
+    const G13 = "13. الأدوات المساعدة (الحاسبة، حاسبة الإيجار، التاريخ، واتساب)";
     check(G13, "الحاسبة: 3 × 100 + 15% = 345 وتقبل الأرقام العربية", calcEval("3 × 100 + 15%") === 345 && calcEval("٢+٣×٤") === 14 && calcEval("(10+5)÷3") === 5);
     check(G13, "الحاسبة ترفض الصيغة الخاطئة والقسمة على صفر", !!expectErr2(() => calcEval("2+*3")) && !!expectErr2(() => calcEval("5÷0")));
     const qq = quickRentalQuote(125, 900, 119, 15);
@@ -244,9 +244,9 @@ function runAcceptance() {
     check(G13, "رسالة واتساب للفاتورة تحمل المتبقي الصحيح ورقمها", msgInvoice(invW).includes(nf2.format(invRemaining(invW) / 100)) && msgInvoice(invW).includes(invW.no));
     check(G13, "التفقيط: 16,902.50", tafqeet(1690250).includes("ستة عشر ألف") && tafqeet(1690250).includes("خمسون هللة"));
 
-    /* ١٥. القيود المحاسبية */
+    /* 15. القيود المحاسبية */
     // قواعد الأعمال: BR-046 BR-047 BR-048
-    const G15 = "١٥. القيود المحاسبية وميزان المراجعة";
+    const G15 = "15. القيود المحاسبية وميزان المراجعة";
     check(G15, "كل القيود التلقائية متوازنة (المدين = الدائن)", journal().every(isBalanced), `${journal().length} قيد`);
     check(G15, "القيود تطابق الدفاتر: الصندوق والبنوك، الذمم، الضريبة، التأمينات، المخزون", ledgerReconcile().length === 0, ledgerReconcile().join(" | "));
     const je345 = journal().find((e) => e.no === "JE-" + r1.invoice.no);
@@ -272,9 +272,9 @@ function runAcceptance() {
     check(G15, "دفتر الأستاذ: رصيد آخر المدة للصندوق = رصيده في الدفتر، والرصيد المتحرك يبدأ من رصيد أول المدة", glc.close === accountBalance("a-cash") && glh.open === accountBalance("a-cash", mid) && glh.close === glh.open + glh.dr - glh.cr, `${(glc.close / 100).toFixed(2)}`);
     docs.push(["قيد يدوي", jvF.no]);
 
-    /* ١٦. القوائم المالية والإقفال والأستاذ المساعد ومراكز التكلفة */
+    /* 16. القوائم المالية والإقفال والأستاذ المساعد ومراكز التكلفة */
     // قواعد الأعمال: BR-049 BR-050 BR-051
-    const G16 = "١٦. القوائم المالية، إقفال الفترات، الأستاذ المساعد، مراكز التكلفة";
+    const G16 = "16. القوائم المالية، إقفال الفترات، الأستاذ المساعد، مراكز التكلفة";
     const pFrom = Date.now() - 60 * DAY,
       pTo = dayStart(dayNo(Date.now()) + 1);
     const isx = incomeStatement(pFrom, pTo);
@@ -295,9 +295,9 @@ function runAcceptance() {
     const payToday = recordPayment({ customerId: invOpen.customerId, allocations: [{ invoiceId: invOpen.id, amount: 100 }], method: "CASH", accountId: "a-cash", idemKey: "acc-after-close" }, fin);
     check(G16, "عمليات اليوم مسموحة بعد الإقفال، وإعادة الفتح تحتاج سببًا وتُسجَّل", !!payToday && !!expectErr(() => reopenPeriod("", U("sulaiman"))) && reopenPeriod("تصحيح اختبار", U("sulaiman")) === null && S.audit.some((a) => a.action === "PERIOD_REOPEN"));
 
-    /* ١٧. المخزون كما في تاريخ */
+    /* 17. المخزون كما في تاريخ */
     // قواعد الأعمال: BR-052
-    const G17 = "١٧. المخزون كما في تاريخ (داخل المستودع / بره عند العملاء)";
+    const G17 = "17. المخزون كما في تاريخ (داخل المستودع / بره عند العملاء)";
     const nowAll = balancesAsOf(Infinity);
     check(G17, "العدد الكلي والمؤجر وعرض «كما في تاريخ» للمالك والمالية فقط", can(owner, "stock.report") && can(fin, "stock.report") && !can(s1, "stock.report") && !can(yard, "stock.report"));
     check(G17, "رصيد «كما في اليوم» من الدفتر = الرصيد الحالي لكل صنف", S.products.every((p) => STATES.every((k) => (nowAll[p.id]?.[k] || 0) === balAll(p.id)[k])));
@@ -311,9 +311,9 @@ function runAcceptance() {
     const custodyPast = S.movements.filter((m) => m.at < pastDay && m.rentalId && (m.to === "RENTED" || m.from === "RENTED")).reduce((s, m) => s + (m.to === "RENTED" ? m.qty : 0) - (m.from === "RENTED" ? m.qty : 0), 0);
     check(G17, "«بره» قبل 30 يومًا = مجموع العهد عند العملاء في ذلك اليوم", rentedPast === custodyPast && rentedPast >= 0, `${rentedPast} قطعة`);
 
-    /* ١٨. النماذج الورقية: كرت الحديد وكرت الأخشاب وكشف دخول الأخشاب */
+    /* 18. النماذج الورقية: كرت الحديد وكرت الأخشاب وكشف دخول الأخشاب */
     // قواعد الأعمال: BR-053
-    const G18 = "١٨. كروت الحساب وكشف الدخول كما في الورق";
+    const G18 = "18. كروت الحساب وكشف الدخول كما في الورق";
     let okSplit = true, okPieces = true;
     for (const c of S.customers) {
       const st = paperCardRows(c.id, null, "steel"), tb = paperCardRows(c.id, null, "timber");
@@ -337,9 +337,9 @@ function runAcceptance() {
     const rnT = S.returns.find((x) => x.lines.some((l) => isTimber(l.pid)));
     check(G18, "كشف الدخول الذي فيه أخشاب يُطبع على نموذج «كشف دخول اخشاب»", !!rnT && timberReturnSheet(rnT, byId(S.customers, rnT.customerId), byId(S.rentals, rnT.rentalId)).includes("إجمالي الطويل"));
 
-    /* ١٩. الفوترة الإلكترونية — المرحلة الثانية (CR-013) */
+    /* 19. الفوترة الإلكترونية — المرحلة الثانية (CR-013) */
     // قواعد الأعمال: BR-054
-    const G19 = "١٩. الفوترة الإلكترونية: الاعتماد قبل التسليم، الإبلاغ، الإشعار الدائن";
+    const G19 = "19. الفوترة الإلكترونية: الاعتماد قبل التسليم، الإبلاغ، الإشعار الدائن";
     const zProj = (c) => S.projects.find((p) => p.customerId === c.id)?.id;
     // صفحة الطباعة نفسها (كما يفتحها المستخدم) ترفض الضريبية غير المعتمدة
     const route_print_blocked = (inv) => {
@@ -390,9 +390,9 @@ function runAcceptance() {
     check(G19, "ترقية بيانات الإصدار 7: الفواتير السابقة «قبل الربط»، والملغاة تأخذ إشعارًا دائنًا، والمبالغ لا تتغير", zM8.version === 8 && zM8.invoices.every((i) => i.zatca?.status === "PRE" && i.form) && zM8.creditNotes.length === zCancelled && zM8.invoices.reduce((a, i) => a + i.total, 0) === zTotals7, `${zCancelled} إشعار`);
     docs.push(["إشعار دائن", zCn.no]);
 
-    /* ٢٠. إضافة كمية على عقد قائم لنفس المشروع (CR-015) */
+    /* 20. إضافة كمية على عقد قائم لنفس المشروع (CR-015) */
     // قواعد الأعمال: BR-055
-    const G20 = "٢٠. إضافة كمية على نفس العقد، والرد يُغلق الإضافة أولًا";
+    const G20 = "20. إضافة كمية على نفس العقد، والرد يُغلق الإضافة أولًا";
     const aDay = dayNo(Date.now());
     const aAt = (d, h = 10) => dayStart(aDay + d) + h * 3600000;
     const aProd = S.products.find((x) => !x.testTag && x.rentM > 0 && bal(x.id, "w1").AVAILABLE >= 400);
@@ -426,9 +426,9 @@ function runAcceptance() {
     check(G20, "عهدة المشروع = مجموع ما بالموقع من كل البنود (لا قطعة تضيع بين الأصل والإضافات)", custodyRows(aCust.id, aProj).find((x) => x.pid === aProd.id).onSite >= ar0.lines.reduce((a, l) => a + l.delivered - l.returned, 0));
     docs.push(["عقد بإضافات", ar0.no]);
 
-    /* ١٤. النسخ الاحتياطي والاستعادة */
+    /* 14. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
-    const G14 = "١٤. النسخ الاحتياطي والاستعادة";
+    const G14 = "14. النسخ الاحتياطي والاستعادة";
     const snap = () => JSON.stringify({ acc: S.accounts.map((a) => accountBalance(a.id)), cus: S.customers.map((c) => customerSummary(c.id).balance), inv: S.invoices.map((i) => invRemaining(i)), stock: S.products.map((p) => S.warehouses.map((w) => bal(p.id, w.id))), n: BACKUP_TABLES.map((k) => S[k].length) });
     const fileText = backupFileText();
     const before = snap();
@@ -451,9 +451,9 @@ function runAcceptance() {
       check(G14, "ملف Excel حقيقي (xlsx) بورقة لكل جدول، وعدد صفوف العملاء صحيح", x[0] === 0x50 && x[1] === 0x4b && sheets.length === 10 && sheets[0].rows.length === S.customers.length + 1, `${sheets.length} أوراق`);
     }
 
-    /* ١٠. المطابقة */
+    /* 10. المطابقة */
     // قواعد الأعمال: BR-005
-    const G10 = "١٠. المطابقة بين الدفاتر";
+    const G10 = "10. المطابقة بين الدفاتر";
     let okInv = true;
     for (const i of S.invoices) if (i.status !== "CANCELLED" && i.total !== invPaid(i) + invRemaining(i)) okInv = false;
     check(G10, "كل فاتورة: الإجمالي = المدفوع المخصص + المتبقي (الملغاة: صفر بإشعار دائن)", okInv, `${S.invoices.length} فاتورة`);
@@ -494,7 +494,7 @@ route("/acceptance", [], () => {
   <div class="section-title">جرّب المسار الأهم يدويًا (من نافذتين)</div>
   <div class="card card-b"><ol style="line-height:2.1;margin:0;padding-right:20px">
     <li>افتح هذا الملف في <b>نافذتين</b>. في الأولى ادخل بـ <span class="num">seller1</span> وفي الثانية بـ <span class="num">finance</span>. (للتبديل استخدم قائمة المستخدم ← تبديل المستخدم.)</li>
-    <li>البائع: <b>بيع جديد</b> ← ابحث عن العميل بـ <span class="num">٠٥٠١٢٣٤٥٦٧</span> ← اختر مشروع «المستودع» ← أضف 3 × «إطار سقالة 1.7م» ← آجل ← تأكيد البيع. لاحظ الفاتورة 345.00.</li>
+    <li>البائع: <b>بيع جديد</b> ← ابحث عن العميل بـ <span class="num">0501234567</span> ← اختر مشروع «المستودع» ← أضف 3 × «إطار سقالة 1.7م» ← آجل ← تأكيد البيع. لاحظ الفاتورة 345.00.</li>
     <li>المالية (النافذة الثانية): تظهر الفاتورة الجديدة في «فواتير تحتاج متابعة» تلقائيًا ← تحصيل 100 نقدًا باسم المندوب ← ثم 245 تحويل إلى «الراجحي - خاص».</li>
     <li>تحقق: الصندوق +100، البنك +245، الفاتورة مدفوعة، ذمة العميل نقصت، لوحة البائع «المحصّل من عملياتي» زادت، المخزون 17.</li>
     <li>افتح بروفايل «مؤسسة الأفق للمقاولات»: اضغط مشروع «المستودع» ثم «المجمع» وقارن القطع بالعهدة والمبالغ لكل مشروع، وافتح أي سند واطبعه.</li>

@@ -59,6 +59,10 @@ for (const u of S.users) {
       const m = h.match(/.{0,60}(الصفحة غير موجودة|undefined|NaN|\[object Object\]).{0,60}/);
       problems.push(`[${u.username}] ${p} → contains "${m ? m[0].replace(/<[^>]+>/g, " ") : "?"}"`);
     }
+    // قرار خالد 2026-12-07: كل الأرقام إنجليزية — أي رقم عربي هندي ظاهر في الصفحة مشكلة (الإدخال بالعربي يبقى مقبولًا ويُحوَّل)
+    const visible = h.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ");
+    const ad = visible.match(/.{0,40}[\u0660-\u0669\u06F0-\u06F9].{0,40}/);
+    if (ad) problems.push(`[${u.username}] ${p} → Arabic-Indic digits: "${ad[0].trim()}"`);
     for (const m of h.matchAll(/href="(#\/[^"]*)"/g)) queue.push(m[1]);
     for (const m of h.matchAll(/data-go="([^"]*)"/g)) queue.push(m[1].startsWith("/") || m[1].startsWith("#") ? m[1] : "/" + m[1]);
     for (const m of h.matchAll(/data-act(?:-input|-change)?="([^"]+)"/g)) actsSeen.add(m[1]);

@@ -22,7 +22,7 @@ function customerPicker(stateObj, prefix) {
   const q = stateObj.cq || "";
   const res = q.trim().length >= 2 ? searchCustomers(q).slice(0, 8) : [];
   return `<div class="card card-b"><div class="field"><label>العميل * <span class="faint xs">ابحث بالاسم أو العلامة التجارية أو الجوال أو الهوية أو الإقامة أو السجل التجاري — تقبل الأرقام العربية</span></label>
-    <div class="search" style="max-width:none"><input class="input" id="${prefix}-cq" placeholder="مثال: 0501234567 أو ٠٥٠١٢٣٤٥٦٧ أو الأفق" value="${esc(q)}" data-act-input="${prefix}Cq" autocomplete="off">${ic("search")}</div></div>
+    <div class="search" style="max-width:none"><input class="input" id="${prefix}-cq" placeholder="مثال: 0501234567 أو الأفق" value="${esc(q)}" data-act-input="${prefix}Cq" autocomplete="off">${ic("search")}</div></div>
     ${res.length ? `<div class="col" style="margin-top:8px;gap:4px">${res.map(({ customer: c, key }) => {
       const full = canSeeCustomer(u, c);
       return `<button class="btn" style="justify-content:space-between;height:auto;padding:8px 12px" data-act="${prefix}PickCustomer" data-c="${c.id}"><span class="col" style="gap:0;align-items:flex-start"><b>${esc(full ? c.name : c.name.split(" ")[0] + " •••")}</b><span class="xs muted">${c.code} · ${full ? `<span class="num">${c.mobile}</span>` : "مسجل لدى بائع آخر — يُعرض الحد الأدنى من البيانات"}</span></span><span class="chip">طابق: ${key}</span></button>`;

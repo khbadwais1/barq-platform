@@ -7,6 +7,15 @@
 const ACC_TYPE = { ASSET: "الأصول", LIABILITY: "الخصوم", EQUITY: "حقوق الملكية", REVENUE: "الإيرادات", EXPENSE: "المصروفات" };
 const ACC_TYPE_DIGIT = { ASSET: "1", LIABILITY: "2", EQUITY: "3", REVENUE: "4", EXPENSE: "5" };
 const DEBIT_NATURE = new Set(["ASSET", "EXPENSE"]);
+/** أقسام الشجرة المحاسبية: المستوى الأول رقم واحد، والثاني رقمان (والحسابات تحتها بأربعة) */
+const COA_GROUPS = {
+  11: "النقدية وما في حكمها", 12: "الذمم المدينة", 13: "المخزون", 14: "الأصول الثابتة", 19: "أصول أخرى",
+  21: "تأمينات العملاء", 22: "الضرائب المستحقة", 23: "الدائنون والمستحقات", 24: "القروض", 29: "خصوم أخرى",
+  31: "رأس المال", 32: "جاري المالك", 39: "حقوق ملكية أخرى",
+  41: "إيرادات المبيعات", 42: "إيرادات التأجير", 43: "إيرادات الرسوم والأخرى", 49: "إيرادات أخرى",
+  51: "تكلفة المبيعات", 52: "المصروفات التشغيلية", 53: "المصروفات الإدارية", 59: "الفروقات والتسويات",
+};
+const COA_SUB = { 1101: "الصناديق", 1102: "البنوك" };
 /* حسابات رقابية: لا تتحرك إلا من العمليات نفسها، والقيد اليدوي عليها ممنوع حتى تبقى مطابقة للدفاتر */
 const CONTROL_CODES = new Set(["1201", "1301", "2101", "2201"]);
 const isControl = (code) => CONTROL_CODES.has(code) || code.startsWith("1101-") || code.startsWith("1102-");
@@ -233,11 +242,26 @@ function addLedgerAccount(input, actor) {
   if (actor.role !== "OWNER") throw new DomainError("إضافة الحسابات للمالك فقط");
   const name = (input.name || "").trim();
   if (!name) throw new DomainError("اكتب اسم الحساب");
+  // إضافة تحت قسم فرعي في الشجرة: النوع من رقم القسم، والرقم = القسم + 51..99
+  if (input.group) {
+    if (!COA_GROUPS[input.group] || input.group.length !== 2) throw new DomainError("القسم غير موجود");
+    input.type = Object.keys(ACC_TYPE_DIGIT).find((t) => ACC_TYPE_DIGIT[t] === input.group[0]);
+  }
   if (!ACC_TYPE[input.type]) throw new DomainError("اختر نوع الحساب");
   if (chartOfAccounts().some((a) => a.name === name)) throw new DomainError("يوجد حساب بنفس الاسم");
-  const prefix = ACC_TYPE_DIGIT[input.type] + "9";
-  const n = S.ledger.accounts.filter((a) => a.code.startsWith(prefix)).length + 1;
-  const a = { code: prefix + String(n).padStart(2, "0"), name, type: input.type };
+  let code;
+  if (input.group) {
+    const used = new Set(chartOfAccounts().map((a) => a.code));
+    let k = 51;
+    while (used.has(input.group + k) && k < 99) k++;
+    if (used.has(input.group + k)) throw new DomainError("امتلأ هذا القسم — أضف الحساب في قسم آخر");
+    code = input.group + k;
+  } else {
+    const prefix = ACC_TYPE_DIGIT[input.type] + "9";
+    const n = S.ledger.accounts.filter((a) => a.code.startsWith(prefix)).length + 1;
+    code = prefix + String(n).padStart(2, "0");
+  }
+  const a = { code, name, type: input.type };
   S.ledger.accounts.push(a);
   audit(actor, "ACCOUNT_CREATE", "LedgerAccount", a.code, null, a);
   touch();
@@ -277,17 +301,40 @@ ACTIONS.ledgerXlsx = () => ledgerXlsx("القيود اليومية", [["التا
 
 route("/ledger/new", ["ledger"], () => {
   const f = (UI.jv ||= { at: isoDay(Date.now()), memo: "", lines: [{ acc: "", dr: 0, cr: 0 }, { acc: "", dr: 0, cr: 0 }], key: uid("jvk") });
-  const accs = chartOfAccounts().filter((a) => !isControl(a.code));
   const dr = f.lines.reduce((s, l) => s + (l.dr || 0), 0),
     cr = f.lines.reduce((s, l) => s + (l.cr || 0), 0);
-  const opts = (sel) => `<option value="">— اختر الحساب —</option>${Object.keys(ACC_TYPE).map((t) => `<optgroup label="${ACC_TYPE[t]}">${accs.filter((a) => a.type === t).map((a) => `<option value="${a.code}" ${a.code === sel ? "selected" : ""}>${a.code} ${esc(a.name)}</option>`).join("")}</optgroup>`).join("")}`;
+  const opts = (sel) => jvAccOptions(sel, "");
   return `${pageHead("قيد يومية يدوي", ME.role === "OWNER" ? "يُرحّل مباشرة باعتمادك" : "يُرسل لاعتماد المالك قبل الترحيل", "", `<a href="#/ledger">القيود اليومية</a>`)}
   <div class="card card-b"><div class="form-grid"><div class="field"><label>التاريخ</label><input type="date" class="input" value="${f.at}" max="${isoDay(Date.now())}" data-act-change="jvSet" data-k="at"></div><div class="field" style="grid-column:span 2"><label>البيان</label><input class="input" id="jv-memo" value="${esc(f.memo)}" placeholder="مثال: إهلاك المعدات لشهر نوفمبر" data-act-input="jvSet" data-k="memo"></div></div>
-  <div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th>المشروع (اختياري)</th><th>ملاحظة</th><th></th></tr></thead><tbody>${f.lines.map((l, i) => `<tr><td><select class="select" data-act-change="jvLine" data-i="${i}" data-k="acc">${opts(l.acc)}</select></td><td><input class="input num" id="jv-dr-${i}" value="${l.dr ? l.dr / 100 : ""}" placeholder="0.00" data-act-input="jvLine" data-i="${i}" data-k="dr"></td><td><input class="input num" id="jv-cr-${i}" value="${l.cr ? l.cr / 100 : ""}" placeholder="0.00" data-act-input="jvLine" data-i="${i}" data-k="cr"></td><td><select class="select" data-act-change="jvLine" data-i="${i}" data-k="pj"><option value="">— بلا مشروع —</option>${S.customers.filter((c) => S.projects.some((p) => p.customerId === c.id)).map((c) => `<optgroup label="${esc(c.name)}">${S.projects.filter((p) => p.customerId === c.id).map((p) => `<option value="${p.id}" ${p.id === l.pj ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>`).join("")}</select></td><td><input class="input" value="${esc(l.note || "")}" data-act-input="jvLine" data-i="${i}" data-k="note"></td><td>${f.lines.length > 2 ? `<button class="icon-btn" data-act="jvDel" data-i="${i}" aria-label="حذف السطر">${ic("x")}</button>` : ""}</td></tr>`).join("")}</tbody>
+  <div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th>المشروع (اختياري)</th><th>ملاحظة</th><th></th></tr></thead><tbody>${f.lines.map((l, i) => `<tr><td><input class="input jv-find" id="jv-find-${i}" placeholder="ابحث باسم الحساب أو رقمه…" autocomplete="off" data-act-input="jvFind" data-i="${i}" style="height:32px;margin-bottom:6px"><select class="select" data-act-change="jvLine" data-i="${i}" data-k="acc">${opts(l.acc)}</select></td><td><input class="input num" id="jv-dr-${i}" value="${l.dr ? l.dr / 100 : ""}" placeholder="0.00" data-act-input="jvLine" data-i="${i}" data-k="dr"></td><td><input class="input num" id="jv-cr-${i}" value="${l.cr ? l.cr / 100 : ""}" placeholder="0.00" data-act-input="jvLine" data-i="${i}" data-k="cr"></td><td><select class="select" data-act-change="jvLine" data-i="${i}" data-k="pj"><option value="">— بلا مشروع —</option>${S.customers.filter((c) => S.projects.some((p) => p.customerId === c.id)).map((c) => `<optgroup label="${esc(c.name)}">${S.projects.filter((p) => p.customerId === c.id).map((p) => `<option value="${p.id}" ${p.id === l.pj ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>`).join("")}</select></td><td><input class="input" value="${esc(l.note || "")}" data-act-input="jvLine" data-i="${i}" data-k="note"></td><td>${f.lines.length > 2 ? `<button class="icon-btn" data-act="jvDel" data-i="${i}" aria-label="حذف السطر">${ic("x")}</button>` : ""}</td></tr>`).join("")}</tbody>
   <tfoot><tr><td class="bold">الإجمالي</td><td class="bold" id="jv-tdr">${money(dr)}</td><td class="bold" id="jv-tcr">${money(cr)}</td><td colspan="3" id="jv-bal">${dr === cr && dr > 0 ? badge("APPROVED", "متوازن") : badge("REJECTED", `الفرق ${nf2.format(Math.abs(dr - cr) / 100)}`)}</td></tr></tfoot></table></div>
   <div class="row" style="margin-top:12px"><button class="btn" data-act="jvAdd">${ic("plus")}سطر</button><span class="grow"></span><button class="btn primary" data-act="jvSave" data-label="حفظ القيد">${ic("check")}حفظ القيد</button></div>
   <div class="hint" style="margin-top:10px">حسابات الصندوق والبنوك وذمم العملاء والمخزون والتأمينات والضريبة لا تظهر هنا: تتحرك فقط من العمليات نفسها حتى تبقى مطابقة للدفاتر.</div></div>`;
 });
+/** قائمة حسابات القيد اليدوي (بلا الحسابات الرقابية)، مصفّاة بالبحث بالاسم أو الرقم */
+function jvAccOptions(sel, q) {
+  const n = normText(q || "");
+  const accs = chartOfAccounts().filter((a) => !isControl(a.code) && (!n || a.code.startsWith(q.trim()) || normText(a.name).includes(n) || a.code === sel));
+  const groups = Object.keys(ACC_TYPE)
+    .map((t) => [t, accs.filter((a) => a.type === t)])
+    .filter(([, list]) => list.length);
+  return `<option value="">${n ? (accs.length ? `— ${accs.length} حساب مطابق —` : "— لا حساب مطابق —") : "— اختر الحساب —"}</option>${groups
+    .map(([t, list]) => `<optgroup label="${ACC_TYPE[t]}">${list.map((a) => `<option value="${a.code}" ${a.code === sel ? "selected" : ""}>${a.code} ${esc(a.name)}</option>`).join("")}</optgroup>`)
+    .join("")}`;
+}
+ACTIONS.jvFind = (el) => {
+  const i = +el.dataset.i;
+  const l = UI.jv.lines[i];
+  const sel = document.querySelector(`select[data-i="${i}"][data-k="acc"]`);
+  if (!sel) return;
+  sel.innerHTML = jvAccOptions(l.acc, el.value);
+  // حساب واحد مطابق يُختار مباشرة
+  const real = [...sel.options].filter((o) => o.value);
+  if (real.length === 1 && el.value.trim()) {
+    sel.value = real[0].value;
+    l.acc = real[0].value;
+  }
+};
 ACTIONS.jvSet = (el) => (UI.jv[el.dataset.k] = el.value);
 ACTIONS.jvLine = (el) => {
   const l = UI.jv.lines[+el.dataset.i];
@@ -344,9 +391,10 @@ route("/coa", ["ledger"], () => {
   return `${pageHead("دليل الحسابات", "الرصيد الحالي لكل حساب من القيود. الحسابات المقفلة تتحرك من العمليات فقط", ME.role === "OWNER" ? `<button class="btn primary" data-act="coaAdd">${ic("plus")}حساب جديد</button>` : "")}
   <div class="grid g2">${Object.keys(ACC_TYPE).map((t) => { const list = accs.filter((a) => a.type === t); const sum = list.reduce((s, a) => s + glBalance(a.code), 0); return `<div class="card"><div class="card-h"><h3>${ACC_TYPE[t]}</h3><span class="chip">${drcr(sum)}</span></div><div class="card-b col" style="gap:6px">${list.map((a) => `<div class="row between small"><span class="row">${a.control ? `<span title="حساب رقابي" style="color:var(--faint)">${ic("shield").replace("<svg", '<svg style="width:14px;height:14px"')}</span>` : ""}${accLink(a.code)}</span><span>${drcr(glBalance(a.code))}</span></div>`).join("")}</div></div>`; }).join("")}</div>`;
 });
-ACTIONS.coaAdd = () => {
-  UI.coa = { name: "", type: "EXPENSE" };
-  openModal("حساب جديد", () => `<div class="form-grid"><div class="field"><label>اسم الحساب</label><input class="input" id="coa-n" data-act-input="coaSet" data-k="name" placeholder="مثال: إهلاك المعدات"></div><div class="field"><label>النوع</label><select class="select" data-act-change="coaSet" data-k="type">${Object.entries(ACC_TYPE).map(([k, v]) => `<option value="${k}" ${k === "EXPENSE" ? "selected" : ""}>${v}</option>`).join("")}</select></div></div><div class="hint">يُعطى الرقم تلقائيًا.</div>`, `<button class="btn primary" data-act="coaSave" data-label="حفظ">حفظ</button>`);
+ACTIONS.coaAdd = (el) => {
+  const g = el?.dataset?.g || "";
+  UI.coa = { name: "", type: "EXPENSE", group: g };
+  openModal(g ? `حساب جديد تحت «${COA_GROUPS[g]}»` : "حساب جديد", () => `<div class="form-grid"><div class="field"><label>اسم الحساب</label><input class="input" id="coa-n" data-act-input="coaSet" data-k="name" placeholder="مثال: إهلاك المعدات"></div>${g ? `<div class="field"><label>القسم</label><input class="input" value="${g} ${esc(COA_GROUPS[g])} — ${ACC_TYPE[Object.keys(ACC_TYPE_DIGIT).find((t) => ACC_TYPE_DIGIT[t] === g[0])]}" disabled></div></div><div class="hint">يُعطى الرقم تلقائيًا داخل القسم.</div>` : `<div class="field"><label>النوع</label><select class="select" data-act-change="coaSet" data-k="type">${Object.entries(ACC_TYPE).map(([k, v]) => `<option value="${k}" ${k === "EXPENSE" ? "selected" : ""}>${v}</option>`).join("")}</select></div></div><div class="hint">يُعطى الرقم تلقائيًا.</div>`}`, `<button class="btn primary" data-act="coaSave" data-label="حفظ">حفظ</button>`);
 };
 ACTIONS.coaSet = (el) => (UI.coa[el.dataset.k] = el.value);
 ACTIONS.coaSave = (el) => runAction(el, () => { const a = addLedgerAccount(UI.coa, ME); closeModal(); render(); return a; }, "تمت إضافة الحساب");
@@ -402,3 +450,80 @@ ACTIONS.trialXlsx = () => {
   const { rows, tb } = UI.trial;
   ledgerXlsx("ميزان المراجعة", [["الرمز", "الحساب", "النوع", "أول المدة", "حركة مدينة", "حركة دائنة", "رصيد مدين", "رصيد دائن"], ...rows.map((r) => [r.code, r.name, ACC_TYPE[r.type], r.open / 100, r.dr / 100, r.cr / 100, Math.max(0, r.close) / 100, Math.max(0, -r.close) / 100]), ["", "الإجمالي", "", "", tb.tot.dr / 100, tb.tot.cr / 100, tb.tot.closeDr / 100, tb.tot.closeCr / 100]]);
 };
+
+/* ─── الشجرة المحاسبية: الأقسام والحسابات بمستوياتها وأرصدتها (من نفس القيود) ─── */
+function coaTree() {
+  const accs = chartOfAccounts();
+  const root = Object.keys(ACC_TYPE).map((t) => ({ key: ACC_TYPE_DIGIT[t], name: ACC_TYPE[t], type: t, level: 1, children: [] }));
+  const find = (list, key) => list.find((n) => n.key === key);
+  for (const a of accs) {
+    const l1 = find(root, a.code[0]);
+    const k2 = a.code.slice(0, 2);
+    let g = find(l1.children, k2);
+    if (!g) l1.children.push((g = { key: k2, name: COA_GROUPS[k2] || "أخرى", type: l1.type, level: 2, children: [] }));
+    let parent = g;
+    const k3 = a.code.includes("-") ? a.code.split("-")[0] : null;
+    if (k3) {
+      parent = find(g.children, k3);
+      if (!parent) g.children.push((parent = { key: k3, name: COA_SUB[k3] || k3, type: l1.type, level: 3, children: [] }));
+    }
+    parent.children.push({ key: a.code, name: a.name, type: a.type, level: parent.level + 1, acc: a, bal: glBalance(a.code) });
+  }
+  const sumUp = (n) => (n.acc ? n.bal : (n.bal = n.children.reduce((s, c) => s + sumUp(c), 0)));
+  root.forEach(sumUp);
+  // الأقسام الفرعية الفارغة تظهر أيضًا ليضيف المالك تحتها
+  for (const [k, name] of Object.entries(COA_GROUPS)) {
+    const l1 = find(root, k[0]);
+    if (!find(l1.children, k)) l1.children.push({ key: k, name, type: l1.type, level: 2, children: [], bal: 0 });
+  }
+  for (const r of root) r.children.sort((a, b) => a.key.localeCompare(b.key));
+  return root;
+}
+
+route("/coa-tree", ["ledger"], () => {
+  const st = (UI.tree ||= { open: new Set(["1", "2", "3", "4", "5"]), q: "" });
+  const tree = coaTree();
+  const q = normText(st.q);
+  const match = (n) => !q || (n.acc && (normText(n.name).includes(q) || n.key.startsWith(st.q.trim()))) || (n.children || []).some(match);
+  const side = (b) => (b > 0 ? "مدين" : b < 0 ? "دائن" : "—");
+  const rows = [];
+  const walk = (n) => {
+    if (!match(n)) return;
+    const hasKids = !n.acc && n.children.length;
+    const open = q || st.open.has(n.key);
+    const pad = (n.level - 1) * 26;
+    const toggle = !n.acc ? `<button class="tree-tg" data-act="treeTg" data-k="${n.key}" aria-expanded="${!!open}" ${hasKids ? "" : "disabled"}>${hasKids ? (open ? "▾" : "◂") : "·"}</button>` : `<span class="tree-tg leaf">•</span>`;
+    const add = !n.acc && n.level === 2 && ME.role === "OWNER" ? `<button class="btn sm ghost" data-act="coaAdd" data-g="${n.key}" title="حساب جديد تحت هذا القسم">${ic("plus")}حساب</button>` : "";
+    rows.push(
+      `<tr class="tree-l${n.level}${n.acc ? " click" : ""}"${n.acc ? ` data-go="/coa/${n.key}"` : ""}><td><div class="row" style="padding-inline-start:${pad}px;gap:6px">${toggle}<span class="num xs muted" style="min-width:58px">${n.key}</span><span>${esc(n.name)}${n.acc?.control ? ` <span class="badge b-gray" title="يتحرك من العمليات فقط">رقابي</span>` : ""}${n.acc?.custom ? ` <span class="badge b-blue">مضاف</span>` : ""}</span></div></td><td class="num">${n.bal ? money(Math.abs(n.bal)) : '<span class="faint">0.00</span>'}</td><td class="small">${side(n.bal)}</td><td>${add}</td></tr>`,
+    );
+    if (open && !n.acc) n.children.forEach(walk);
+  };
+  tree.forEach(walk);
+  const totDr = tree.reduce((s, n) => s + (n.bal > 0 ? n.bal : 0), 0),
+    totCr = tree.reduce((s, n) => s + (n.bal < 0 ? -n.bal : 0), 0);
+  return `${pageHead("الشجرة المحاسبية", "الحسابات بمستوياتها: القسم الرئيسي ← القسم الفرعي ← الحساب، ورصيد كل مستوى من القيود", `<button class="btn" data-act="treeAll" data-v="1">${ic("plus")}فتح الكل</button><button class="btn" data-act="treeAll" data-v="0">طي الكل</button>`)}
+  <div class="card"><div class="card-h"><div class="search" style="max-width:360px;flex:1"><input class="input" id="tree-q" placeholder="ابحث عن حساب بالاسم أو الرقم…" value="${esc(st.q)}" data-act-input="treeQ" autocomplete="off">${ic("search")}</div><span class="chip">${totDr === totCr ? "المدين = الدائن" : "غير متوازن"}</span></div>
+  <div class="tbl-wrap"><table class="tbl tree"><thead><tr><th>الحساب</th><th>الرصيد</th><th>طبيعته</th><th></th></tr></thead><tbody>${rows.join("") || `<tr><td colspan="4">${emptyBox("لا حساب مطابق", "search")}</td></tr>`}</tbody>
+  <tfoot><tr><td>إجمالي الأرصدة المدينة / الدائنة</td><td class="num">${money(totDr)} / ${money(totCr)}</td><td colspan="2"></td></tr></tfoot></table></div></div>
+  <div class="hint" style="margin-top:10px">الحسابات «الرقابية» (الصندوق والبنوك والذمم والمخزون والتأمينات والضريبة) تتحرك من العمليات فقط. اضغط أي حساب لفتح تفاصيله وحركته.${ME.role === "OWNER" ? " زر «حساب» بجانب القسم الفرعي يضيف حسابًا تحته برقم تلقائي." : ""}</div>`;
+});
+Object.assign(ACTIONS, {
+  treeTg: (el) => {
+    const o = UI.tree.open;
+    o.has(el.dataset.k) ? o.delete(el.dataset.k) : o.add(el.dataset.k);
+    render();
+  },
+  treeAll: (el) => {
+    UI.tree.open = el.dataset.v === "1" ? new Set(coaTree().flatMap((n) => [n.key, ...n.children.map((c) => c.key), ...n.children.flatMap((c) => c.children.filter((x) => !x.acc).map((x) => x.key))])) : new Set();
+    render();
+  },
+  treeQ: (el) => {
+    UI.tree.q = el.value;
+    render();
+    setTimeout(() => {
+      const i = document.getElementById("tree-q");
+      if (i) (i.focus(), i.setSelectionRange(i.value.length, i.value.length));
+    });
+  },
+});

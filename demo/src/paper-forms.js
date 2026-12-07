@@ -10,12 +10,12 @@ const STEEL_CARD = [
   col("مائل", "مائل"),
   col("افقي", "أفقي"),
   col("بنطي", "بنطي"),
-  { g: "ماسورة", subs: [col("٣ متر", "ماسورة", 3), col("٦ متر", "ماسورة", 6)] },
+  { g: "ماسورة", subs: [col("3 متر", "ماسورة", 3), col("6 متر", "ماسورة", 6)] },
   col("كلبس", "كلبس"),
   col("ميزانية", ["ميزانية مسننة", "ميزانية"]),
-  col("برواز ١م", ["برواز 1م", "برواز ١م"]),
+  col("برواز 1م", ["برواز 1م", "برواز ١م"]),
   col("بلته", ["بلتة", "بلته"]),
-  { g: "دعامات", subs: [col("٢.٠م", "دعامة", 2), col("٤.٠م", "دعامة", 4), col("٥.٠م", "دعامة", 5)] },
+  { g: "دعامات", subs: [col("2.0م", "دعامة", 2), col("4.0م", "دعامة", 4), col("5.0م", "دعامة", 5)] },
   { g: "تايرود", subs: [col("سيخ", ["تايبرود", "تايرود", "سيخ"]), col("عصفورة", "عصفورة"), col("بلته", ["بلتة تايرود", "بلته تايرود"])] },
   col("عامود دائري", ["عامود دائري", "عمود دائري"]),
   col("خزان", "خزان"),
@@ -25,8 +25,8 @@ const STEEL_CARD = [
 const TIMBER_CARD = [
   // ج = جديد، م = مستعمل، ووجه واحد (تأكيد خالد 2026-11-29)
   { g: "بلايود", subs: [col("ج", "بلايود جديد"), col("م", "بلايود مستعمل"), col("وجه واحد", "بلايود وجه واحد")] },
-  { g: "مرابيع ط", subs: [col("٣م", "مرابيع 8×8", 3), col("٤م", "مرابيع 8×8", 4)] },
-  { g: "مرابيع ق", subs: [col("١.٠", "مرابيع 8×8", 1), col("١.٥٠", "مرابيع 8×8", 1.5), col("٢.٠", "مرابيع 8×8", 2)] },
+  { g: "مرابيع ط", subs: [col("3م", "مرابيع 8×8", 3), col("4م", "مرابيع 8×8", 4)] },
+  { g: "مرابيع ق", subs: [col("1.0", "مرابيع 8×8", 1), col("1.50", "مرابيع 8×8", 1.5), col("2.0", "مرابيع 8×8", 2)] },
 ];
 const CARD_DEF = { steel: { title: "كرت حساب — حديد", cols: STEEL_CARD }, timber: { title: "كرت حساب — أخشاب", cols: TIMBER_CARD } };
 
@@ -161,11 +161,11 @@ function timberReturnSheet(rn, c, r) {
   const fmtM = (v) => nf2.format(v);
   return `<div class="print-sheet">${sheetHead(rn.no, "كشف دخول اخشاب")}
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> هـ</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b></div><div>الموافق: <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b></div><div>شراء ${box(false)} &nbsp; إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>
-    <table class="ps-table"><thead><tr><th rowspan="2">المقياس</th><th colspan="3">مرابيع ٨×٨</th><th rowspan="2" style="width:34%">ملاحظات</th></tr><tr><th>العدد</th><th>الكمية</th><th>الحالة</th></tr></thead>
+    <table class="ps-table"><thead><tr><th rowspan="2">المقياس</th><th colspan="3">مرابيع 8×8</th><th rowspan="2" style="width:34%">ملاحظات</th></tr><tr><th>العدد</th><th>الكمية</th><th>الحالة</th></tr></thead>
     <tbody>${SHORT_LENS.map((L, i) => row(fmtM(L), mr(L), L).replace("</tr>", i === 0 ? `<td rowspan="9" style="text-align:right;vertical-align:top;font-size:12px">${otherT.map((l) => `${esc(byId(S.products, l.pid).name)}: ${l.qty} ${l.cond !== "GOOD" ? COND_LABEL[l.cond] : ""}`).join("<br>")}</td></tr>` : "</tr>")).join("")}
     ${row("إجمالي القصير", shortLs, null, true)}${LONG_LENS.map((L) => row(nf1(L) + "م", mr(L), L)).join("")}<tr><td style="height:26px"></td><td></td><td></td><td></td></tr>${row("إجمالي الطويل", longLs, null, true)}</tbody></table>
     <div style="margin-top:10px;font-weight:800;color:#1e3a8a">ملخص إجماليات</div>
-    <table class="ps-table" style="margin-top:4px"><thead><tr><th colspan="2">مرابيــــع</th><th colspan="3">بلايود</th></tr><tr><th>ط</th><th>ق</th><th>٥٠ سم</th><th>٦٠ سم</th><th>٧٠ سم</th></tr></thead>
+    <table class="ps-table" style="margin-top:4px"><thead><tr><th colspan="2">مرابيــــع</th><th colspan="3">بلايود</th></tr><tr><th>ط</th><th>ق</th><th>50 سم</th><th>60 سم</th><th>70 سم</th></tr></thead>
     <tbody><tr><td class="num">${longLs.reduce((s, l) => s + l.qty, 0) || ""}</td><td class="num">${shortLs.reduce((s, l) => s + l.qty, 0) || ""}</td><td class="num">${ply(50) || ""}</td><td class="num">${ply(60) || ""}</td><td class="num">${ply(70) || ""}</td></tr></tbody></table>
     <div class="ps-line" style="margin-top:10px"><span>ملاحظات :</span><b>${rn.fee ? `مبلغ الصيانة ${nf2.format(rn.fee / 100)} ريال` : ""}</b></div>
     ${addedNote(lines) ? `<div class="xs" style="margin-top:6px;color:#475569">${addedNote(lines)}</div>` : ""}

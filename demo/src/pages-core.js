@@ -22,7 +22,7 @@ function loginPage() {
         <img src="${LOGO}" alt="شعار سقالات البرق">
         <div class="lg-name">${COMPANY.name}</div>
         <div class="lg-tag">${COMPANY.tagline}</div>
-        <div class="lg-meta"><span>المدينة المنورة</span><span class="num">${COMPANY.phones.split(" - ")[0]}</span></div>
+        <div class="lg-meta" style="justify-content:center"><span>المدينة المنورة</span></div>
       </div>
       <div class="lg-hazard" aria-hidden="true"></div>
     </section>

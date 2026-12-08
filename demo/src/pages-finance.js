@@ -133,6 +133,7 @@ function payAllocs(f) {
   }
   return Object.entries(f.alloc).filter(([, a]) => a > 0).map(([invoiceId, amount]) => ({ invoiceId, amount }));
 }
+const payEditState = (p) => ({ ...payDefaults({ customerId: p.customerId, editId: p.id }), projectId: p.projectId, repId: p.repId, method: p.method, accountId: p.accountId, ref: p.ref, notes: p.notes, purpose: p.purpose || "INV", attachment: p.attachment, amount: p.amount, alloc: Object.fromEntries(p.allocations.map((a) => [a.invoiceId, a.amount])), date: isoDay(p.receivedAt || p.at) });
 // نموذج سند القبض: نفسه للسند الجديد، ولتعديل السند المعلّق داخل السند نفسه
 function payForm(inline) {
   const f = (UI.payf ||= payDefaults());
@@ -269,13 +270,14 @@ Object.assign(ACTIONS, {
         if (sum !== f.amount) throw new DomainError(`المبلغ ${(f.amount / 100).toFixed(2)} لا يساوي مجموع التخصيص ${(sum / 100).toFixed(2)}`);
         const today = isoDay(Date.now()) === f.date;
         const input = { customerId: f.customerId, projectId: f.projectId, allocations, method: f.method, accountId: f.accountId, ref: f.ref.trim(), repId: f.repId, notes: f.notes, purpose: f.purpose, attachment: f.attachment, at: today ? Date.now() : parseDay(f.date) + 12 * 3600000, idemKey: f.key };
+        UI.pfEdited = !!f.editId;
         const p = f.editId ? updateReceipt(f.editId, input, ME) : submitReceipt(input, ME);
         UI.payf = null;
         if (location.hash === "#/payments/" + p.id) render();
         else location.hash = "#/payments/" + p.id;
         return p;
       },
-      (p) => (p.duplicate ? "هذا السند سُجل مسبقًا — لم يتكرر القيد" : p.status === "PENDING" ? `أُرسل السند ${p.no} للمالية — يُرحّل بعد تأكيد الاستلام` : `تم حفظ سند القبض ${p.no}`),
+      (p) => (UI.pfEdited ? `تم حفظ التعديل على السند ${p.no}` : p.duplicate ? "هذا السند سُجل مسبقًا — لم يتكرر القيد" : p.status === "PENDING" ? `أُرسل السند ${p.no} للمالية — يُرحّل بعد تأكيد الاستلام` : `تم حفظ سند القبض ${p.no}`),
     ),
   rvConfirm: (el) => runAction(el, () => confirmReceipt(el.dataset.id, ME), (p) => `تم تأكيد الاستلام — سند القبض ${p.no}`),
   rvReject: (el) => {
@@ -286,12 +288,11 @@ Object.assign(ACTIONS, {
   rvrSave: (el) => runAction(el, () => { const p = rejectReceipt(UI.rvr.id, UI.rvr.reason, ME); closeModal(); return p; }, "تم رفض السند"),
   rvEdit: (el) => {
     const p = byId(S.payments, el.dataset.id);
-    if (p.status === "PENDING") {
-      UI.payf = { ...payDefaults({ customerId: p.customerId, editId: p.id }), projectId: p.projectId, repId: p.repId, method: p.method, accountId: p.accountId, ref: p.ref, notes: p.notes, purpose: p.purpose || "INV", attachment: p.attachment, amount: p.amount, alloc: Object.fromEntries(p.allocations.map((a) => [a.invoiceId, a.amount])), date: isoDay(p.receivedAt || p.at) };
-    } else UI.rve = { id: p.id, notes: p.notes || "", ref: p.ref || "", repId: p.repId };
+    if (p.status === "PENDING") UI.payf = payEditState(p);
+    else UI.rve = { id: p.id, notes: p.notes || "", ref: p.ref || "", repId: p.repId };
     render();
   },
-  pfCancel: () => ((UI.payf = null), render()),
+  pfCancel: () => ((UI.payf = UI.payf?.editId ? payEditState(byId(S.payments, UI.payf.editId)) : null), render()),
   rveCancel: () => ((UI.rve = null), render()),
   rveSet: (el) => (UI.rve[el.dataset.k] = el.value),
   rveSave: (el) => runAction(el, () => { const p = updateReceipt(UI.rve.id, { notes: UI.rve.notes, ref: UI.rve.ref, repId: UI.rve.repId }, ME); UI.rve = null; return p; }, "تم تعديل السند — سُجّل في التدقيق"),
@@ -318,11 +319,18 @@ route("/payments/:id", ["payments", "payments.own", "payments.request"], ({ id }
   const fin = can(ME, "payments.create");
   const pending = p.status === "PENDING";
   // التعديل داخل السند نفسه (طلب العميل): المعلّق يتحوّل لنموذج السند، والمرحّل تظهر حقوله القابلة للتعديل
-  if (UI.payf?.editId === p.id && pending) return `${pageHead(`سند قبض ${p.no} — تعديل`, `${esc(custName(p.customerId))} · عدّل ثم اضغط «حفظ التعديل»`, payBadge(p), `<a href="#/payments">سندات القبض</a> / ${p.no}`)}${payForm(true)}`;
+  const canEdit = (pending && (fin || p.recordedBy === ME.id)) || (p.status === "POSTED" && fin);
+  // السند المعلّق يُفتح بنموذجه نفسه جاهزًا للتعديل مباشرة (طلب العميل: التعديل من نفس النموذج)
+  if (pending && canEdit) {
+    if (UI.payf?.editId !== p.id) UI.payf = payEditState(p);
+    const hacts = fin ? `<button class="btn success" data-act="rvConfirm" data-id="${p.id}" data-label="تأكيد الاستلام">${ic("check")}تأكيد استلام المبلغ</button><button class="btn danger" data-act="rvReject" data-id="${p.id}">رفض</button>` : "";
+    return `${pageHead(`سند قبض ${p.no}`, `${esc(custName(p.customerId))} · ${fmtDT(p.at)} · عدّل أي خانة في السند ثم «حفظ التعديل»`, `${payBadge(p)}${hacts}`, `<a href="#/payments">سندات القبض</a> / ${p.no}`)}
+    <div class="alert warn" style="margin-bottom:14px">${ic("clock")}<div><b>بانتظار المالية</b> — أرسله ${esc(userName(p.recordedBy))}. لا يدخل ${esc(accName(p.accountId))} ولا ينقص من ذمة العميل حتى تؤكد المالية استلام المبلغ.${fin ? " احفظ أي تعديل قبل التأكيد." : ""}</div></div>${payForm(true)}`;
+  }
   const rve = UI.rve?.id === p.id && p.status === "POSTED" ? UI.rve : null;
   const acts = rve ? "" : [
     pending && fin ? `<button class="btn success" data-act="rvConfirm" data-id="${p.id}" data-label="تأكيد الاستلام">${ic("check")}تأكيد استلام المبلغ</button><button class="btn danger" data-act="rvReject" data-id="${p.id}">رفض</button>` : "",
-    (pending && (fin || p.recordedBy === ME.id)) || (p.status === "POSTED" && fin) ? `<button class="btn" data-act="rvEdit" data-id="${p.id}">${ic("doc")}تعديل السند</button>` : "",
+    canEdit ? `<button class="btn" data-act="rvEdit" data-id="${p.id}">${ic("doc")}تعديل السند</button>` : "",
     payLive(p) ? `<a class="btn primary" href="#/print/rv/${p.id}">${ic("print")}طباعة السند</a>${waButton(byId(S.customers, p.customerId).mobile, msgPayment(p))}` : "",
   ].join("");
   const att = p.attachment;
@@ -444,6 +452,7 @@ function openExpenseModal() {
   UI.ef = expDefaults();
   go("/expenses/new");
 }
+const expEditState = (e) => ({ ...expDefaults(), editId: e.id, cat: e.cat, amount: e.amount, accountId: e.accountId, method: e.method || "CASH", chequeNo: e.chequeNo || "", payee: e.payee || e.cat, pq: e.payee || e.cat, date: isoDay(e.at), desc: e.desc || "", projectId: e.projectId || "", attachment: typeof e.attachment === "object" ? e.attachment : e.attachment ? { name: "فاتورة المورد" } : null });
 const expPayees = () => [...new Set([...S.expenses.map((e) => e.payee).filter(Boolean), ...EXPENSE_CATS])];
 function expForm(inline) {
   const f = (UI.ef ||= expDefaults());
@@ -535,8 +544,7 @@ Object.assign(ACTIONS, {
       (r) => (r.edited ? "تم تعديل السند — سُجّل في التدقيق" : r.duplicate ? "المصروف مسجل مسبقًا" : r.expense.status === "PENDING" ? "أُرسل السند لاعتماد المالك — يصدر رقم سند الصرف بعد الاعتماد" : `تم حفظ سند الصرف ${r.expense.pvNo}`),
     ),
   exEdit: (el) => {
-    const e = byId(S.expenses, el.dataset.id);
-    UI.ef = { ...expDefaults(), editId: e.id, cat: e.cat, amount: e.amount, accountId: e.accountId, method: e.method || "CASH", chequeNo: e.chequeNo || "", payee: e.payee || e.cat, pq: e.payee || e.cat, date: isoDay(e.at), desc: e.desc || "", projectId: e.projectId || "", attachment: typeof e.attachment === "object" ? e.attachment : e.attachment ? { name: "فاتورة المورد" } : null };
+    UI.ef = expEditState(byId(S.expenses, el.dataset.id));
     render();
   },
   exDecide: (el) => {
@@ -546,7 +554,7 @@ Object.assign(ACTIONS, {
     UI.exr = { ap: ap.id, reason: "" };
     openModal("رفض سند الصرف", () => `<div class="field"><label>سبب الرفض *</label><input class="input" id="exr-r" data-act-input="exrR" value="${esc(UI.exr.reason)}" placeholder="مثال: لا توجد فاتورة مورد"></div>`, `<button class="btn danger" data-act="exrSave" data-label="رفض">رفض السند</button><button class="btn" data-act="closeModal">إلغاء</button>`);
   },
-  efCancel: () => ((UI.ef = null), render()),
+  efCancel: () => ((UI.ef = UI.ef?.editId ? expEditState(byId(S.expenses, UI.ef.editId)) : null), render()),
   exrR: (el) => (UI.exr.reason = el.value),
   exrSave: (el) => runAction(el, () => { const a = decideApproval(UI.exr.ap, "REJECTED", UI.exr.reason, ME); closeModal(); return a; }, "تم رفض السند"),
 });
@@ -557,8 +565,15 @@ route("/expenses/:id", ["expenses"], ({ id }) => {
   const fin = ["OWNER", "FINANCE"].includes(ME.role);
   const pending = e.status === "PENDING";
   const [bt, bc] = EXP_BADGE[e.status];
-  // التعديل داخل السند نفسه (طلب العميل) — لا صفحة خارجية
-  if (UI.ef?.editId === e.id && e.status !== "REJECTED") return `${pageHead(`سند صرف ${e.pvNo || e.no} — تعديل`, e.status === "APPROVED" ? "السند مرحّل: يُعدّل البيان والمستفيد والمشروع فقط — المبلغ لا يتغير" : "عدّل ثم اضغط «حفظ التعديل» — يتحدّث طلب الاعتماد تلقائيًا", `<span class="badge ${bc}">${bt}</span>`, `<a href="#/vouchers">سندات الصرف</a> / ${e.pvNo || e.no}`)}${expForm(true)}`;
+  // السند المعلّق يُفتح بنموذجه نفسه جاهزًا للتعديل مباشرة (طلب العميل: التعديل من نفس النموذج)
+  if (pending && (fin || e.requestedBy === ME.id)) {
+    if (UI.ef?.editId !== e.id) UI.ef = expEditState(e);
+    const hacts = ME.role === "OWNER" ? `<button class="btn success" data-act="exDecide" data-id="${e.id}" data-d="APPROVED" data-label="اعتماد">${ic("check")}اعتماد وترحيل</button><button class="btn danger" data-act="exDecide" data-id="${e.id}" data-d="REJECTED">رفض</button>` : "";
+    return `${pageHead(`سند صرف ${e.no}`, `طلبه ${esc(userName(e.requestedBy))} · ${fmtDT(e.at)} · عدّل أي خانة في السند ثم «حفظ التعديل»`, `<span class="badge ${bc}">${bt}</span>${hacts}`, `<a href="#/vouchers">سندات الصرف</a> / ${e.no}`)}
+    <div class="alert warn" style="margin-bottom:14px">${ic("clock")}<div><b>بانتظار اعتماد المالك</b> — لا يُخصم من ${esc(accName(e.accountId))} ولا يصدر رقم سند الصرف قبل الاعتماد.${ME.role === "OWNER" ? " احفظ أي تعديل قبل الاعتماد." : ""}</div></div>${expForm(true)}`;
+  }
+  // المرحّل: «تعديل السند» يحوّل السند نفسه لنموذج في مكانه
+  if (UI.ef?.editId === e.id && e.status === "APPROVED") return `${pageHead(`سند صرف ${e.pvNo || e.no} — تعديل`, e.status === "APPROVED" ? "السند مرحّل: يُعدّل البيان والمستفيد والمشروع فقط — المبلغ لا يتغير" : "عدّل ثم اضغط «حفظ التعديل» — يتحدّث طلب الاعتماد تلقائيًا", `<span class="badge ${bc}">${bt}</span>`, `<a href="#/vouchers">سندات الصرف</a> / ${e.pvNo || e.no}`)}${expForm(true)}`;
   const acts = [
     pending && ME.role === "OWNER" ? `<button class="btn success" data-act="exDecide" data-id="${e.id}" data-d="APPROVED" data-label="اعتماد">${ic("check")}اعتماد وترحيل</button><button class="btn danger" data-act="exDecide" data-id="${e.id}" data-d="REJECTED">رفض</button>` : "",
     (pending && (fin || e.requestedBy === ME.id)) || (e.status === "APPROVED" && fin) ? `<button class="btn" data-act="exEdit" data-id="${e.id}">${ic("doc")}تعديل السند</button>` : "",

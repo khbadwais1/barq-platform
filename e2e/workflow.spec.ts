@@ -122,6 +122,9 @@ test("تنزيل PDF يُنشئ ملف PDF حقيقيًا", async ({ page }) => 
   await loginAs(page, "finance");
   await page.goto("/#/vouchers");
   await page.locator(".tbl tbody tr.click").first().click();
+  // سند المصروف يفتح السند نفسه أولًا، ومنه «طباعة السند»
+  await page.waitForURL(/#\/(expenses|print)\//);
+  if (page.url().includes("/expenses/")) await page.locator('a[href^="#/print/pv/"]').first().click();
   const [download] = await Promise.all([page.waitForEvent("download"), page.locator('[data-act="pdf"]').click()]);
   expect(download.suggestedFilename()).toMatch(/^PV-\d{4}-\d{5}\.pdf$/);
   const path = await download.path();

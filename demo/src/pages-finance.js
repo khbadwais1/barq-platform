@@ -133,7 +133,8 @@ function payAllocs(f) {
   }
   return Object.entries(f.alloc).filter(([, a]) => a > 0).map(([invoiceId, amount]) => ({ invoiceId, amount }));
 }
-route("/payments/new", ["payments.create", "payments.request"], () => {
+// نموذج سند القبض: نفسه للسند الجديد، ولتعديل السند المعلّق داخل السند نفسه
+function payForm(inline) {
   const f = (UI.payf ||= payDefaults());
   const fin = can(ME, "payments.create");
   const edit = f.editId ? byId(S.payments, f.editId) : null;
@@ -145,8 +146,7 @@ route("/payments/new", ["payments.create", "payments.request"], () => {
   const accs = S.accounts.filter((a) => (f.method === "CASH" ? a.type === "CASH" : a.type === "BANK"));
   const projects = f.customerId ? S.projects.filter((p) => p.customerId === f.customerId) : [];
   const mismatch = f.purpose === "INV" && f.amount !== allocTotal;
-  return `${pageHead(edit ? `تعديل سند القبض ${edit.no}` : "سند قبض جديد", fin ? "يُرحّل فور الحفظ إلى الصندوق أو البنك" : "يُرسل للمالية — لا يدخل الصندوق أو البنك حتى تؤكد المالية استلام المبلغ", `<button class="btn" data-act="goBack">${ic("undo")}رجوع</button>`)}
-  <div class="rv-form">
+  return `<div class="rv-form">
     <div class="rv-top"><div><span class="xs muted">التاريخ</span><input type="date" class="input" value="${f.date}" max="${isoDay(Date.now())}" data-act-change="pfDate"></div>
       <div class="rv-amt"><span class="xs muted">المبلغ رقمًا (ر.س)</span><input class="input num" id="pf-amount" value="${f.amount ? (f.amount / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="pfAmount"></div></div>
     <div class="rv-line"><label>استلمنا من المكرم *</label><div>${custCompact(f, "pf")}</div></div>
@@ -171,8 +171,15 @@ route("/payments/new", ["payments.create", "payments.request"], () => {
     <div class="rv-line"><label>سند التحويل <span class="faint xs">(اختياري)</span></label><div class="row wrap" style="gap:8px"><label class="btn sm">${ic("plus")}إرفاق صورة أو PDF<input type="file" accept="image/*,application/pdf" style="display:none" data-act-change="pfFile"></label>${f.attachment ? `<span class="chip">${esc(f.attachment.name)}</span><button class="btn sm ghost danger" data-act="pfFileDel">${ic("x")}</button>` : ""}</div></div>
     <div class="rv-line"><label>المندوب *</label><div><select class="select" data-act-change="pfRep">${S.reps.map((r) => `<option value="${r.id}" ${f.repId === r.id ? "selected" : ""}>${esc(r.name)} — ${r.code}</option>`).join("")}</select></div></div>
     <div class="rv-line"><label>ملاحظات</label><div><input class="input" id="pf-notes" value="${esc(f.notes)}" data-act-input="pfNotes" placeholder="اختياري"></div></div>
-    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn" data-act="goBack">إلغاء</button><button class="btn ${fin ? "success" : "primary"}" data-act="pfSave" data-label="حفظ">${ic("check")}${edit ? "حفظ التعديل" : fin ? "حفظ وترحيل السند" : "إرسال للمالية"}</button></div>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn" data-act="${inline ? "pfCancel" : "goBack"}">إلغاء</button><button class="btn ${fin ? "success" : "primary"}" data-act="pfSave" data-label="حفظ">${ic("check")}${edit ? "حفظ التعديل" : fin ? "حفظ وترحيل السند" : "إرسال للمالية"}</button></div>
   </div>`;
+}
+route("/payments/new", ["payments.create", "payments.request"], () => {
+  if (UI.payf?.editId) UI.payf = null; // تعديل سند قائم يتم داخل السند نفسه، لا هنا
+  UI.payf ||= payDefaults();
+  const fin = can(ME, "payments.create");
+  return `${pageHead("سند قبض جديد", fin ? "يُرحّل فور الحفظ إلى الصندوق أو البنك" : "يُرسل للمالية — لا يدخل الصندوق أو البنك حتى تؤكد المالية استلام المبلغ")}
+  ${payForm(false)}`;
 });
 Object.assign(ACTIONS, {
   pay: (el) => {
@@ -264,7 +271,8 @@ Object.assign(ACTIONS, {
         const input = { customerId: f.customerId, projectId: f.projectId, allocations, method: f.method, accountId: f.accountId, ref: f.ref.trim(), repId: f.repId, notes: f.notes, purpose: f.purpose, attachment: f.attachment, at: today ? Date.now() : parseDay(f.date) + 12 * 3600000, idemKey: f.key };
         const p = f.editId ? updateReceipt(f.editId, input, ME) : submitReceipt(input, ME);
         UI.payf = null;
-        location.hash = "#/payments/" + p.id;
+        if (location.hash === "#/payments/" + p.id) render();
+        else location.hash = "#/payments/" + p.id;
         return p;
       },
       (p) => (p.duplicate ? "هذا السند سُجل مسبقًا — لم يتكرر القيد" : p.status === "PENDING" ? `أُرسل السند ${p.no} للمالية — يُرحّل بعد تأكيد الاستلام` : `تم حفظ سند القبض ${p.no}`),
@@ -280,14 +288,13 @@ Object.assign(ACTIONS, {
     const p = byId(S.payments, el.dataset.id);
     if (p.status === "PENDING") {
       UI.payf = { ...payDefaults({ customerId: p.customerId, editId: p.id }), projectId: p.projectId, repId: p.repId, method: p.method, accountId: p.accountId, ref: p.ref, notes: p.notes, purpose: p.purpose || "INV", attachment: p.attachment, amount: p.amount, alloc: Object.fromEntries(p.allocations.map((a) => [a.invoiceId, a.amount])), date: isoDay(p.receivedAt || p.at) };
-      location.hash = "#/payments/new";
-      return;
-    }
-    UI.rve = { id: p.id, notes: p.notes || "", ref: p.ref || "", repId: p.repId };
-    openModal(`تعديل بيانات السند ${p.no}`, () => `<div class="alert info" style="margin-bottom:10px">${ic("info")}<div>السند مرحّل: يُعدّل البيان والمرجع والمندوب فقط، ويُسجّل التعديل باسمك. المبلغ لا يتغير بعد الترحيل.</div></div><div class="form-grid"><div class="field"><label>المندوب</label><select class="select" data-act-change="rveSet" data-k="repId">${S.reps.map((r) => `<option value="${r.id}" ${UI.rve.repId === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div><div class="field"><label>${p.method === "CHEQUE" ? "رقم الشيك" : "المرجع"}</label><input class="input" id="rve-ref" value="${esc(UI.rve.ref)}" data-act-input="rveSet" data-k="ref"></div><div class="field full"><label>ملاحظات</label><input class="input" id="rve-n" value="${esc(UI.rve.notes)}" data-act-input="rveSet" data-k="notes"></div></div>`, `<button class="btn primary" data-act="rveSave" data-label="حفظ">حفظ التعديل</button><button class="btn" data-act="closeModal">إلغاء</button>`);
+    } else UI.rve = { id: p.id, notes: p.notes || "", ref: p.ref || "", repId: p.repId };
+    render();
   },
+  pfCancel: () => ((UI.payf = null), render()),
+  rveCancel: () => ((UI.rve = null), render()),
   rveSet: (el) => (UI.rve[el.dataset.k] = el.value),
-  rveSave: (el) => runAction(el, () => { const p = updateReceipt(UI.rve.id, { notes: UI.rve.notes, ref: UI.rve.ref, repId: UI.rve.repId }, ME); closeModal(); return p; }, "تم تعديل السند — سُجّل في التدقيق"),
+  rveSave: (el) => runAction(el, () => { const p = updateReceipt(UI.rve.id, { notes: UI.rve.notes, ref: UI.rve.ref, repId: UI.rve.repId }, ME); UI.rve = null; return p; }, "تم تعديل السند — سُجّل في التدقيق"),
 });
 
 route("/payments", ["payments", "payments.own", "payments.request"], (_, query) => {
@@ -310,9 +317,10 @@ route("/payments/:id", ["payments", "payments.own", "payments.request"], ({ id }
   if (!canSeePayment(ME, p)) throw new DomainError("السند خارج نطاق صلاحيتك");
   const fin = can(ME, "payments.create");
   const pending = p.status === "PENDING";
-  // كل إجراءات السند هنا داخل السند نفسه (طلب العميل): طباعة، تعديل، تأكيد/رفض
-  const acts = [
-    `<button class="btn" data-act="goBack">${ic("undo")}رجوع</button>`,
+  // التعديل داخل السند نفسه (طلب العميل): المعلّق يتحوّل لنموذج السند، والمرحّل تظهر حقوله القابلة للتعديل
+  if (UI.payf?.editId === p.id && pending) return `${pageHead(`سند قبض ${p.no} — تعديل`, `${esc(custName(p.customerId))} · عدّل ثم اضغط «حفظ التعديل»`, payBadge(p), `<a href="#/payments">سندات القبض</a> / ${p.no}`)}${payForm(true)}`;
+  const rve = UI.rve?.id === p.id && p.status === "POSTED" ? UI.rve : null;
+  const acts = rve ? "" : [
     pending && fin ? `<button class="btn success" data-act="rvConfirm" data-id="${p.id}" data-label="تأكيد الاستلام">${ic("check")}تأكيد استلام المبلغ</button><button class="btn danger" data-act="rvReject" data-id="${p.id}">رفض</button>` : "",
     (pending && (fin || p.recordedBy === ME.id)) || (p.status === "POSTED" && fin) ? `<button class="btn" data-act="rvEdit" data-id="${p.id}">${ic("doc")}تعديل السند</button>` : "",
     payLive(p) ? `<a class="btn primary" href="#/print/rv/${p.id}">${ic("print")}طباعة السند</a>${waButton(byId(S.customers, p.customerId).mobile, msgPayment(p))}` : "",
@@ -321,6 +329,11 @@ route("/payments/:id", ["payments", "payments.own", "payments.request"], ({ id }
   return `${pageHead(`سند قبض ${p.no}`, `${esc(custName(p.customerId))} · ${fmtDT(p.at)}`, `${payBadge(p)}${acts}`, `<a href="#/payments">سندات القبض</a> / ${p.no}`)}
   ${pending ? `<div class="alert warn" style="margin-bottom:14px">${ic("clock")}<div><b>بانتظار المالية</b> — أرسله ${esc(userName(p.recordedBy))}. لا يدخل ${esc(accName(p.accountId))} ولا ينقص من ذمة العميل حتى تؤكد المالية استلام المبلغ.</div></div>` : ""}
   ${p.status === "REJECTED" ? `<div class="alert danger" style="margin-bottom:14px">${ic("ban")}<div><b>مرفوض</b> — ${esc(p.rejectReason || "")} (${esc(userName(p.decidedBy))})</div></div>` : ""}
+  ${rve ? `<div class="rv-form rv-edit" style="margin-bottom:14px"><div class="alert info" style="margin-bottom:10px">${ic("info")}<div>السند مرحّل: يُعدّل المندوب والمرجع والملاحظات فقط، ويُسجّل التعديل باسمك. المبلغ لا يتغير بعد الترحيل.</div></div>
+    <div class="rv-line"><label>المندوب</label><div><select class="select" data-act-change="rveSet" data-k="repId">${S.reps.map((r) => `<option value="${r.id}" ${rve.repId === r.id ? "selected" : ""}>${esc(r.name)} — ${r.code}</option>`).join("")}</select></div></div>
+    <div class="rv-line"><label>${p.method === "CHEQUE" ? "رقم الشيك" : "المرجع"}</label><div><input class="input" id="rve-ref" value="${esc(rve.ref)}" data-act-input="rveSet" data-k="ref"></div></div>
+    <div class="rv-line"><label>ملاحظات</label><div><input class="input" id="rve-n" value="${esc(rve.notes)}" data-act-input="rveSet" data-k="notes"></div></div>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn" data-act="rveCancel">إلغاء</button><button class="btn primary" data-act="rveSave" data-label="حفظ">${ic("check")}حفظ التعديل</button></div></div>` : ""}
   <div class="grid g4">${kpi({ label: "المبلغ", value: sar(p.amount), icon: "cash", color: "#047857", sub: tafqeet(p.amount) })}${kpi({ label: "المندوب", value: esc(p.repName || "—"), icon: "user" })}${kpi({ label: p.method === "CASH" ? "الصندوق" : "البنك", value: esc(accName(p.accountId)), icon: "bank", sub: METHOD[p.method] + (p.ref ? " · " + esc(p.ref) : "") })}${kpi({ label: "سجّله", value: esc(userName(p.recordedBy)), icon: "shield", sub: p.confirmedBy ? "أكّدته: " + esc(userName(p.confirmedBy)) : "" })}</div>
   <div class="grid g2" style="margin-top:14px"><div class="card"><div class="card-h"><h3>${p.purpose === "RENT" ? "دفعة من الإيجارات — التوزيع على الفواتير" : "التخصيص على الفواتير"}</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الفاتورة</th><th>المشروع</th><th>المبلغ المخصص</th><th>المتبقي الآن</th></tr></thead><tbody>${p.allocations.map((a) => { const i = byId(S.invoices, a.invoiceId); return `<tr class="click" data-go="/invoices/${i.id}"><td class="num link">${i.no}</td><td>${esc(projName(i.projectId))}</td><td>${sar(a.amount)}</td><td>${sar(invRemaining(i))}</td></tr>`; }).join("")}</tbody></table></div></div>
   <div class="card"><div class="card-h"><h3>البيانات</h3></div><div class="card-b col" style="gap:6px"><div class="row between"><span class="muted">العميل</span><a class="link" href="#/customers/${p.customerId}">${esc(custName(p.customerId))}</a></div><div class="row between"><span class="muted">المشروع</span><b>${esc(projName(p.projectId))}</b></div>${p.reqNo ? `<div class="row between"><span class="muted">رقم الطلب</span><b class="num">${esc(p.reqNo)}</b></div>` : ""}<div class="row between"><span class="muted">التاريخ هجري</span><b class="num">${fmtHijri(p.at)}</b></div><div class="row between"><span class="muted">القيد المحاسبي</span><b>${payLive(p) ? `مدين ${esc(accName(p.accountId))} ${money(p.amount)}` : "لا يوجد قبل التأكيد"}</b></div><div class="row between"><span class="muted">سند التحويل</span><b>${att ? (att.data ? `<a class="link" href="${att.data}" download="${esc(att.name)}">${esc(att.name)}</a>` : esc(att.name)) : "—"}</b></div>${p.notes ? `<div class="muted small">${esc(p.notes)}</div>` : ""}</div></div></div>
@@ -410,11 +423,12 @@ route("/expenses", ["expenses"], (_, query) => {
       { key: "req", label: "الطالب", text: (e) => userName(e.requestedBy) },
       { key: "rev", label: "المراجع", text: (e) => (e.reviewedBy ? userName(e.reviewedBy) : "—") },
       { key: "st", label: "الحالة", text: (e) => BADGES[e.status][0], render: (e) => badge(e.status) + (e.reason && e.status === "REJECTED" ? ` <span class="xs muted">${esc(e.reason)}</span>` : "") },
-      { key: "act", label: "", search: false, text: () => "", render: (e) => (e.status === "PENDING" && ME.role === "OWNER" ? `<a class="btn sm" href="#/approvals">قرار</a>` : "") },
+      { key: "act", label: "", search: false, text: () => "", render: (e) => (e.status === "PENDING" && ME.role === "OWNER" ? `<a class="btn sm" href="#/expenses/${e.id}">قرار</a>` : "") },
     ],
     rows,
     {
       sort: "at",
+      rowLink: (e) => "/expenses/" + e.id,
       filters: [
         { key: "st", label: "الحالة", options: [["APPROVED", "معتمد"], ["PENDING", "معلق"], ["REJECTED", "مرفوض"]], match: (e, v) => e.status === v },
         { key: "cat", label: "النوع", options: EXPENSE_CATS.map((c) => [c, c]), match: (e, v) => e.cat === v },
@@ -423,46 +437,141 @@ route("/expenses", ["expenses"], (_, query) => {
     },
   )}`;
 });
+// سند الصرف يُعبّأ يدويًا كسند كامل، وكل إجراءاته (تعديل/اعتماد/رفض/طباعة) داخل السند نفسه — CR-016
+const EXP_METHODS = [["CASH", "نقدًا"], ["CHEQUE", "شيك"], ["TRANSFER", "تحويل بنكي"]];
+const expDefaults = () => ({ cat: EXPENSE_CATS[0], amount: 0, accountId: "a-cash", method: "CASH", chequeNo: "", payee: "", date: isoDay(Date.now()), desc: "", projectId: "", attachment: null, key: newKey("exp"), editId: null });
 function openExpenseModal() {
-  UI.ef = { cat: EXPENSE_CATS[0], amount: 0, accountId: "a-cash", method: "CASH", chequeNo: "", payee: "", date: isoDay(Date.now()), desc: "", projectId: "", attach: false, key: newKey("exp") };
-  openModal(
-    "مصروف جديد",
-    () => {
-      const f = UI.ef;
-      const needs = f.amount >= S.settings.expenseThreshold;
-      return `<div class="form-grid"><div class="field"><label>نوع المصروف</label><select class="select" data-act-change="efCat">${EXPENSE_CATS.map((c) => `<option ${f.cat === c ? "selected" : ""}>${c}</option>`).join("")}</select></div><div class="field"><label>المبلغ *</label><input class="input" id="ef-amt" value="${f.amount ? (f.amount / 100).toFixed(2) : ""}" data-act-input="efAmt" inputmode="decimal" placeholder="0.00"></div><div class="field"><label>الحساب</label><select class="select" data-act-change="efAcc">${S.accounts.map((a) => `<option value="${a.id}" ${f.accountId === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div><div class="field"><label>التاريخ</label><input type="date" class="input" value="${f.date}" data-act-change="efDate"></div><div class="field"><label>المشروع</label><select class="select" data-act-change="efProj"><option value="">— عام —</option>${S.projects.map((p) => `<option value="${p.id}" ${f.projectId === p.id ? "selected" : ""}>${esc(p.name)} — ${esc(custName(p.customerId))}</option>`).join("")}</select></div><div class="field"><label>المرفق</label><label class="row small"><input type="checkbox" data-act-change="efAttach" ${f.attach ? "checked" : ""}> إرفاق فاتورة المورد</label></div><div class="field"><label>اصرفوا للمكرم (المستفيد)</label><input class="input" id="ef-payee" value="${esc(f.payee)}" placeholder="مثال: ورشة الصيانة" data-act-input="efPayee"></div><div class="field"><label>طريقة الصرف</label><select class="select" data-act-change="efMethod">${[["CASH", "نقدًا"], ["CHEQUE", "شيك"], ["TRANSFER", "تحويل بنكي"]].map(([k, v]) => `<option value="${k}" ${f.method === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>${f.method === "CHEQUE" ? `<div class="field"><label>رقم الشيك *</label><input class="input" id="ef-chq" value="${esc(f.chequeNo)}" data-act-input="efChq"></div>` : ""}<div class="field full"><label>وذلك مقابل (الوصف)</label><input class="input" id="ef-desc" value="${esc(f.desc)}" data-act-input="efDesc"></div></div>
-      <div class="alert ${needs ? "warn" : "ok"}" style="margin-top:10px">${ic(needs ? "clock" : "check")}<div>${needs ? `المبلغ ${nf0.format(S.settings.expenseThreshold / 100)} ر.س أو أكثر: <b>سيُنشأ طلب موافقة للمالك</b> ولن يُخصم من الحساب قبل القرار.` : "أقل من حد الاعتماد: يُرحّل مباشرة وينخفض رصيد الحساب."}</div></div>`;
-    },
-    `<button class="btn primary" data-act="efSave" data-label="حفظ المصروف">${ic("check")}حفظ المصروف</button><button class="btn" data-act="closeModal">إلغاء</button>`,
-    "wide",
-  );
+  UI.ef = expDefaults();
+  go("/expenses/new");
 }
+const expPayees = () => [...new Set([...S.expenses.map((e) => e.payee).filter(Boolean), ...EXPENSE_CATS])];
+function expForm(inline) {
+  const f = (UI.ef ||= expDefaults());
+  const edit = f.editId ? byId(S.expenses, f.editId) : null;
+  const posted = edit && edit.status === "APPROVED";
+  const th = S.settings.expenseThreshold;
+  const needs = !edit && f.amount >= th;
+  const accs = S.accounts.filter((a) => (f.method === "CASH" ? a.type === "CASH" : a.type === "BANK"));
+  const lock = posted ? "disabled" : "";
+  const q = (f.pq || "").trim();
+  const hits = q ? expPayees().filter((n) => n.includes(q) && n !== f.payee).slice(0, 6) : [];
+  return `<div class="rv-form">
+    <div class="rv-top"><div><span class="xs muted">التاريخ</span><input type="date" class="input" value="${f.date}" max="${isoDay(Date.now())}" data-act-change="efDate" ${edit ? "disabled" : ""}></div>
+      <div class="rv-amt"><span class="xs muted">المبلغ رقمًا (ر.س)</span><input class="input num" id="ef-amt" value="${f.amount ? (f.amount / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="efAmt" ${lock}></div></div>
+    <div class="rv-line"><label>اصرفوا للمكرم *</label><div class="col" style="gap:6px"><div class="row" style="gap:6px"><span style="flex:1"><input class="input" id="ef-payee" value="${esc(f.pq ?? f.payee)}" placeholder="ابحث أو اكتب اسم المستفيد — مثال: ورشة الصيانة" data-act-input="efPayee" autocomplete="off"></span></div>${hits.length ? `<div class="row wrap" style="gap:6px">${hits.map((n) => `<button class="chip click" data-act="efPickPayee" data-v="${esc(n)}">${ic("user")}${esc(n)}</button>`).join("")}</div>` : ""}</div></div>
+    <div class="rv-line"><label>مبلغًا وقدره</label><div class="rv-words">${f.amount ? tafqeet(f.amount) : '<span class="faint">يُكتب تلقائيًا من المبلغ</span>'}</div></div>
+    <div class="rv-line"><label>نوع المصروف</label><div><select class="select" data-act-change="efCat" ${lock}>${EXPENSE_CATS.map((c) => `<option ${f.cat === c ? "selected" : ""}>${c}</option>`).join("")}</select></div></div>
+    <div class="rv-line"><label>وذلك مقابل</label><div><input class="input" id="ef-desc" value="${esc(f.desc)}" placeholder="البيان — مثال: صيانة رافعة المستودع" data-act-input="efDesc"></div></div>
+    <div class="rv-line"><label>المشروع</label><div><select class="select" data-act-change="efProj"><option value="">— عام —</option>${S.projects.map((p) => `<option value="${p.id}" ${f.projectId === p.id ? "selected" : ""}>${esc(p.name)} — ${esc(custName(p.customerId))}</option>`).join("")}</select></div></div>
+    <div class="rv-line"><label>طريقة الصرف</label><div><div class="seg">${EXP_METHODS.map(([k, v]) => `<button class="${f.method === k ? "on" : ""}" data-act="efMethodBtn" data-k="${k}" ${lock}>${v}</button>`).join("")}</div></div></div>
+    <div class="rv-line"><label>${f.method === "CASH" ? "من الصندوق" : "من البنك *"}</label><div><select class="select" data-act-change="efAcc" ${lock}>${accs.map((a) => `<option value="${a.id}" ${f.accountId === a.id ? "selected" : ""}>${esc(a.name)} — الرصيد ${money(accountBalance(a.id))}</option>`).join("")}</select></div></div>
+    ${f.method === "CHEQUE" ? `<div class="rv-line"><label>رقم الشيك *</label><div><input class="input" id="ef-chq" value="${esc(f.chequeNo)}" data-act-input="efChq"></div></div>` : ""}
+    <div class="rv-line"><label>فاتورة المورد <span class="faint xs">(اختياري)</span></label><div class="row wrap" style="gap:8px"><label class="btn sm">${ic("plus")}إرفاق صورة أو PDF<input type="file" accept="image/*,application/pdf" style="display:none" data-act-change="efFile"></label>${f.attachment ? `<span class="chip">${esc(f.attachment.name || "مرفق")}</span><button class="btn sm ghost" data-act="efFileDel">${ic("x")}</button>` : ""}</div></div>
+    ${edit ? "" : `<div class="alert ${needs ? "warn" : "ok"}" style="margin-top:12px">${ic(needs ? "clock" : "check")}<div>${needs ? `المبلغ ${nf0.format(th / 100)} ر.س أو أكثر: <b>يُرسل للمالك للاعتماد</b> ولا يُخصم من الحساب قبل القرار.` : "أقل من حد الاعتماد: يُرحّل مباشرة ويصدر رقم سند الصرف."}</div></div>`}
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn" data-act="${inline ? "efCancel" : "goBack"}">إلغاء</button><button class="btn primary" data-act="efSave" data-label="حفظ">${ic("check")}${edit ? "حفظ التعديل" : needs ? "إرسال للاعتماد" : "حفظ وترحيل السند"}</button></div>
+  </div>`;
+}
+route("/expenses/new", ["expenses"], () => {
+  if (UI.ef?.editId) UI.ef = null; // تعديل سند قائم يتم داخل السند نفسه، لا هنا
+  UI.ef ||= expDefaults();
+  const th = S.settings.expenseThreshold;
+  return `${pageHead("سند صرف جديد", `أقل من ${nf0.format(th / 100)} ر.س يُرحّل فور الحفظ · ${nf0.format(th / 100)} فأكثر ينتظر اعتماد المالك`)}
+  ${expForm(false)}`;
+});
 Object.assign(ACTIONS, {
   efCat: (el) => (UI.ef.cat = el.value),
-  efAmt: (el) => ((UI.ef.amount = parseMoney(el.value)), rerenderModal()),
+  efAmt: (el) => ((UI.ef.amount = parseMoney(el.value)), render()),
   efAcc: (el) => (UI.ef.accountId = el.value),
   efDate: (el) => (UI.ef.date = el.value),
   efProj: (el) => (UI.ef.projectId = el.value),
-  efAttach: (el) => (UI.ef.attach = el.checked),
   efDesc: (el) => (UI.ef.desc = el.value),
-  efPayee: (el) => (UI.ef.payee = el.value),
-  efChq: (el) => (UI.ef.chequeNo = el.value),
-  efMethod: (el) => {
-    UI.ef.method = el.value;
-    UI.ef.accountId = el.value === "CASH" ? "a-cash" : UI.ef.accountId === "a-cash" ? "a-rajhi" : UI.ef.accountId;
-    rerenderModal();
+  efPayee: (el) => {
+    UI.ef.pq = el.value;
+    UI.ef.payee = el.value;
+    render();
   },
+  efPickPayee: (el) => {
+    UI.ef.payee = el.dataset.v;
+    UI.ef.pq = el.dataset.v;
+    render();
+  },
+  efChq: (el) => (UI.ef.chequeNo = el.value),
+  efMethodBtn: (el) => {
+    const f = UI.ef;
+    f.method = el.dataset.k;
+    const want = f.method === "CASH" ? "CASH" : "BANK";
+    if (byId(S.accounts, f.accountId)?.type !== want) f.accountId = S.accounts.find((a) => a.type === want).id;
+    render();
+  },
+  efMethod: (el) => ACTIONS.efMethodBtn({ dataset: { k: el.value } }),
+  efFile: (el) => {
+    const file = el.files && el.files[0];
+    if (!file) return;
+    const meta = { name: file.name, size: file.size, type: file.type };
+    if (file.size > 400 * 1024) {
+      UI.ef.attachment = meta;
+      toast("الملف كبير — حُفظ اسمه فقط في نسخة العرض", "warn");
+      return render();
+    }
+    const rd = new FileReader();
+    rd.onload = () => ((UI.ef.attachment = { ...meta, data: rd.result }), render());
+    rd.readAsDataURL(file);
+  },
+  efFileDel: () => ((UI.ef.attachment = null), render()),
   efSave: (el) =>
     runAction(
       el,
       () => {
         const f = UI.ef;
-        const r = createExpense({ cat: f.cat, amount: f.amount, accountId: f.accountId, desc: f.desc, payee: f.payee, method: f.method, chequeNo: f.chequeNo, projectId: f.projectId, attachment: f.attach, at: isoDay(Date.now()) === f.date ? Date.now() : parseDay(f.date) + 12 * 3600000, idemKey: f.key }, ME);
-        closeModal();
+        if (!(f.payee || "").trim()) throw new DomainError("اكتب اسم المستفيد (اصرفوا للمكرم)");
+        if (!(f.amount > 0)) throw new DomainError("اكتب المبلغ");
+        const input = { cat: f.cat, amount: f.amount, accountId: f.accountId, desc: f.desc, payee: f.payee, method: f.method, chequeNo: f.chequeNo, projectId: f.projectId, attachment: f.attachment };
+        const r = f.editId ? { expense: updateExpense(f.editId, input, ME), edited: true } : createExpense({ ...input, at: isoDay(Date.now()) === f.date ? Date.now() : parseDay(f.date) + 12 * 3600000, idemKey: f.key }, ME);
+        UI.ef = null;
+        if (location.hash === "#/expenses/" + r.expense.id) render();
+        else location.hash = "#/expenses/" + r.expense.id;
         return r;
       },
-      (r) => (r.duplicate ? "المصروف مسجل مسبقًا" : r.expense.status === "PENDING" ? "أُرسل المصروف لاعتماد المالك — يصدر سند الصرف بعد الاعتماد" : `تم تسجيل المصروف وإصدار سند الصرف ${r.expense.pvNo}`),
+      (r) => (r.edited ? "تم تعديل السند — سُجّل في التدقيق" : r.duplicate ? "المصروف مسجل مسبقًا" : r.expense.status === "PENDING" ? "أُرسل السند لاعتماد المالك — يصدر رقم سند الصرف بعد الاعتماد" : `تم حفظ سند الصرف ${r.expense.pvNo}`),
     ),
+  exEdit: (el) => {
+    const e = byId(S.expenses, el.dataset.id);
+    UI.ef = { ...expDefaults(), editId: e.id, cat: e.cat, amount: e.amount, accountId: e.accountId, method: e.method || "CASH", chequeNo: e.chequeNo || "", payee: e.payee || e.cat, pq: e.payee || e.cat, date: isoDay(e.at), desc: e.desc || "", projectId: e.projectId || "", attachment: typeof e.attachment === "object" ? e.attachment : e.attachment ? { name: "فاتورة المورد" } : null };
+    render();
+  },
+  exDecide: (el) => {
+    const ap = S.approvals.find((a) => a.type === "EXPENSE" && a.entityId === el.dataset.id && a.status === "PENDING");
+    if (!ap) return toast("لا يوجد طلب اعتماد لهذا السند", "warn");
+    if (el.dataset.d === "APPROVED") return runAction(el, () => decideApproval(ap.id, "APPROVED", "", ME), "تم اعتماد السند وترحيله");
+    UI.exr = { ap: ap.id, reason: "" };
+    openModal("رفض سند الصرف", () => `<div class="field"><label>سبب الرفض *</label><input class="input" id="exr-r" data-act-input="exrR" value="${esc(UI.exr.reason)}" placeholder="مثال: لا توجد فاتورة مورد"></div>`, `<button class="btn danger" data-act="exrSave" data-label="رفض">رفض السند</button><button class="btn" data-act="closeModal">إلغاء</button>`);
+  },
+  efCancel: () => ((UI.ef = null), render()),
+  exrR: (el) => (UI.exr.reason = el.value),
+  exrSave: (el) => runAction(el, () => { const a = decideApproval(UI.exr.ap, "REJECTED", UI.exr.reason, ME); closeModal(); return a; }, "تم رفض السند"),
+});
+const EXP_BADGE = { PENDING: ["بانتظار اعتماد المالك", "b-amber"], APPROVED: ["مرحّل", "b-green"], REJECTED: ["مرفوض", "b-red"] };
+route("/expenses/:id", ["expenses"], ({ id }) => {
+  const e = byId(S.expenses, id);
+  if (!e) return emptyBox("غير موجود");
+  const fin = ["OWNER", "FINANCE"].includes(ME.role);
+  const pending = e.status === "PENDING";
+  const [bt, bc] = EXP_BADGE[e.status];
+  // التعديل داخل السند نفسه (طلب العميل) — لا صفحة خارجية
+  if (UI.ef?.editId === e.id && e.status !== "REJECTED") return `${pageHead(`سند صرف ${e.pvNo || e.no} — تعديل`, e.status === "APPROVED" ? "السند مرحّل: يُعدّل البيان والمستفيد والمشروع فقط — المبلغ لا يتغير" : "عدّل ثم اضغط «حفظ التعديل» — يتحدّث طلب الاعتماد تلقائيًا", `<span class="badge ${bc}">${bt}</span>`, `<a href="#/vouchers">سندات الصرف</a> / ${e.pvNo || e.no}`)}${expForm(true)}`;
+  const acts = [
+    pending && ME.role === "OWNER" ? `<button class="btn success" data-act="exDecide" data-id="${e.id}" data-d="APPROVED" data-label="اعتماد">${ic("check")}اعتماد وترحيل</button><button class="btn danger" data-act="exDecide" data-id="${e.id}" data-d="REJECTED">رفض</button>` : "",
+    (pending && (fin || e.requestedBy === ME.id)) || (e.status === "APPROVED" && fin) ? `<button class="btn" data-act="exEdit" data-id="${e.id}">${ic("doc")}تعديل السند</button>` : "",
+    e.status === "APPROVED" && e.pvNo ? `<a class="btn primary" href="#/print/pv/exp/${e.id}">${ic("print")}طباعة السند</a>` : "",
+  ].join("");
+  const att = e.attachment && typeof e.attachment === "object" ? e.attachment : null;
+  const row = (k, v) => `<div class="row between"><span class="muted">${k}</span><b>${v}</b></div>`;
+  return `${pageHead(`سند صرف ${e.pvNo || e.no}`, `${esc(e.payee || e.cat)} · ${fmtDT(e.at)}`, `<span class="badge ${bc}">${bt}</span>${acts}`, `<a href="#/vouchers">سندات الصرف</a> / ${e.pvNo || e.no}`)}
+  ${pending ? `<div class="alert warn" style="margin-bottom:14px">${ic("clock")}<div><b>بانتظار اعتماد المالك</b> — طلبه ${esc(userName(e.requestedBy))}. لا يُخصم من ${esc(accName(e.accountId))} ولا يصدر رقم سند الصرف قبل الاعتماد.</div></div>` : ""}
+  ${e.status === "REJECTED" ? `<div class="alert danger" style="margin-bottom:14px">${ic("ban")}<div><b>مرفوض</b> — ${esc(e.reason || "")} (${esc(userName(e.reviewedBy))})</div></div>` : ""}
+  <div class="grid g4">${kpi({ label: "المبلغ", value: sar(e.amount), icon: "wallet", color: "#d1495b", sub: tafqeet(e.amount) })}${kpi({ label: "اصرفوا للمكرم", value: esc(e.payee || e.cat), icon: "user" })}${kpi({ label: e.method === "CASH" ? "من الصندوق" : "من البنك", value: esc(accName(e.accountId)), icon: "bank", sub: (EXP_METHODS.find((m) => m[0] === e.method) || ["", "نقدًا"])[1] + (e.chequeNo ? " · " + esc(e.chequeNo) : "") })}${kpi({ label: "نوع المصروف", value: esc(e.cat), icon: "doc" })}</div>
+  <div class="card" style="margin-top:14px"><div class="card-h"><h3>البيانات</h3></div><div class="card-b col" style="gap:6px">${row("وذلك مقابل", esc(e.desc || "—"))}${row("المشروع", e.projectId ? esc(projName(e.projectId)) : "عام")}${row("رقم المصروف", `<span class="num">${e.no}</span>`)}${row("رقم سند الصرف", e.pvNo ? `<span class="num">${e.pvNo}</span>` : "يصدر بعد الاعتماد")}${row("الطالب", esc(userName(e.requestedBy)))}${row("المعتمد", e.reviewedBy ? esc(userName(e.reviewedBy)) : "—")}${row("فاتورة المورد", att ? esc(att.name) : e.attachment ? "مرفقة" : "—")}</div></div>
+  ${att?.data && /^data:image/.test(att.data) ? `<div class="card card-b" style="margin-top:14px"><b>صورة فاتورة المورد</b><div style="margin-top:10px"><img src="${att.data}" alt="فاتورة المورد" style="max-width:100%;max-height:420px;border-radius:10px;border:1px solid var(--border)"></div></div>` : ""}`;
 });
 
 /* ─── مركز الموافقات ─── */
@@ -483,7 +592,7 @@ route("/approvals", ["*"], () => {
     return `عند الاعتماد: يُخصم المخزون وتصدر فاتورة ${money(s.total)} على ${esc(custName(s.customerId))}. عند الرفض: يُلغى البيع دون أثر.`;
   };
   return `${pageHead("مركز الموافقات", "كل قرار يحفظ الأثر قبل/بعد ومن نفّذه ومتى — ولا يتكرر أثره لو أُرسل مرتين")}
-  <div class="grid g2">${pending.map((a) => `<div class="card card-b"><div class="row between"><span class="chip">${TYPE[a.type]}</span><span class="xs muted num">${fmtDT(a.at)}</span></div><div class="bold" style="margin:8px 0">${esc(a.summary)}</div><div class="small muted">طلبه: ${esc(userName(a.requestedBy))} · <a class="link" href="#/${a.type === "EXPENSE" ? "expenses" : a.type === "JOURNAL" ? "ledger/" + a.entityId : "sales/" + a.entityId}">فتح المستند</a></div><div class="alert info" style="margin-top:8px">${ic("info")}<div>${impact(a)}</div></div><div class="field" style="margin-top:10px"><input class="input" id="apr-${a.id}" placeholder="سبب القرار (إلزامي عند الرفض)"></div><div class="row" style="margin-top:10px"><button class="btn success" data-act="decide" data-a="${a.id}" data-d="APPROVED" data-label="اعتماد">${ic("check")}اعتماد</button><button class="btn danger" data-act="decide" data-a="${a.id}" data-d="REJECTED" data-label="رفض">${ic("x")}رفض</button></div></div>`).join("") || `<div class="card span2">${emptyBox("لا طلبات معلقة", "approve")}</div>`}</div>
+  <div class="grid g2">${pending.map((a) => `<div class="card card-b"><div class="row between"><span class="chip">${TYPE[a.type]}</span><span class="xs muted num">${fmtDT(a.at)}</span></div><div class="bold" style="margin:8px 0">${esc(a.summary)}</div><div class="small muted">طلبه: ${esc(userName(a.requestedBy))} · <a class="link" href="#/${a.type === "EXPENSE" ? "expenses/" + a.entityId : a.type === "JOURNAL" ? "ledger/" + a.entityId : "sales/" + a.entityId}">فتح المستند</a></div><div class="alert info" style="margin-top:8px">${ic("info")}<div>${impact(a)}</div></div><div class="field" style="margin-top:10px"><input class="input" id="apr-${a.id}" placeholder="سبب القرار (إلزامي عند الرفض)"></div><div class="row" style="margin-top:10px"><button class="btn success" data-act="decide" data-a="${a.id}" data-d="APPROVED" data-label="اعتماد">${ic("check")}اعتماد</button><button class="btn danger" data-act="decide" data-a="${a.id}" data-d="REJECTED" data-label="رفض">${ic("x")}رفض</button></div></div>`).join("") || `<div class="card span2">${emptyBox("لا طلبات معلقة", "approve")}</div>`}</div>
   <div class="section-title">القرارات السابقة</div>
   ${table("approvals-done", [
     { key: "at", label: "تاريخ القرار", value: (a) => a.decidedAt, render: (a) => `<span class="num">${fmtDT(a.decidedAt)}</span>` },
@@ -542,11 +651,11 @@ ACTIONS.dailyDay = (el) => go("/daily?d=" + el.value);
 /* ─── سندات الصرف: كل مبلغ يخرج من الصندوق أو البنك له سند برقم ─── */
 route("/vouchers", ["expenses"], () => {
   const rows = paymentVouchers();
-  return `${pageHead("سندات الصرف", "تصدر تلقائيًا عند ترحيل المصروف أو رد التأمين — المصروف المعلّق لا يصدر له سند قبل الاعتماد", `<button class="btn primary" data-act="quick" data-h="@expense">${ic("plus")}سند صرف جديد</button>`)}
+  return `${pageHead("سندات الصرف", "يُعبّأ السند يدويًا ويُعدّل ويُعتمد من داخله — المعلّق لا يصدر له رقم قبل اعتماد المالك", `<button class="btn primary" data-act="quick" data-h="@expense">${ic("plus")}سند صرف جديد</button>`)}
   ${table(
     "vouchers",
     [
-      { key: "no", label: "رقم السند", text: (v) => v.no, render: (v) => `<a class="link num" href="#/print/pv/${v.kind}/${v.id}">${v.no}</a>` },
+      { key: "no", label: "رقم السند", text: (v) => v.no, render: (v) => `<a class="link num" href="#/${v.kind === "exp" ? "expenses/" + v.id : `print/pv/${v.kind}/${v.id}`}">${v.no}</a>` },
       { key: "at", label: "التاريخ", value: (v) => v.at, text: (v) => fmtDate(v.at), render: (v) => dateNum(v.at) },
       { key: "payee", label: "اصرفوا للمكرم", text: (v) => v.payee },
       { key: "amt", label: "المبلغ", value: (v) => v.amount, render: (v) => `<b>${sar(v.amount)}</b>` },
@@ -561,7 +670,7 @@ route("/vouchers", ["expenses"], () => {
     rows,
     {
       sort: "at",
-      rowLink: (v) => `/print/pv/${v.kind}/${v.id}`,
+      rowLink: (v) => (v.kind === "exp" ? "/expenses/" + v.id : `/print/pv/${v.kind}/${v.id}`),
       hidden: ["proj", "ap"],
       filters: [
         { key: "acc", label: "الحساب", options: S.accounts.map((a) => [a.id, a.name]), match: (v, x) => v.accountId === x },

@@ -533,6 +533,23 @@ function runAcceptance() {
     }
     check(G24, "تفقيط المبلغ آليًا", tafqeet(12550).includes("مائة") && tafqeet(12550).includes("خمسة وعشرون"), tafqeet(12550));
 
+    /* 25. سند الصرف: يُعبّأ يدويًا ويُعدّل ويُعتمد من داخل السند */
+    // قواعد الأعمال: BR-061
+    const G25 = "25. سند الصرف: يدوي، والتعديل والاعتماد من داخل السند";
+    const thx = S.settings.expenseThreshold;
+    const cashX = accountBalance("a-cash");
+    const ex1 = createExpense({ cat: EXPENSE_CATS[0], amount: thx + 10000, accountId: "a-cash", method: "CASH", payee: "ورشة الصيانة", desc: "صيانة", idemKey: "acc-ex-1" }, fin).expense;
+    check(G25, "سند فوق الحد معلّق بلا رقم سند صرف ولا يخصم", ex1.status === "PENDING" && !ex1.pvNo && accountBalance("a-cash") === cashX);
+    check(G25, "اسم المستفيد إلزامي في الشاشة ويُحفظ في السند", ex1.payee === "ورشة الصيانة");
+    updateExpense(ex1.id, { amount: thx + 5000, payee: "ورشة البرق", desc: "صيانة رافعة" }, fin);
+    const apx = S.approvals.find((a) => a.type === "EXPENSE" && a.entityId === ex1.id);
+    check(G25, "تعديل السند المعلّق من داخله يحدّث طلب الاعتماد", ex1.amount === thx + 5000 && ex1.payee === "ورشة البرق" && apx.amount === thx + 5000);
+    check(G25, "البائع لا يعدّل سند غيره", !!expectErr(() => updateExpense(ex1.id, { desc: "x" }, s1)));
+    decideApproval(apx.id, "APPROVED", "", owner);
+    check(G25, "الاعتماد: يصدر رقم PV ويُخصم مرة واحدة", ex1.status === "APPROVED" && /^PV-/.test(ex1.pvNo) && accountBalance("a-cash") === cashX - ex1.amount);
+    check(G25, "المرحّل: المبلغ لا يتغير، والبيان يُعدّل ويُسجّل في التدقيق", !!expectErr(() => updateExpense(ex1.id, { amount: 100 }, fin)) && updateExpense(ex1.id, { desc: "صيانة رافعة المستودع" }, fin) && ex1.desc === "صيانة رافعة المستودع" && accountBalance("a-cash") === cashX - ex1.amount && S.audit.some((x) => x.action === "EXPENSE_EDIT" && x.entityId === ex1.id));
+    check(G25, "السند في قائمة سندات الصرف", paymentVouchers().some((v) => v.id === ex1.id && v.payee === "ورشة البرق"));
+
     /* 14. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
     const G14 = "14. النسخ الاحتياطي والاستعادة";

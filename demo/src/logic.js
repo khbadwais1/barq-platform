@@ -1095,6 +1095,41 @@ function createExpense(input, actor) {
   return result;
 }
 
+// تعديل سند الصرف من داخل السند نفسه (CR-016): المعلّق يُعدّل بالكامل، والمرحّل بيانه فقط
+function updateExpense(id, input, actor) {
+  const e = byId(S.expenses, id);
+  if (!e) throw new DomainError("السند غير موجود");
+  const fin = ["OWNER", "FINANCE"].includes(actor.role);
+  const before = { amount: e.amount, cat: e.cat, accountId: e.accountId, method: e.method, chequeNo: e.chequeNo, payee: e.payee, desc: e.desc, projectId: e.projectId };
+  const txt = (v) => (v === undefined ? undefined : String(v).trim());
+  if (e.status === "PENDING") {
+    if (!fin && e.requestedBy !== actor.id) throw new DomainError("السند لموظف آخر");
+    const amount = input.amount === undefined ? e.amount : Math.round(input.amount);
+    if (!(amount > 0)) throw new DomainError("المبلغ يجب أن يكون أكبر من صفر");
+    const method = input.method || e.method;
+    const chequeNo = txt(input.chequeNo) ?? e.chequeNo;
+    if (method === "CHEQUE" && !chequeNo) throw new DomainError("أدخل رقم الشيك");
+    if (input.accountId && !byId(S.accounts, input.accountId)) throw new DomainError("اختر الحساب");
+    Object.assign(e, { amount, method, chequeNo: method === "CHEQUE" ? chequeNo : "", cat: input.cat || e.cat, accountId: input.accountId || e.accountId });
+    const ap = S.approvals.find((a) => a.type === "EXPENSE" && a.entityId === e.id && a.status === "PENDING");
+    if (ap) Object.assign(ap, { amount, summary: `مصروف ${e.cat} بمبلغ ${(amount / 100).toLocaleString("en-US")} ر.س` });
+  } else if (e.status === "APPROVED") {
+    if (!fin) throw new DomainError("تعديل السند المرحّل للمالية");
+    if (input.amount !== undefined && Math.round(input.amount) !== e.amount) throw new DomainError("المبلغ لا يتغير بعد الترحيل — ألغِ السند بقيد عكسي إن لزم");
+    if (input.chequeNo !== undefined && e.method === "CHEQUE") {
+      if (!txt(input.chequeNo)) throw new DomainError("أدخل رقم الشيك");
+      e.chequeNo = txt(input.chequeNo);
+    }
+  } else throw new DomainError("السند مرفوض — لا يُعدّل");
+  if (input.payee !== undefined) e.payee = txt(input.payee);
+  if (input.desc !== undefined) e.desc = input.desc || "";
+  if (input.projectId !== undefined) e.projectId = input.projectId || null;
+  if (input.attachment !== undefined) e.attachment = input.attachment;
+  audit(actor, "EXPENSE_EDIT", "Expense", e.id, before, { amount: e.amount, cat: e.cat, accountId: e.accountId, method: e.method, chequeNo: e.chequeNo, payee: e.payee, desc: e.desc, projectId: e.projectId });
+  touch();
+  return e;
+}
+
 function decideApproval(apId, decision, reason, actor, at) {
   at = at || Date.now();
   assertOpenPeriod(at);

@@ -60,22 +60,47 @@ const tplStamp = (at) => `<div class="xs" style="margin-top:22px;color:#94a3b8">
 /* تعديل بيانات السند على الورقة نفسها: الخانة تصير حقلًا في مكانها (CR-016) */
 const docEditing = (id) => UI.de?.id === id;
 const dEd = (d, k, ph = "") => (docEditing(d.id) ? `<input class="ps-in" id="de-${k}" data-act-input="deSet" data-k="${k}" value="${esc(UI.de.v[k] ?? "")}" placeholder="${ph}">` : esc(d[k] || ""));
+/** خانة الكمية (وحالة المرتجع) على الورقة نفسها أثناء التعديل — i ترتيب السطر في السند */
+const qEditing = (d) => docEditing(d.id) && UI.de.qe;
+function qCell(d, i, withCond) {
+  const v = UI.de.q[i];
+  const c = UI.de.c[i];
+  return `<span class="ps-qw"><input class="ps-in ps-q" id="deq-${i}" data-act-input="deQty" data-i="${i}" value="${v}" inputmode="numeric" title="${esc(d.lines[i].name)}">${withCond ? `<select class="ps-in ps-c" data-act-change="deCond" data-i="${i}">${Object.entries(COND_LABEL).map(([k, t]) => `<option value="${k}" ${c === k ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}</span>`;
+}
 function docEditActs(kind, d) {
   if (docEditing(d.id)) return `<button class="btn success" data-act="deSave" data-label="حفظ">${ic("check")}حفظ التعديل</button><button class="btn" data-act="deCancel">إلغاء</button>`;
   return canEditDoc(ME, d) ? `<button class="btn" data-act="deEdit" data-k="${kind}" data-id="${d.id}">${ic("doc")}تعديل السند</button>` : "";
 }
 Object.assign(ACTIONS, {
   deEdit: (el) => {
-    const d = byId(el.dataset.k === "dn" ? S.deliveries : S.returns, el.dataset.id);
-    UI.de = { kind: el.dataset.k, id: d.id, v: Object.fromEntries(DOC_FIELDS[el.dataset.k].map((k) => [k, d[k] || ""])) };
+    const k = el.dataset.k;
+    const d = byId(k === "dn" ? S.deliveries : S.returns, el.dataset.id);
+    const r = byId(S.rentals, k === "dn" ? d.refId : d.rentalId);
+    // الكميات تُعدّل في الإيجار فقط وما دام العقد مفتوحًا (موافقة خالد) — البيع مرتبط بفاتورة ضريبية
+    const qe = (k === "rn" || d.kind === "RENTAL") && r && !["CLOSED", "CANCELLED"].includes(r.status);
+    UI.de = { kind: k, id: d.id, qe, v: Object.fromEntries(DOC_FIELDS[k].map((f) => [f, d[f] || ""])), q: d.lines.map((l) => (k === "dn" ? l.count : l.qty)), c: d.lines.map((l) => l.cond || null) };
     render();
   },
   deSet: (el) => (UI.de.v[el.dataset.k] = el.value),
+  deQty: (el) => (UI.de.q[+el.dataset.i] = el.value === "" ? 0 : Number(toLatin(el.value))),
+  deCond: (el) => (UI.de.c[+el.dataset.i] = el.value),
   deCancel: () => ((UI.de = null), render()),
   deSave: (el) => {
     const de = UI.de; // نلتقط التعديل لحظة الضغط حتى لو أُلغي قبل انتهاء الحفظ
     if (!de) return;
-    runAction(el, () => { const d = updateDocInfo(de.kind, de.id, de.v, ME); if (UI.de === de) UI.de = null; return d; }, (d) => `تم حفظ التعديل على السند ${d.no}`);
+    runAction(
+      el,
+      () => {
+        const d = byId(de.kind === "dn" ? S.deliveries : S.returns, de.id);
+        const changes = {};
+        if (de.qe) d.lines.forEach((l, i) => { const q0 = de.kind === "dn" ? l.count : l.qty; if (de.q[i] !== q0 || (de.kind === "rn" && de.c[i] !== l.cond)) changes[i] = { qty: de.q[i], cond: de.c[i] }; });
+        const qr = Object.keys(changes).length ? correctDocQty(de.kind, de.id, changes, ME) : null;
+        updateDocInfo(de.kind, de.id, de.v, ME);
+        if (UI.de === de) UI.de = null;
+        return { d, qr };
+      },
+      ({ d, qr }) => (qr?.changed ? `تم تصحيح الكميات في ${d.no} — المخزون والعقد تصحّحا${qr.rebill ? `، وأُعيدت فوترة الإيجار${qr.rebill.invoice ? " بالفاتورة " + qr.rebill.invoice.no : ""} بدل ${qr.rebill.cancelled.map((i) => i.no).join("، ")}` : ""}` : `تم حفظ التعديل على السند ${d.no}`),
+    );
   },
 });
 function printWrap(sheet, back, note = "", acts = "") {
@@ -133,14 +158,14 @@ route("/print/dn/:id", [], ({ id }) => {
     <div class="ps-fields"><div>التاريخ: <b class="num">${fmtDate(d.at)}</b> م — <b class="num">${fmtHijri(d.at)}</b></div><div>نوع العملية: بيع ${box(d.kind === "SALE")} &nbsp; إيجار Rent ${box(d.kind === "RENTAL")}</div>
     <div>اسم العميل: <b>${esc(custName(d.customerId))}</b></div><div>اسم المندوب: <b>${esc(d.repName || "—")}</b></div>
     <div>اسم المشروع: <b>${esc(projName(d.projectId))}</b></div><div>المرجع: <b class="num">${ref.no}</b> (${d.kind === "SALE" ? "بيع" : "عقد إيجار"}) · ${esc(whName(d.wh))}</div></div>
-    <table class="ps-table"><thead><tr><th>العدد<br><small>QUAT.</small></th><th>الكمية (م)<br><small>Qty</small></th><th>السعر<br><small>Price</small></th><th style="width:50%">البيـــــان<br><small>Description</small></th></tr></thead><tbody>${d.lines.map((l) => `<tr><td class="num">${nf0.format(l.count)}</td><td class="num">${l.meters ? nf2.format(l.meters) : ""}</td><td class="num">${l.price ? nf2.format(l.price / 100) + (d.kind === "RENTAL" ? ` / ${BASIS_UNIT[ref.basis]}` : "") : ""}</td><td style="text-align:right">${esc(l.name)}</td></tr>`).join("")}${Array.from({ length: Math.max(0, 12 - d.lines.length) }, () => "<tr><td></td><td></td><td></td><td></td></tr>").join("")}</tbody></table>
+    <table class="ps-table"><thead><tr><th>العدد<br><small>QUAT.</small></th><th>الكمية (م)<br><small>Qty</small></th><th>السعر<br><small>Price</small></th><th style="width:50%">البيـــــان<br><small>Description</small></th></tr></thead><tbody>${d.lines.map((l, i) => `<tr><td class="num">${qEditing(d) ? qCell(d, i) : nf0.format(l.count)}</td><td class="num">${l.meters ? nf2.format(l.meters) : ""}</td><td class="num">${l.price ? nf2.format(l.price / 100) + (d.kind === "RENTAL" ? ` / ${BASIS_UNIT[ref.basis]}` : "") : ""}</td><td style="text-align:right">${esc(l.name)}</td></tr>`).join("")}${Array.from({ length: Math.max(0, 12 - d.lines.length) }, () => "<tr><td></td><td></td><td></td><td></td></tr>").join("")}</tbody></table>
     <div class="ps-line"><span>الإجمالي Total</span><b>${d.kind === "SALE" ? nf2.format(total / 100) + " ر.س (قبل الضريبة)" : `${nf0.format(d.lines.reduce((a, l) => a + l.count, 0))} قطعة`}</b></div>
     ${dnMoneyBox(d, ref)}
     <div class="ps-line"><span>ملاحظات Notes</span><b>${docEditing(d.id) ? dEd(d, "notes", "ملاحظات السند") : esc(d.notes || "—")}</b></div>
     <div class="ps-sign"><div>المستلم: ${dEd(d, "receiver", "اسم المستلم")}</div><div>محرر الفاتورة: ${esc(userName(d.createdBy))}</div><div>اسم السائق: ${dEd(d, "driver", "اسم السائق")}</div></div>
     <div style="text-align:center;margin-top:16px;font-weight:700">استلمت البضاعة الموضحة أعلاه وبحالة جيدة على سبيل الأمانة</div>${tplStamp(d.at)}${sheetFoot()}</div>`,
     d.kind === "SALE" ? "#/sales/" + d.refId : "#/rentals/" + d.refId,
-    docEditing(d.id) ? "عدّل الخانات المظللة على السند نفسه ثم «حفظ التعديل» — الكميات لا تتغير لأنها حرّكت المخزون" : "",
+    docEditing(d.id) ? (UI.de.qe ? "عدّل الخانات المظللة على السند نفسه — ومنها «العدد»: المخزون والعقد يتصحّحان، والإيجار المفوتر يُعاد فوترته تلقائيًا" : "عدّل الخانات المظللة على السند نفسه — كميات البيع مرتبطة بفاتورة ضريبية فتُصحّح بمرتجع أو إلغاء") : "",
     docEditActs("dn", d),
   );
 });

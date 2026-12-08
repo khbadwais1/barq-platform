@@ -17,7 +17,7 @@ ctx.window.qrSvg = ctx.qrSvg = () => "<svg/>";
 vm.createContext(ctx);
 vm.runInContext(app, ctx);
 const X = vm.runInContext(
-  "({transferStock,submitReceipt,confirmReceipt,rejectReceipt,payLive,closeRental,cancelRental,cancelSale,seedState,createSale,recordPayment,createRental,addToRental,suggestReturnSplit,deliverRental,returnRental,billRental,rentalDeposit,depositHeld,createExpense,decideApproval,invRemaining,invPaid,bal,balances,STATES,accountBalance,transactions,customerSummary,lineEvents,DomainError,get S(){return S},openPayModal,openCustomerModal,openExpenseModal,openPaymentPicker,ACTIONS,UI,setMe:(u)=>{ME=u},ledgerReconcile,journal,isBalanced,createJournalEntry,reverseJournalEntry})",
+  "({correctDocQty,get DELIVERIES(){return S.deliveries},transferStock,submitReceipt,confirmReceipt,rejectReceipt,payLive,closeRental,cancelRental,cancelSale,seedState,createSale,recordPayment,createRental,addToRental,suggestReturnSplit,deliverRental,returnRental,billRental,rentalDeposit,depositHeld,createExpense,decideApproval,invRemaining,invPaid,bal,balances,STATES,accountBalance,transactions,customerSummary,lineEvents,DomainError,get S(){return S},openPayModal,openCustomerModal,openExpenseModal,openPaymentPicker,ACTIONS,UI,setMe:(u)=>{ME=u},ledgerReconcile,journal,isBalanced,createJournalEntry,reverseJournalEntry})",
   ctx,
 );
 X.seedState();
@@ -182,6 +182,14 @@ for (let step = 0; step < 1500 && !fails.length; step++) {
     tryOp("transfer", () => X.transferStock({ pid: p.id, fromWh: pick(["w1", "w2", "w3"]), toWh: pick(["w1", "w3", "w4", "w5"]), qty: 1 + Math.floor(R() * 20), idemKey: R() < 0.1 ? "tdup" : "t" + step }, pick([yard, fin, sellers[0]])));
   } else {
     const r = pick(S.rentals.filter((r) => r.deposit));
+    // تصحيح كميات سند استلام أو كشف دخول (موافقة خالد): المخزون والإيجار والقيود تبقى متوازنة
+    if (R() < 0.5 && S.returns.length) {
+      const rn = pick(S.returns);
+      tryOp("qtyFix", () => X.correctDocQty("rn", rn.id, { 0: { qty: Math.max(0, rn.lines[0].qty + pick([-3, -1, 1, 2, 50])), cond: pick(["GOOD", "MAINTENANCE", "DAMAGED"]) } }, pick([yard, fin])));
+    } else if (S.deliveries.length) {
+      const dn = pick(S.deliveries.filter((d) => d.kind === "RENTAL").concat(S.deliveries.slice(0, 1)));
+      tryOp("qtyFix", () => X.correctDocQty("dn", dn.id, { 0: { qty: Math.max(0, dn.lines[0].count + pick([-5, -1, 1, 3])) } }, pick([yard, fin])));
+    }
     if (r) tryOp("deposit", () => X.rentalDeposit(r.id, { kind: pick(["RECEIVED", "REFUNDED", "FORFEITED"]), amount: pick([5000, 10000, 50000]), accountId: "a-cash" }, fin));
   }
   invariants(step, last);

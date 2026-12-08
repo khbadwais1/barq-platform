@@ -765,3 +765,6 @@ html[data-skin="ledger"]:not([data-theme="dark"]) .tbl td,html[data-skin="ledger
 .ps-editing{outline:3px dashed var(--accent);outline-offset:6px}
 .vp-new{font-size:14px;font-weight:700;color:#c2410c;border:1.5px dashed #c2410c;border-radius:6px;padding:1px 10px;margin-inline-start:12px}
 .vpaper .select:disabled{appearance:none;-webkit-appearance:none;background:transparent}
+.ps-qw{display:inline-flex;gap:3px;align-items:center;margin:2px}
+.ps-in.ps-q{width:56px;min-width:56px;text-align:center;padding:2px}
+.ps-in.ps-c{width:auto;min-width:0;font-size:11px;padding:2px}

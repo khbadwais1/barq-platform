@@ -1119,6 +1119,153 @@ function updateDocInfo(kind, id, input, actor) {
   return d;
 }
 
+/* تصحيح كميات سند الاستلام (الإيجار) وكشف الدخول على الورقة نفسها — موافقة خالد 2026-12-08 («2 ايوا»).
+   المخزون: حركة تصحيح بتاريخ السند الأصلي (corr) فيتصحّح الرصيد وأيام الإيجار من يوم السند.
+   الإيجار: غير المفوتر يتصحّح وحده؛ وما فُوتر بعد تاريخ السند تُلغى فاتورته بإشعار دائن ويُعاد فوترته بالكميات الصحيحة،
+   وتنتقل دفعاتها للفاتورة الجديدة. */
+function docLineIdx(kind, d) {
+  if (kind === "rn") return d.lines.map((l) => l.idx);
+  const orig = S.movements.filter((m) => m.dnId === d.id && m.type === "RENTAL_OUT" && !m.corr);
+  return d.lines.map((_, i) => orig[i]?.lineIdx);
+}
+function correctDocQty(kind, id, changes, actor) {
+  const d = byId(kind === "dn" ? S.deliveries : S.returns, id);
+  if (!d) throw new DomainError("السند غير موجود");
+  if (!canEditDoc(actor, d)) throw new DomainError("تعديل السند لمنشئه أو المالية أو المستودع");
+  if (kind === "dn" && d.kind !== "RENTAL") throw new DomainError("كميات البيع مرتبطة بفاتورة ضريبية — تُصحَّح بإلغاء البيع أو بمرتجع");
+  const r = byId(S.rentals, kind === "dn" ? d.refId : d.rentalId);
+  if (["CLOSED", "CANCELLED"].includes(r.status)) throw new DomainError("العقد مغلق — لا تُعدّل كمياته");
+  const at = Date.now();
+  assertOpenPeriod(d.at);
+  assertOpenPeriod(at);
+  const idxs = docLineIdx(kind, d);
+  const plan = [];
+  for (const [k, ch] of Object.entries(changes || {})) {
+    const i = +k,
+      dl = d.lines[i];
+    if (!dl || idxs[i] == null) throw new DomainError("سطر غير موجود في السند");
+    const oldQ = kind === "dn" ? dl.count : dl.qty;
+    const q = ch.qty === undefined ? oldQ : Number(ch.qty);
+    if (!Number.isInteger(q) || q < 0) throw new DomainError(`الكمية غير صالحة (${dl.name})`);
+    const cond = kind === "rn" ? ch.cond || dl.cond : null;
+    if (cond && !COND_STATE[cond]) throw new DomainError("حالة غير صالحة");
+    if (q === oldQ && cond === (kind === "rn" ? dl.cond : null)) continue;
+    plan.push({ i, dl, li: idxs[i], oldQ, q, cond, delta: q - oldQ });
+  }
+  if (!plan.length) return { changed: 0 };
+  // تحقق الحدود قبل أي تغيير
+  const byLine = {};
+  for (const x of plan) byLine[x.li] = (byLine[x.li] || 0) + x.delta;
+  for (const [li, delta] of Object.entries(byLine)) {
+    const l = r.lines[li];
+    if (kind === "dn") {
+      if (l.delivered + delta > l.qty) throw new DomainError(`المسلَّم أكبر من كمية العقد (${l.name}: ${l.qty}) — أضف الكمية على العقد أولًا`);
+      if (l.delivered + delta < l.returned) throw new DomainError(`رجع من ${l.name} ${l.returned} — لا يقل المسلَّم عن المرتجع`);
+    } else {
+      if (l.returned + delta > l.delivered) throw new DomainError(`المرتجع أكبر من المسلَّم (${l.name}: ${l.delivered})`);
+      if (l.returned + delta < 0) throw new DomainError("كمية غير صالحة");
+    }
+  }
+  const mark = S.movements.length;
+  for (const x of plan) {
+    const l = r.lines[x.li];
+    const base = { pid: l.pid, wh: r.wh, at: d.at, rentalId: r.id, lineIdx: x.li, customerId: r.customerId, projectId: r.projectId, by: actor.id, corr: true };
+    if (kind === "dn") move({ ...base, type: "RENTAL_OUT", qty: x.delta, from: "RESERVED", to: "RENTED", dnId: d.id });
+    else {
+      move({ ...base, type: "RENTAL_RETURN", qty: -x.oldQ, from: "RENTED", to: COND_STATE[x.dl.cond], rnId: d.id, cond: x.dl.cond });
+      if (x.q) move({ ...base, type: "RENTAL_RETURN", qty: x.q, from: "RENTED", to: COND_STATE[x.cond], rnId: d.id, cond: x.cond });
+    }
+  }
+  // لا يصير الموجود لدى العميل سالبًا في أي يوم (مثلًا تقليل تسليم سبقه مرتجع)
+  for (const li of Object.keys(byLine)) {
+    let onSite = 0;
+    for (const e of lineEvents(r.id, +li).sort((a, b) => a.day - b.day || b.delta - a.delta)) {
+      onSite += e.delta;
+      if (onSite < 0) {
+        S.movements.length = mark;
+        VER++;
+        throw new DomainError(`التعديل يجعل ${r.lines[li].name} بالسالب لدى العميل في تاريخ لاحق — صحّح كشف الدخول أولًا`);
+      }
+    }
+  }
+  // ولا يصير رصيد المخزون سالبًا (مثلًا تقليل مرتجع سليم أُعيد تأجيره)
+  VER++;
+  for (const x of plan) {
+    const b = bal(r.lines[x.li].pid, r.wh);
+    const neg = Object.entries(b).find(([, v]) => v < 0);
+    if (neg) {
+      S.movements.length = mark;
+      VER++;
+      throw new DomainError(`التعديل يجعل رصيد ${r.lines[x.li].name} بالسالب في المستودع — الكمية خرجت مرة أخرى`);
+    }
+  }
+  // إعادة فوترة الإيجار المفوتر بعد تاريخ السند
+  let rebill = null;
+  try {
+    rebill = rebillRentalFrom(r, dayNo(d.at), actor, at, `تصحيح كميات ${d.no}`);
+  } catch (e) {
+    S.movements.length = mark;
+    VER++;
+    throw e;
+  }
+  const before = plan.map((x) => ({ line: x.dl.name, qty: x.oldQ, cond: x.dl.cond }));
+  for (const x of plan) {
+    const l = r.lines[x.li];
+    if (kind === "dn") {
+      l.delivered += x.delta;
+      x.dl.count = x.q;
+      if (x.dl.meters != null && l.len) x.dl.meters = Math.round(l.len * x.q * 100) / 100;
+    } else {
+      l.returned += x.delta;
+      x.dl.qty = x.q;
+      x.dl.cond = x.cond;
+    }
+  }
+  r.status = rentalStatusCalc(r);
+  audit(actor, kind === "dn" ? "DN_QTY_CORRECT" : "RN_QTY_CORRECT", kind === "dn" ? "Delivery" : "Return", d.id, before, { lines: plan.map((x) => ({ line: x.dl.name, qty: x.q, cond: x.cond })), cancelled: rebill?.cancelled.map((i) => i.no) || [], invoice: rebill?.invoice?.no || null }, at);
+  touch();
+  return { changed: plan.length, rebill };
+}
+/** تُلغى فواتير الإيجار التي تغطي ما بعد يوم معيّن وتُعاد بالكميات الحالية، وتنتقل دفعاتها للفاتورة الجديدة */
+function rebillRentalFrom(r, fromDay, actor, at, reason) {
+  const affected = S.invoices.filter((i) => i.refId === r.id && i.kind === "RENTAL" && i.status !== "CANCELLED" && i.periodTo && dayNo(i.periodTo) > fromDay);
+  if (!affected.length) return null;
+  const start = Math.min(...affected.map((i) => dayNo(i.periodFrom)));
+  const until = Math.max(...affected.map((i) => dayNo(i.periodTo)));
+  const paid = affected.reduce((a, i) => a + invPaid(i), 0);
+  const saved = r.lines.map((l) => l.billedThrough);
+  r.lines.forEach((l) => {
+    if (l.billedThrough != null && l.billedThrough > start) l.billedThrough = start;
+  });
+  const ub = rentalUnbilled(r, until);
+  const newTotal = ub.gross + Math.round((ub.gross * S.settings.vatRate) / 100);
+  if (paid > newTotal) {
+    r.lines.forEach((l, i) => (l.billedThrough = saved[i]));
+    throw new DomainError(`المدفوع على فواتير الإيجار (${(paid / 100).toFixed(2)}) أكبر من الإيجار بعد التصحيح (${(newTotal / 100).toFixed(2)}) — راجع المالية لرد الفرق أولًا`);
+  }
+  for (const inv of affected) {
+    inv.status = "CANCELLED";
+    inv.cancelledAt = at;
+    const cn = createCreditNote(inv, reason, actor, at);
+    inv.cancelNote = `أُلغيت بالإشعار الدائن ${cn.no} — ${reason} (أُعيدت فوترتها)`;
+  }
+  const invoice = ub.gross > 0 ? billRental(r.id, actor, until, at) : null;
+  if (invoice) {
+    invoice.notes = `بدل ${affected.map((i) => i.no).join("، ")} — ${reason}`;
+    const ids = new Set(affected.map((i) => i.id));
+    for (const p of S.payments)
+      if (p.allocations.some((a) => ids.has(a.invoiceId))) {
+        const m = {};
+        for (const a of p.allocations) {
+          const k = ids.has(a.invoiceId) ? invoice.id : a.invoiceId;
+          m[k] = (m[k] || 0) + a.amount;
+        }
+        p.allocations = Object.entries(m).map(([invoiceId, amount]) => ({ invoiceId, amount }));
+      }
+  }
+  return { cancelled: affected, invoice };
+}
+
 // تعديل سند الصرف من داخل السند نفسه (CR-016): المعلّق يُعدّل بالكامل، والمرحّل بيانه فقط
 function updateExpense(id, input, actor) {
   const e = byId(S.expenses, id);

@@ -295,18 +295,22 @@ function navItems(u) {
   add("الرئيسية", "/seller/dashboard", "home", "لوحتي", u.role === "SELLER");
   add("العمليات", "/sales/new", "cart", "بيع جديد", can(u, "sales.create"));
   add("العمليات", "/rentals/new", "key", "إيجار جديد", can(u, "rentals.create"));
-  add("العمليات", "/deliveries", "truck", "سندات استلام المواد", u.role !== "WAREHOUSE");
   add("العمليات", "/rentals", "repeat", "التسليم والمرتجعات", u.role === "WAREHOUSE");
-  add("العمليات", "/returns", "undo", "سندات دخول المواد", true);
+  // السندات والكشوف والكروت: أيقونة لكل نموذج ورقي (طلب العميل) — بنفس صلاحيات كل مستند
+  add("السندات والكشوف", "/deliveries", "truck", "سند استلام مواد", u.role !== "WAREHOUSE");
+  add("السندات والكشوف", "/returns/steel", "scaffold", "كشف دخول حديد", true);
+  add("السندات والكشوف", "/returns/timber", "plank", "كشف دخول أخشاب", true);
+  add("السندات والكشوف", "/payments", "cash", "سند قبض", canAny(u, "payments", "payments.own", "payments.request"), can(u, "payments.create") ? S.payments.filter((p) => p.status === "PENDING").length : 0);
+  add("السندات والكشوف", "/vouchers", "cashOut", "سند صرف", can(u, "expenses"), u.role === "OWNER" ? S.expenses.filter((e) => e.status === "PENDING").length : 0);
+  add("السندات والكشوف", "/cards/steel", "cardSteel", "كرت حساب حديد", u.role !== "WAREHOUSE");
+  add("السندات والكشوف", "/cards/timber", "cardTimber", "كرت حساب أخشاب", u.role !== "WAREHOUSE");
   add("العملاء", "/customers", "users", u.role === "SELLER" ? "عملائي" : "العملاء", true);
   add("العملاء", "/blacklist", "ban", "القائمة السوداء", u.role !== "WAREHOUSE", BL_DECIDERS.includes(u.role) ? (S.blRequests || []).filter((r) => r.status === "PENDING").length : 0);
   add("العملاء", "/reps", "user", u.role === "SELLER" ? "مناديبي ومتابعاتي" : "المناديب والمتابعة", can(u, "reps"));
   add("المالية", "/invoices", "file", u.role === "SELLER" ? "فواتيري" : "الفواتير", canAny(u, "invoices", "invoices.own"));
   add("المالية", "/zatca", "shield", "الفوترة الإلكترونية", can(u, "invoices"));
-  add("المالية", "/payments", "cash", "سندات القبض", canAny(u, "payments", "payments.own", "payments.request"), can(u, "payments.create") ? S.payments.filter((p) => p.status === "PENDING").length : 0);
   add("المالية", "/accounts", "bank", "الصندوق والبنوك", can(u, "accounts"));
   add("المالية", "/expenses", "wallet", "المصروفات", can(u, "expenses"));
-  add("المالية", "/vouchers", "cashOut", "سندات الصرف", can(u, "expenses"));
   add("المالية", "/daily", "calendar", "يومية الصندوق", can(u, "daily"));
   add("المالية", "/monthly", "chart", "الحركة الشهرية", can(u, "daily"));
   add("المالية", "/cashbook", "layers", "دفتر الصندوق والبنوك", can(u, "daily"));

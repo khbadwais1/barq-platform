@@ -150,19 +150,23 @@ function timberReturnSheet(rn, c, r) {
     const bad = ls.filter((l) => l.cond !== "GOOD");
     return ls.length ? (bad.length ? bad.map((l) => `${l.qty} ${COND_LABEL[l.cond]}`).join("، ") : "سليم") : "";
   };
+  const ed = qEditing(rn);
+  const qx = (l) => qCell(rn, rn.lines.indexOf(l), true);
   const row = (label, ls, len, bold) => {
     const n = ls.reduce((s, l) => s + l.qty, 0);
+    if (ed && !bold && ls.length) return `<tr><td>${label}</td><td colspan="3">${ls.map(qx).join("")}</td></tr>`;
     return `<tr${bold ? ' style="background:#f5f7ff;font-weight:800"' : ""}><td>${label}</td><td class="num">${n || ""}</td><td class="num">${n ? nf2.format(len != null ? n * len : ls.reduce((s, l) => s + l.qty * byId(S.products, l.pid).len, 0)) : ""}</td><td style="font-size:11px">${bold ? "" : condTxt(ls)}</td></tr>`;
   };
   const shortLs = SHORT_LENS.flatMap(mr),
     longLs = LONG_LENS.flatMap(mr);
-  const ply = (cm) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family.startsWith("بلايود") && Math.round(p.len * 100) === cm; }).reduce((s, l) => s + l.qty, 0);
+  const plyLs = (cm) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family.startsWith("بلايود") && Math.round(p.len * 100) === cm; });
+  const ply = (cm) => (qEditing(rn) && plyLs(cm).length ? plyLs(cm).map((l) => qCell(rn, rn.lines.indexOf(l), true)).join("") : plyLs(cm).reduce((s, l) => s + l.qty, 0));
   const otherT = lines.filter((l) => { const p = byId(S.products, l.pid); return !(p.family === "مرابيع 8×8" && [...SHORT_LENS, ...LONG_LENS].includes(p.len)) && !p.family.startsWith("بلايود"); });
   const fmtM = (v) => nf2.format(v);
   return `<div class="print-sheet${docEditing(rn.id) ? " ps-editing" : ""}">${sheetHead(rn.no, "كشف دخول اخشاب")}
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> هـ</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b></div><div>الموافق: <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b></div><div>شراء ${box(false)} &nbsp; إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>
     <table class="ps-table"><thead><tr><th rowspan="2">المقياس</th><th colspan="3">مرابيع 8×8</th><th rowspan="2" style="width:34%">ملاحظات</th></tr><tr><th>العدد</th><th>الكمية</th><th>الحالة</th></tr></thead>
-    <tbody>${SHORT_LENS.map((L, i) => row(fmtM(L), mr(L), L).replace("</tr>", i === 0 ? `<td rowspan="9" style="text-align:right;vertical-align:top;font-size:12px">${otherT.map((l) => `${esc(byId(S.products, l.pid).name)}: ${l.qty} ${l.cond !== "GOOD" ? COND_LABEL[l.cond] : ""}`).join("<br>")}</td></tr>` : "</tr>")).join("")}
+    <tbody>${SHORT_LENS.map((L, i) => row(fmtM(L), mr(L), L).replace("</tr>", i === 0 ? `<td rowspan="9" style="text-align:right;vertical-align:top;font-size:12px">${otherT.map((l) => `${esc(byId(S.products, l.pid).name)}: ${ed ? qx(l) : `${l.qty} ${l.cond !== "GOOD" ? COND_LABEL[l.cond] : ""}`}`).join("<br>")}</td></tr>` : "</tr>")).join("")}
     ${row("إجمالي القصير", shortLs, null, true)}${LONG_LENS.map((L) => row(nf1(L) + "م", mr(L), L)).join("")}<tr><td style="height:26px"></td><td></td><td></td><td></td></tr>${row("إجمالي الطويل", longLs, null, true)}</tbody></table>
     <div style="margin-top:10px;font-weight:800;color:#1e3a8a">ملخص إجماليات</div>
     <table class="ps-table" style="margin-top:4px"><thead><tr><th colspan="2">مرابيــــع</th><th colspan="3">بلايود</th></tr><tr><th>ط</th><th>ق</th><th>50 سم</th><th>60 سم</th><th>70 سم</th></tr></thead>
@@ -184,12 +188,13 @@ function steelReturnSheet(rn, c, r) {
   const steel = S.products.filter((p) => p.len && !isTimber(p.id));
   const fams = [...new Set(steel.map((p) => p.family))];
   const lens = [...new Set(steel.map((p) => p.len))].sort((a, b) => a - b);
-  const cell = (fam, len) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family === fam && p.len === len; }).map((l) => `${l.qty}${l.cond !== "GOOD" ? `<sup style="color:#b91c1c">${COND_LABEL[l.cond][0]}</sup>` : ""}`).join("+");
+  const ed = qEditing(rn);
+  const cell = (fam, len) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family === fam && p.len === len; }).map((l) => ed ? qCell(rn, rn.lines.indexOf(l), true) : `${l.qty}${l.cond !== "GOOD" ? `<sup style="color:#b91c1c">${COND_LABEL[l.cond][0]}</sup>` : ""}`).join("+");
   const singles = lines.filter((l) => !byId(S.products, l.pid).len);
   return `<div class="print-sheet land${docEditing(rn.id) ? " ps-editing" : ""}">${sheetHead(rn.no, "كشف دخول حديد")}
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> — الموافق <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b>${c.guarantorId ? ` · <span class="num">${c.guarantorId}</span>` : ""}</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b> · شراء ${box(false)} إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>
     <table class="ps-table"><thead><tr><th>صنف / طول</th>${lens.map((l) => `<th class="num">${l.toFixed(2)}</th>`).join("")}<th>ملاحظات</th></tr></thead><tbody>${fams.map((f) => `<tr><td style="font-weight:700;text-align:right">${esc(f)}</td>${lens.map((l) => `<td class="num">${cell(f, l)}</td>`).join("")}<td></td></tr>`).join("")}</tbody></table>
-    ${singles.length ? `<table class="ps-table" style="margin-top:8px"><tr>${singles.map((l) => `<th>${esc(l.name)}</th>`).join("")}</tr><tr>${singles.map((l) => `<td class="num">${l.qty} ${l.cond !== "GOOD" ? `(${COND_LABEL[l.cond]})` : ""}</td>`).join("")}</tr></table>` : ""}
+    ${singles.length ? `<table class="ps-table" style="margin-top:8px"><tr>${singles.map((l) => `<th>${esc(l.name)}</th>`).join("")}</tr><tr>${singles.map((l) => `<td class="num">${ed ? qCell(rn, rn.lines.indexOf(l), true) : `${l.qty} ${l.cond !== "GOOD" ? `(${COND_LABEL[l.cond]})` : ""}`}</td>`).join("")}</tr></table>` : ""}
     ${rn.notes || docEditing(rn.id) ? `<div class="ps-line" style="margin-top:8px"><span>ملاحظات :</span><b>${docEditing(rn.id) ? dEd(rn, "notes", "ملاحظات") : esc(rn.notes)}</b></div>` : ""}<div class="xs" style="margin-top:6px;color:#475569">الرموز: ي = يحتاج صيانة، ت = تالف، م = مفقود. الإجمالي: ${nf0.format(lines.reduce((a, l) => a + l.qty, 0))} قطعة.${addedNote(lines)}</div>
     <div class="ps-sign"><div>مسؤول العدد: ${dEd(rn, "counter", "مسؤول العدد")}</div><div>مسؤول البوابة: ${dEd(rn, "gate", "مسؤول البوابة")}</div><div>السائق: ${dEd(rn, "driver", "اسم السائق")}<br>مبلغ الصيانة: <b class="num">${nf2.format(rn.fee / 100)}</b> ريال</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
 }
@@ -202,18 +207,21 @@ route("/print/rn/:id", [], ({ id }) => {
   const hasT = rn.lines.some((l) => isTimber(l.pid)),
     hasS = rn.lines.some((l) => !isTimber(l.pid));
   const sheets = `${hasS ? steelReturnSheet(rn, c, r) : ""}${hasT ? timberReturnSheet(rn, c, r) : ""}`;
-  return printWrap(sheets, "#/rentals/" + r.id, docEditing(rn.id) ? "عدّل الخانات المظللة على الكشف نفسه ثم «حفظ التعديل» — الكميات والحالة لا تتغير لأنها حرّكت المخزون" : hasS && hasT ? "هذا الرد فيه حديد وأخشاب: يُطبع على نموذجين كما في الورق (كشف دخول حديد + كشف دخول اخشاب)" : "", docEditActs("rn", rn));
+  return printWrap(sheets, "#/rentals/" + r.id, docEditing(rn.id) ? (UI.de.qe ? "عدّل الخانات المظللة على الكشف نفسه — ومنها العدد والحالة: المخزون والعقد يتصحّحان، والإيجار المفوتر يُعاد فوترته تلقائيًا" : "العقد مغلق: تُعدّل البيانات المكتوبة فقط") : hasS && hasT ? "هذا الرد فيه حديد وأخشاب: يُطبع على نموذجين كما في الورق (كشف دخول حديد + كشف دخول اخشاب)" : "", docEditActs("rn", rn));
 });
 
 /* ─── سندات دخول المواد (المرتجعات) — كشوف دخول الحديد والأخشاب في العمليات (CR-016 — طلب العميل 2026-12-08) ─── */
-route("/returns", [], (_, query) => {
+// كل كشف له أيقونته في القائمة (طلب العميل): /returns/steel و /returns/timber
+route("/returns", [], (_, query) => returnsPage(["STEEL", "TIMBER"].includes(query.k) ? query.k : "all"));
+route("/returns/steel", [], () => returnsPage("STEEL"));
+route("/returns/timber", [], () => returnsPage("TIMBER"));
+function returnsPage(k) {
   const u = ME;
-  const k = ["STEEL", "TIMBER"].includes(query.k) ? query.k : "all";
   const all = S.returns.filter((rn) => canSeeRental(u, byId(S.rentals, rn.rentalId) || {}));
   const has = (rn, kind) => rn.lines.some((l) => (kind === "TIMBER" ? isTimber(l.pid) : !isTimber(l.pid)));
   const rows = all.filter((rn) => k === "all" || has(rn, k));
-  const tab = (key, label) => `<a class="${k === key ? "on" : ""}" href="#/returns${key === "all" ? "" : "?k=" + key}">${label} <span class="chip">${all.filter((rn) => key === "all" || has(rn, key)).length}</span></a>`;
-  return `${pageHead("سندات دخول المواد", "كل ما رجع من العملاء — يُطبع على كشف دخول الحديد أو كشف دخول الأخشاب كما في الورق")}
+  const tab = (key, label) => `<a class="${k === key ? "on" : ""}" href="#/returns${key === "all" ? "" : "/" + key.toLowerCase()}">${label} <span class="chip">${all.filter((rn) => key === "all" || has(rn, key)).length}</span></a>`;
+  return `${pageHead(k === "STEEL" ? "كشوف دخول الحديد" : k === "TIMBER" ? "كشوف دخول الأخشاب" : "سندات دخول المواد", "كل ما رجع من العملاء — يُطبع على كشف دخول الحديد أو كشف دخول الأخشاب كما في الورق، ويُعدّل من الكشف نفسه")}
   <div class="tabs-line">${tab("all", "الكل")}${tab("STEEL", "كشف دخول حديد")}${tab("TIMBER", "كشف دخول أخشاب")}</div>
   ${table(
     "returns-" + k,
@@ -232,4 +240,41 @@ route("/returns", [], (_, query) => {
     rows,
     { sort: "at", rowLink: (rn) => "/print/rn/" + rn.id },
   )}`;
-});
+}
+
+
+/* ─── كروت حساب العملاء: أيقونة لكل كرت (حديد / أخشاب) — طلب العميل 2026-12-08 ─── */
+// نفس صلاحية رؤية العميل: البائع يرى كروت عملائه فقط، والمالية والمالك كل العملاء
+function cardsPage(card) {
+  const def = CARD_DEF[card];
+  const other = card === "steel" ? "timber" : "steel";
+  const rows = S.customers
+    .filter((c) => canSeeCustomer(ME, c))
+    .map((c) => {
+      const x = paperCardRows(c.id, null, card);
+      const custody = x.tot.reduce((a, v) => a + v, 0) + Object.values(x.otherTot).reduce((a, v) => a + v, 0);
+      return { c, rows: x.rows.length, balance: x.balance, custody, projects: S.projects.filter((p) => p.customerId === c.id) };
+    })
+    .filter((r) => r.rows > 0);
+  const link = (cid, pid) => `#/print/statement/${cid}?card=${card}${pid ? "&project=" + pid : ""}`;
+  return `${pageHead(def.title, "كرت كل عميل بأعمدة الورق نفسها: الكميات بالعهدة والمبالغ والرصيد — اضغط على العميل لفتح كرته، أو على المشروع لكرت المشروع وحده")}
+  <div class="tabs-line"><a class="${card === "steel" ? "on" : ""}" href="#/cards/steel">${ic("cardSteel")} كرت حساب — حديد</a><a class="${card === "timber" ? "on" : ""}" href="#/cards/timber">${ic("cardTimber")} كرت حساب — أخشاب</a></div>
+  ${table(
+    "cards-" + card,
+    [
+      { key: "file", label: "رقم الملف", text: (r) => r.c.fileNo || r.c.code, render: (r) => `<span class="num">${esc(r.c.fileNo || r.c.code)}</span>` },
+      { key: "name", label: "العميل", text: (r) => r.c.name, render: (r) => `<a class="link" href="${link(r.c.id)}">${esc(r.c.name)}</a>${blMark(r.c.id)}` },
+      { key: "rep", label: "المندوب", text: (r) => byId(S.reps, r.c.repId)?.name || "—" },
+      { key: "proj", label: "كرت المشروع", search: false, text: () => "", render: (r) => r.projects.map((p) => `<a class="chip click" href="${link(r.c.id, p.id)}">${esc(p.name)}</a>`).join(" ") || "—" },
+      { key: "custody", label: "بالعهدة (قطع)", value: (r) => r.custody, render: (r) => (r.custody ? `<b>${int(r.custody)}</b>` : '<span class="faint">0</span>') },
+      { key: "bal", label: "الرصيد", value: (r) => r.balance, render: (r) => `<b style="color:${r.balance > 0 ? "var(--red)" : "var(--green)"}">${sar(r.balance)}</b>` },
+      { key: "open", label: "", search: false, text: () => "", render: (r) => `<a class="btn sm" href="${link(r.c.id)}">${ic(card === "steel" ? "cardSteel" : "cardTimber")}فتح الكرت</a>` },
+    ],
+    rows,
+    { sort: "bal", rowLink: (r) => link(r.c.id).slice(1), filters: [{ key: "has", label: "العهدة", options: [["Y", "لديه معدات بالعهدة"], ["N", "لا شيء بالعهدة"]], match: (r, v) => (v === "Y" ? r.custody > 0 : r.custody <= 0) }] },
+  )}
+  <div class="small muted" style="margin-top:10px">العميل الذي لا يتعامل بـ${card === "steel" ? "الحديد" : "الأخشاب"} لا يظهر هنا — تجده في <a class="link" href="#/cards/${other}">${CARD_DEF[other].title}</a>.</div>`;
+}
+route("/cards", [], () => cardsPage("steel"));
+route("/cards/steel", [], () => cardsPage("steel"));
+route("/cards/timber", [], () => cardsPage("timber"));

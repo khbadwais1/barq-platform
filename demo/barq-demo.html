@@ -851,6 +851,9 @@ html[data-skin="ledger"]:not([data-theme="dark"]) .tbl td,html[data-skin="ledger
 .ps-editing{outline:3px dashed var(--accent);outline-offset:6px}
 .vp-new{font-size:14px;font-weight:700;color:#c2410c;border:1.5px dashed #c2410c;border-radius:6px;padding:1px 10px;margin-inline-start:12px}
 .vpaper .select:disabled{appearance:none;-webkit-appearance:none;background:transparent}
+.ps-qw{display:inline-flex;gap:3px;align-items:center;margin:2px}
+.ps-in.ps-q{width:56px;min-width:56px;text-align:center;padding:2px}
+.ps-in.ps-c{width:auto;min-width:0;font-size:11px;padding:2px}
 </style>
 </head>
 <body>
@@ -2473,6 +2476,153 @@ function updateDocInfo(kind, id, input, actor) {
   return d;
 }
 
+/* تصحيح كميات سند الاستلام (الإيجار) وكشف الدخول على الورقة نفسها — موافقة خالد 2026-12-08 («2 ايوا»).
+   المخزون: حركة تصحيح بتاريخ السند الأصلي (corr) فيتصحّح الرصيد وأيام الإيجار من يوم السند.
+   الإيجار: غير المفوتر يتصحّح وحده؛ وما فُوتر بعد تاريخ السند تُلغى فاتورته بإشعار دائن ويُعاد فوترته بالكميات الصحيحة،
+   وتنتقل دفعاتها للفاتورة الجديدة. */
+function docLineIdx(kind, d) {
+  if (kind === "rn") return d.lines.map((l) => l.idx);
+  const orig = S.movements.filter((m) => m.dnId === d.id && m.type === "RENTAL_OUT" && !m.corr);
+  return d.lines.map((_, i) => orig[i]?.lineIdx);
+}
+function correctDocQty(kind, id, changes, actor) {
+  const d = byId(kind === "dn" ? S.deliveries : S.returns, id);
+  if (!d) throw new DomainError("السند غير موجود");
+  if (!canEditDoc(actor, d)) throw new DomainError("تعديل السند لمنشئه أو المالية أو المستودع");
+  if (kind === "dn" && d.kind !== "RENTAL") throw new DomainError("كميات البيع مرتبطة بفاتورة ضريبية — تُصحَّح بإلغاء البيع أو بمرتجع");
+  const r = byId(S.rentals, kind === "dn" ? d.refId : d.rentalId);
+  if (["CLOSED", "CANCELLED"].includes(r.status)) throw new DomainError("العقد مغلق — لا تُعدّل كمياته");
+  const at = Date.now();
+  assertOpenPeriod(d.at);
+  assertOpenPeriod(at);
+  const idxs = docLineIdx(kind, d);
+  const plan = [];
+  for (const [k, ch] of Object.entries(changes || {})) {
+    const i = +k,
+      dl = d.lines[i];
+    if (!dl || idxs[i] == null) throw new DomainError("سطر غير موجود في السند");
+    const oldQ = kind === "dn" ? dl.count : dl.qty;
+    const q = ch.qty === undefined ? oldQ : Number(ch.qty);
+    if (!Number.isInteger(q) || q < 0) throw new DomainError(`الكمية غير صالحة (${dl.name})`);
+    const cond = kind === "rn" ? ch.cond || dl.cond : null;
+    if (cond && !COND_STATE[cond]) throw new DomainError("حالة غير صالحة");
+    if (q === oldQ && cond === (kind === "rn" ? dl.cond : null)) continue;
+    plan.push({ i, dl, li: idxs[i], oldQ, q, cond, delta: q - oldQ });
+  }
+  if (!plan.length) return { changed: 0 };
+  // تحقق الحدود قبل أي تغيير
+  const byLine = {};
+  for (const x of plan) byLine[x.li] = (byLine[x.li] || 0) + x.delta;
+  for (const [li, delta] of Object.entries(byLine)) {
+    const l = r.lines[li];
+    if (kind === "dn") {
+      if (l.delivered + delta > l.qty) throw new DomainError(`المسلَّم أكبر من كمية العقد (${l.name}: ${l.qty}) — أضف الكمية على العقد أولًا`);
+      if (l.delivered + delta < l.returned) throw new DomainError(`رجع من ${l.name} ${l.returned} — لا يقل المسلَّم عن المرتجع`);
+    } else {
+      if (l.returned + delta > l.delivered) throw new DomainError(`المرتجع أكبر من المسلَّم (${l.name}: ${l.delivered})`);
+      if (l.returned + delta < 0) throw new DomainError("كمية غير صالحة");
+    }
+  }
+  const mark = S.movements.length;
+  for (const x of plan) {
+    const l = r.lines[x.li];
+    const base = { pid: l.pid, wh: r.wh, at: d.at, rentalId: r.id, lineIdx: x.li, customerId: r.customerId, projectId: r.projectId, by: actor.id, corr: true };
+    if (kind === "dn") move({ ...base, type: "RENTAL_OUT", qty: x.delta, from: "RESERVED", to: "RENTED", dnId: d.id });
+    else {
+      move({ ...base, type: "RENTAL_RETURN", qty: -x.oldQ, from: "RENTED", to: COND_STATE[x.dl.cond], rnId: d.id, cond: x.dl.cond });
+      if (x.q) move({ ...base, type: "RENTAL_RETURN", qty: x.q, from: "RENTED", to: COND_STATE[x.cond], rnId: d.id, cond: x.cond });
+    }
+  }
+  // لا يصير الموجود لدى العميل سالبًا في أي يوم (مثلًا تقليل تسليم سبقه مرتجع)
+  for (const li of Object.keys(byLine)) {
+    let onSite = 0;
+    for (const e of lineEvents(r.id, +li).sort((a, b) => a.day - b.day || b.delta - a.delta)) {
+      onSite += e.delta;
+      if (onSite < 0) {
+        S.movements.length = mark;
+        VER++;
+        throw new DomainError(`التعديل يجعل ${r.lines[li].name} بالسالب لدى العميل في تاريخ لاحق — صحّح كشف الدخول أولًا`);
+      }
+    }
+  }
+  // ولا يصير رصيد المخزون سالبًا (مثلًا تقليل مرتجع سليم أُعيد تأجيره)
+  VER++;
+  for (const x of plan) {
+    const b = bal(r.lines[x.li].pid, r.wh);
+    const neg = Object.entries(b).find(([, v]) => v < 0);
+    if (neg) {
+      S.movements.length = mark;
+      VER++;
+      throw new DomainError(`التعديل يجعل رصيد ${r.lines[x.li].name} بالسالب في المستودع — الكمية خرجت مرة أخرى`);
+    }
+  }
+  // إعادة فوترة الإيجار المفوتر بعد تاريخ السند
+  let rebill = null;
+  try {
+    rebill = rebillRentalFrom(r, dayNo(d.at), actor, at, `تصحيح كميات ${d.no}`);
+  } catch (e) {
+    S.movements.length = mark;
+    VER++;
+    throw e;
+  }
+  const before = plan.map((x) => ({ line: x.dl.name, qty: x.oldQ, cond: x.dl.cond }));
+  for (const x of plan) {
+    const l = r.lines[x.li];
+    if (kind === "dn") {
+      l.delivered += x.delta;
+      x.dl.count = x.q;
+      if (x.dl.meters != null && l.len) x.dl.meters = Math.round(l.len * x.q * 100) / 100;
+    } else {
+      l.returned += x.delta;
+      x.dl.qty = x.q;
+      x.dl.cond = x.cond;
+    }
+  }
+  r.status = rentalStatusCalc(r);
+  audit(actor, kind === "dn" ? "DN_QTY_CORRECT" : "RN_QTY_CORRECT", kind === "dn" ? "Delivery" : "Return", d.id, before, { lines: plan.map((x) => ({ line: x.dl.name, qty: x.q, cond: x.cond })), cancelled: rebill?.cancelled.map((i) => i.no) || [], invoice: rebill?.invoice?.no || null }, at);
+  touch();
+  return { changed: plan.length, rebill };
+}
+/** تُلغى فواتير الإيجار التي تغطي ما بعد يوم معيّن وتُعاد بالكميات الحالية، وتنتقل دفعاتها للفاتورة الجديدة */
+function rebillRentalFrom(r, fromDay, actor, at, reason) {
+  const affected = S.invoices.filter((i) => i.refId === r.id && i.kind === "RENTAL" && i.status !== "CANCELLED" && i.periodTo && dayNo(i.periodTo) > fromDay);
+  if (!affected.length) return null;
+  const start = Math.min(...affected.map((i) => dayNo(i.periodFrom)));
+  const until = Math.max(...affected.map((i) => dayNo(i.periodTo)));
+  const paid = affected.reduce((a, i) => a + invPaid(i), 0);
+  const saved = r.lines.map((l) => l.billedThrough);
+  r.lines.forEach((l) => {
+    if (l.billedThrough != null && l.billedThrough > start) l.billedThrough = start;
+  });
+  const ub = rentalUnbilled(r, until);
+  const newTotal = ub.gross + Math.round((ub.gross * S.settings.vatRate) / 100);
+  if (paid > newTotal) {
+    r.lines.forEach((l, i) => (l.billedThrough = saved[i]));
+    throw new DomainError(`المدفوع على فواتير الإيجار (${(paid / 100).toFixed(2)}) أكبر من الإيجار بعد التصحيح (${(newTotal / 100).toFixed(2)}) — راجع المالية لرد الفرق أولًا`);
+  }
+  for (const inv of affected) {
+    inv.status = "CANCELLED";
+    inv.cancelledAt = at;
+    const cn = createCreditNote(inv, reason, actor, at);
+    inv.cancelNote = `أُلغيت بالإشعار الدائن ${cn.no} — ${reason} (أُعيدت فوترتها)`;
+  }
+  const invoice = ub.gross > 0 ? billRental(r.id, actor, until, at) : null;
+  if (invoice) {
+    invoice.notes = `بدل ${affected.map((i) => i.no).join("، ")} — ${reason}`;
+    const ids = new Set(affected.map((i) => i.id));
+    for (const p of S.payments)
+      if (p.allocations.some((a) => ids.has(a.invoiceId))) {
+        const m = {};
+        for (const a of p.allocations) {
+          const k = ids.has(a.invoiceId) ? invoice.id : a.invoiceId;
+          m[k] = (m[k] || 0) + a.amount;
+        }
+        p.allocations = Object.entries(m).map(([invoiceId, amount]) => ({ invoiceId, amount }));
+      }
+  }
+  return { cancelled: affected, invoice };
+}
+
 // تعديل سند الصرف من داخل السند نفسه (CR-016): المعلّق يُعدّل بالكامل، والمرحّل بيانه فقط
 function updateExpense(id, input, actor) {
   const e = byId(S.expenses, id);
@@ -3410,6 +3560,10 @@ function seedState() {
 
 /* أيقونات (مسارات بنمط Lucide) */
 const ICONS = {
+  cardSteel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M15 9v11M3 14.5h18"/>',
+  cardTimber: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 13h10M7 16.5h6"/>',
+  scaffold: '<path d="M5 21V3M19 21V3M5 8h14M5 15h14M5 8l14 7M3 21h4M17 21h4"/>',
+  plank: '<rect x="3" y="5" width="18" height="5" rx="1"/><rect x="3" y="14" width="18" height="5" rx="1"/><path d="M8 7.5h3M13 16.5h3"/>',
   warehouse: '<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8M7 17h10"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
   cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2.5 3h3l2.6 12.4a1.5 1.5 0 0 0 1.5 1.1h8.7a1.5 1.5 0 0 0 1.5-1.1L22 7H6.2"/>',
@@ -4052,18 +4206,22 @@ function navItems(u) {
   add("الرئيسية", "/seller/dashboard", "home", "لوحتي", u.role === "SELLER");
   add("العمليات", "/sales/new", "cart", "بيع جديد", can(u, "sales.create"));
   add("العمليات", "/rentals/new", "key", "إيجار جديد", can(u, "rentals.create"));
-  add("العمليات", "/deliveries", "truck", "سندات استلام المواد", u.role !== "WAREHOUSE");
   add("العمليات", "/rentals", "repeat", "التسليم والمرتجعات", u.role === "WAREHOUSE");
-  add("العمليات", "/returns", "undo", "سندات دخول المواد", true);
+  // السندات والكشوف والكروت: أيقونة لكل نموذج ورقي (طلب العميل) — بنفس صلاحيات كل مستند
+  add("السندات والكشوف", "/deliveries", "truck", "سند استلام مواد", u.role !== "WAREHOUSE");
+  add("السندات والكشوف", "/returns/steel", "scaffold", "كشف دخول حديد", true);
+  add("السندات والكشوف", "/returns/timber", "plank", "كشف دخول أخشاب", true);
+  add("السندات والكشوف", "/payments", "cash", "سند قبض", canAny(u, "payments", "payments.own", "payments.request"), can(u, "payments.create") ? S.payments.filter((p) => p.status === "PENDING").length : 0);
+  add("السندات والكشوف", "/vouchers", "cashOut", "سند صرف", can(u, "expenses"), u.role === "OWNER" ? S.expenses.filter((e) => e.status === "PENDING").length : 0);
+  add("السندات والكشوف", "/cards/steel", "cardSteel", "كرت حساب حديد", u.role !== "WAREHOUSE");
+  add("السندات والكشوف", "/cards/timber", "cardTimber", "كرت حساب أخشاب", u.role !== "WAREHOUSE");
   add("العملاء", "/customers", "users", u.role === "SELLER" ? "عملائي" : "العملاء", true);
   add("العملاء", "/blacklist", "ban", "القائمة السوداء", u.role !== "WAREHOUSE", BL_DECIDERS.includes(u.role) ? (S.blRequests || []).filter((r) => r.status === "PENDING").length : 0);
   add("العملاء", "/reps", "user", u.role === "SELLER" ? "مناديبي ومتابعاتي" : "المناديب والمتابعة", can(u, "reps"));
   add("المالية", "/invoices", "file", u.role === "SELLER" ? "فواتيري" : "الفواتير", canAny(u, "invoices", "invoices.own"));
   add("المالية", "/zatca", "shield", "الفوترة الإلكترونية", can(u, "invoices"));
-  add("المالية", "/payments", "cash", "سندات القبض", canAny(u, "payments", "payments.own", "payments.request"), can(u, "payments.create") ? S.payments.filter((p) => p.status === "PENDING").length : 0);
   add("المالية", "/accounts", "bank", "الصندوق والبنوك", can(u, "accounts"));
   add("المالية", "/expenses", "wallet", "المصروفات", can(u, "expenses"));
-  add("المالية", "/vouchers", "cashOut", "سندات الصرف", can(u, "expenses"));
   add("المالية", "/daily", "calendar", "يومية الصندوق", can(u, "daily"));
   add("المالية", "/monthly", "chart", "الحركة الشهرية", can(u, "daily"));
   add("المالية", "/cashbook", "layers", "دفتر الصندوق والبنوك", can(u, "daily"));
@@ -7115,7 +7273,7 @@ route("/users", ["*"], () => {
   <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>آخر دخول</th><th>الحالة</th><th></th></tr></thead><tbody>${S.users.map((u) => `<tr><td class="bold">${esc(u.name)}</td><td class="num">${u.username}</td><td>${ROLE_LABEL[u.role]}</td><td class="num">${fmtDT(u.lastLogin)}</td><td>${u.active ? badge("APPROVED", "نشط") : badge("REJECTED", "معطّل")}</td><td class="row">${u.id !== ME.id ? `<button class="btn sm" data-act="resetPw" data-u="${u.id}">${ic("key")}إعادة تعيين كلمة المرور</button><button class="btn sm ${u.active ? "danger" : ""}" data-act="toggleUser" data-u="${u.id}">${u.active ? "تعطيل" : "تفعيل"}</button>` : '<span class="xs muted">أنت</span>'}</td></tr>`).join("")}</tbody></table></div></div>
   <div class="section-title">سجل محاولات الدخول</div>
   <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الوقت</th><th>المستخدم</th><th>النتيجة</th><th>السبب</th><th>IP</th></tr></thead><tbody>${logins.map((l) => `<tr><td class="num">${fmtDT(l.at)}</td><td class="num">${l.username}</td><td>${l.ok ? badge("APPROVED", "ناجح") : badge("REJECTED", "فاشل")}</td><td>${esc(l.reason || "")}</td><td class="num">${l.ip}</td></tr>`).join("")}</tbody></table></div></div>
-  <div class="card card-b" style="margin-top:14px"><b>مصفوفة الصلاحيات</b><div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>الصلاحية</th>${Object.keys(PERMS).map((r) => `<th>${ROLE_LABEL[r]}</th>`).join("")}</tr></thead><tbody>${[["dash.finance", "لوحة المالية"], ["sales.create", "إنشاء بيع/إيجار"], ["sales.viewAll", "رؤية مبيعات كل البائعين"], ["payments.create", "تسجيل تحصيل"], ["accounts", "أرصدة الصندوق والبنوك"], ["expenses", "المصروفات"], ["rentals.return", "تسجيل كشف دخول"], ["customers.viewAll", "رؤية كل العملاء"], ["stock.report", "المخزون: العدد الكلي والمؤجر وكما في تاريخ"]].map(([p, l]) => `<tr><td>${l}</td>${Object.keys(PERMS).map((r) => `<td>${can({ role: r }, p) ? "✔" : "—"}</td>`).join("")}</tr>`).join("")}<tr><td>إدارة الأصناف والأسعار</td><td>✔</td><td>—</td><td>—</td><td>—</td></tr><tr><td>الموافقات والمستخدمون والإعدادات</td><td>✔</td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div></div>`;
+  <div class="card card-b" style="margin-top:14px"><b>مصفوفة الصلاحيات</b><div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>الصلاحية</th>${Object.keys(PERMS).map((r) => `<th>${ROLE_LABEL[r]}</th>`).join("")}</tr></thead><tbody>${[["dash.finance", "لوحة المالية"], ["sales.create", "إنشاء بيع/إيجار"], ["sales.viewAll", "رؤية مبيعات كل البائعين"], ["payments.create", "تسجيل تحصيل"], ["accounts", "أرصدة الصندوق والبنوك"], ["expenses", "المصروفات"], ["rentals.return", "تسجيل كشف دخول"], ["customers.viewAll", "رؤية كل العملاء"], ["stock.report", "المخزون: العدد الكلي والمؤجر وكما في تاريخ"]].map(([p, l]) => `<tr><td>${l}</td>${Object.keys(PERMS).map((r) => `<td>${can({ role: r }, p) ? "✔" : "—"}</td>`).join("")}</tr>`).join("")}${[["سند استلام مواد", (r) => r !== "WAREHOUSE"], ["كشف دخول حديد / أخشاب", () => true], ["تعديل الكميات على سند الإيجار وكشف الدخول", (r) => ["OWNER", "FINANCE", "WAREHOUSE"].includes(r)], ["كرت حساب حديد / أخشاب", (r) => r !== "WAREHOUSE"]].map(([l, f]) => `<tr><td>${l}</td>${Object.keys(PERMS).map((r) => `<td>${f(r) ? (r === "SELLER" && l.startsWith("كرت") ? "✔ عملاؤه" : r === "SELLER" && l.startsWith("تعديل") ? "سنداته" : "✔") : "—"}</td>`).join("")}</tr>`).join("")}<tr><td>إدارة الأصناف والأسعار</td><td>✔</td><td>—</td><td>—</td><td>—</td></tr><tr><td>الموافقات والمستخدمون والإعدادات</td><td>✔</td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div></div>`;
 });
 ACTIONS.resetPw = (el) => {
   const u = byId(S.users, el.dataset.u);
@@ -7384,22 +7542,47 @@ const tplStamp = (at) => `<div class="xs" style="margin-top:22px;color:#94a3b8">
 /* تعديل بيانات السند على الورقة نفسها: الخانة تصير حقلًا في مكانها (CR-016) */
 const docEditing = (id) => UI.de?.id === id;
 const dEd = (d, k, ph = "") => (docEditing(d.id) ? `<input class="ps-in" id="de-${k}" data-act-input="deSet" data-k="${k}" value="${esc(UI.de.v[k] ?? "")}" placeholder="${ph}">` : esc(d[k] || ""));
+/** خانة الكمية (وحالة المرتجع) على الورقة نفسها أثناء التعديل — i ترتيب السطر في السند */
+const qEditing = (d) => docEditing(d.id) && UI.de.qe;
+function qCell(d, i, withCond) {
+  const v = UI.de.q[i];
+  const c = UI.de.c[i];
+  return `<span class="ps-qw"><input class="ps-in ps-q" id="deq-${i}" data-act-input="deQty" data-i="${i}" value="${v}" inputmode="numeric" title="${esc(d.lines[i].name)}">${withCond ? `<select class="ps-in ps-c" data-act-change="deCond" data-i="${i}">${Object.entries(COND_LABEL).map(([k, t]) => `<option value="${k}" ${c === k ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}</span>`;
+}
 function docEditActs(kind, d) {
   if (docEditing(d.id)) return `<button class="btn success" data-act="deSave" data-label="حفظ">${ic("check")}حفظ التعديل</button><button class="btn" data-act="deCancel">إلغاء</button>`;
   return canEditDoc(ME, d) ? `<button class="btn" data-act="deEdit" data-k="${kind}" data-id="${d.id}">${ic("doc")}تعديل السند</button>` : "";
 }
 Object.assign(ACTIONS, {
   deEdit: (el) => {
-    const d = byId(el.dataset.k === "dn" ? S.deliveries : S.returns, el.dataset.id);
-    UI.de = { kind: el.dataset.k, id: d.id, v: Object.fromEntries(DOC_FIELDS[el.dataset.k].map((k) => [k, d[k] || ""])) };
+    const k = el.dataset.k;
+    const d = byId(k === "dn" ? S.deliveries : S.returns, el.dataset.id);
+    const r = byId(S.rentals, k === "dn" ? d.refId : d.rentalId);
+    // الكميات تُعدّل في الإيجار فقط وما دام العقد مفتوحًا (موافقة خالد) — البيع مرتبط بفاتورة ضريبية
+    const qe = (k === "rn" || d.kind === "RENTAL") && r && !["CLOSED", "CANCELLED"].includes(r.status);
+    UI.de = { kind: k, id: d.id, qe, v: Object.fromEntries(DOC_FIELDS[k].map((f) => [f, d[f] || ""])), q: d.lines.map((l) => (k === "dn" ? l.count : l.qty)), c: d.lines.map((l) => l.cond || null) };
     render();
   },
   deSet: (el) => (UI.de.v[el.dataset.k] = el.value),
+  deQty: (el) => (UI.de.q[+el.dataset.i] = el.value === "" ? 0 : Number(toLatin(el.value))),
+  deCond: (el) => (UI.de.c[+el.dataset.i] = el.value),
   deCancel: () => ((UI.de = null), render()),
   deSave: (el) => {
     const de = UI.de; // نلتقط التعديل لحظة الضغط حتى لو أُلغي قبل انتهاء الحفظ
     if (!de) return;
-    runAction(el, () => { const d = updateDocInfo(de.kind, de.id, de.v, ME); if (UI.de === de) UI.de = null; return d; }, (d) => `تم حفظ التعديل على السند ${d.no}`);
+    runAction(
+      el,
+      () => {
+        const d = byId(de.kind === "dn" ? S.deliveries : S.returns, de.id);
+        const changes = {};
+        if (de.qe) d.lines.forEach((l, i) => { const q0 = de.kind === "dn" ? l.count : l.qty; if (de.q[i] !== q0 || (de.kind === "rn" && de.c[i] !== l.cond)) changes[i] = { qty: de.q[i], cond: de.c[i] }; });
+        const qr = Object.keys(changes).length ? correctDocQty(de.kind, de.id, changes, ME) : null;
+        updateDocInfo(de.kind, de.id, de.v, ME);
+        if (UI.de === de) UI.de = null;
+        return { d, qr };
+      },
+      ({ d, qr }) => (qr?.changed ? `تم تصحيح الكميات في ${d.no} — المخزون والعقد تصحّحا${qr.rebill ? `، وأُعيدت فوترة الإيجار${qr.rebill.invoice ? " بالفاتورة " + qr.rebill.invoice.no : ""} بدل ${qr.rebill.cancelled.map((i) => i.no).join("، ")}` : ""}` : `تم حفظ التعديل على السند ${d.no}`),
+    );
   },
 });
 function printWrap(sheet, back, note = "", acts = "") {
@@ -7457,14 +7640,14 @@ route("/print/dn/:id", [], ({ id }) => {
     <div class="ps-fields"><div>التاريخ: <b class="num">${fmtDate(d.at)}</b> م — <b class="num">${fmtHijri(d.at)}</b></div><div>نوع العملية: بيع ${box(d.kind === "SALE")} &nbsp; إيجار Rent ${box(d.kind === "RENTAL")}</div>
     <div>اسم العميل: <b>${esc(custName(d.customerId))}</b></div><div>اسم المندوب: <b>${esc(d.repName || "—")}</b></div>
     <div>اسم المشروع: <b>${esc(projName(d.projectId))}</b></div><div>المرجع: <b class="num">${ref.no}</b> (${d.kind === "SALE" ? "بيع" : "عقد إيجار"}) · ${esc(whName(d.wh))}</div></div>
-    <table class="ps-table"><thead><tr><th>العدد<br><small>QUAT.</small></th><th>الكمية (م)<br><small>Qty</small></th><th>السعر<br><small>Price</small></th><th style="width:50%">البيـــــان<br><small>Description</small></th></tr></thead><tbody>${d.lines.map((l) => `<tr><td class="num">${nf0.format(l.count)}</td><td class="num">${l.meters ? nf2.format(l.meters) : ""}</td><td class="num">${l.price ? nf2.format(l.price / 100) + (d.kind === "RENTAL" ? ` / ${BASIS_UNIT[ref.basis]}` : "") : ""}</td><td style="text-align:right">${esc(l.name)}</td></tr>`).join("")}${Array.from({ length: Math.max(0, 12 - d.lines.length) }, () => "<tr><td></td><td></td><td></td><td></td></tr>").join("")}</tbody></table>
+    <table class="ps-table"><thead><tr><th>العدد<br><small>QUAT.</small></th><th>الكمية (م)<br><small>Qty</small></th><th>السعر<br><small>Price</small></th><th style="width:50%">البيـــــان<br><small>Description</small></th></tr></thead><tbody>${d.lines.map((l, i) => `<tr><td class="num">${qEditing(d) ? qCell(d, i) : nf0.format(l.count)}</td><td class="num">${l.meters ? nf2.format(l.meters) : ""}</td><td class="num">${l.price ? nf2.format(l.price / 100) + (d.kind === "RENTAL" ? ` / ${BASIS_UNIT[ref.basis]}` : "") : ""}</td><td style="text-align:right">${esc(l.name)}</td></tr>`).join("")}${Array.from({ length: Math.max(0, 12 - d.lines.length) }, () => "<tr><td></td><td></td><td></td><td></td></tr>").join("")}</tbody></table>
     <div class="ps-line"><span>الإجمالي Total</span><b>${d.kind === "SALE" ? nf2.format(total / 100) + " ر.س (قبل الضريبة)" : `${nf0.format(d.lines.reduce((a, l) => a + l.count, 0))} قطعة`}</b></div>
     ${dnMoneyBox(d, ref)}
     <div class="ps-line"><span>ملاحظات Notes</span><b>${docEditing(d.id) ? dEd(d, "notes", "ملاحظات السند") : esc(d.notes || "—")}</b></div>
     <div class="ps-sign"><div>المستلم: ${dEd(d, "receiver", "اسم المستلم")}</div><div>محرر الفاتورة: ${esc(userName(d.createdBy))}</div><div>اسم السائق: ${dEd(d, "driver", "اسم السائق")}</div></div>
     <div style="text-align:center;margin-top:16px;font-weight:700">استلمت البضاعة الموضحة أعلاه وبحالة جيدة على سبيل الأمانة</div>${tplStamp(d.at)}${sheetFoot()}</div>`,
     d.kind === "SALE" ? "#/sales/" + d.refId : "#/rentals/" + d.refId,
-    docEditing(d.id) ? "عدّل الخانات المظللة على السند نفسه ثم «حفظ التعديل» — الكميات لا تتغير لأنها حرّكت المخزون" : "",
+    docEditing(d.id) ? (UI.de.qe ? "عدّل الخانات المظللة على السند نفسه — ومنها «العدد»: المخزون والعقد يتصحّحان، والإيجار المفوتر يُعاد فوترته تلقائيًا" : "عدّل الخانات المظللة على السند نفسه — كميات البيع مرتبطة بفاتورة ضريبية فتُصحّح بمرتجع أو إلغاء") : "",
     docEditActs("dn", d),
   );
 });
@@ -7658,19 +7841,23 @@ function timberReturnSheet(rn, c, r) {
     const bad = ls.filter((l) => l.cond !== "GOOD");
     return ls.length ? (bad.length ? bad.map((l) => `${l.qty} ${COND_LABEL[l.cond]}`).join("، ") : "سليم") : "";
   };
+  const ed = qEditing(rn);
+  const qx = (l) => qCell(rn, rn.lines.indexOf(l), true);
   const row = (label, ls, len, bold) => {
     const n = ls.reduce((s, l) => s + l.qty, 0);
+    if (ed && !bold && ls.length) return `<tr><td>${label}</td><td colspan="3">${ls.map(qx).join("")}</td></tr>`;
     return `<tr${bold ? ' style="background:#f5f7ff;font-weight:800"' : ""}><td>${label}</td><td class="num">${n || ""}</td><td class="num">${n ? nf2.format(len != null ? n * len : ls.reduce((s, l) => s + l.qty * byId(S.products, l.pid).len, 0)) : ""}</td><td style="font-size:11px">${bold ? "" : condTxt(ls)}</td></tr>`;
   };
   const shortLs = SHORT_LENS.flatMap(mr),
     longLs = LONG_LENS.flatMap(mr);
-  const ply = (cm) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family.startsWith("بلايود") && Math.round(p.len * 100) === cm; }).reduce((s, l) => s + l.qty, 0);
+  const plyLs = (cm) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family.startsWith("بلايود") && Math.round(p.len * 100) === cm; });
+  const ply = (cm) => (qEditing(rn) && plyLs(cm).length ? plyLs(cm).map((l) => qCell(rn, rn.lines.indexOf(l), true)).join("") : plyLs(cm).reduce((s, l) => s + l.qty, 0));
   const otherT = lines.filter((l) => { const p = byId(S.products, l.pid); return !(p.family === "مرابيع 8×8" && [...SHORT_LENS, ...LONG_LENS].includes(p.len)) && !p.family.startsWith("بلايود"); });
   const fmtM = (v) => nf2.format(v);
   return `<div class="print-sheet${docEditing(rn.id) ? " ps-editing" : ""}">${sheetHead(rn.no, "كشف دخول اخشاب")}
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> هـ</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b></div><div>الموافق: <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b></div><div>شراء ${box(false)} &nbsp; إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>
     <table class="ps-table"><thead><tr><th rowspan="2">المقياس</th><th colspan="3">مرابيع 8×8</th><th rowspan="2" style="width:34%">ملاحظات</th></tr><tr><th>العدد</th><th>الكمية</th><th>الحالة</th></tr></thead>
-    <tbody>${SHORT_LENS.map((L, i) => row(fmtM(L), mr(L), L).replace("</tr>", i === 0 ? `<td rowspan="9" style="text-align:right;vertical-align:top;font-size:12px">${otherT.map((l) => `${esc(byId(S.products, l.pid).name)}: ${l.qty} ${l.cond !== "GOOD" ? COND_LABEL[l.cond] : ""}`).join("<br>")}</td></tr>` : "</tr>")).join("")}
+    <tbody>${SHORT_LENS.map((L, i) => row(fmtM(L), mr(L), L).replace("</tr>", i === 0 ? `<td rowspan="9" style="text-align:right;vertical-align:top;font-size:12px">${otherT.map((l) => `${esc(byId(S.products, l.pid).name)}: ${ed ? qx(l) : `${l.qty} ${l.cond !== "GOOD" ? COND_LABEL[l.cond] : ""}`}`).join("<br>")}</td></tr>` : "</tr>")).join("")}
     ${row("إجمالي القصير", shortLs, null, true)}${LONG_LENS.map((L) => row(nf1(L) + "م", mr(L), L)).join("")}<tr><td style="height:26px"></td><td></td><td></td><td></td></tr>${row("إجمالي الطويل", longLs, null, true)}</tbody></table>
     <div style="margin-top:10px;font-weight:800;color:#1e3a8a">ملخص إجماليات</div>
     <table class="ps-table" style="margin-top:4px"><thead><tr><th colspan="2">مرابيــــع</th><th colspan="3">بلايود</th></tr><tr><th>ط</th><th>ق</th><th>50 سم</th><th>60 سم</th><th>70 سم</th></tr></thead>
@@ -7692,12 +7879,13 @@ function steelReturnSheet(rn, c, r) {
   const steel = S.products.filter((p) => p.len && !isTimber(p.id));
   const fams = [...new Set(steel.map((p) => p.family))];
   const lens = [...new Set(steel.map((p) => p.len))].sort((a, b) => a - b);
-  const cell = (fam, len) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family === fam && p.len === len; }).map((l) => `${l.qty}${l.cond !== "GOOD" ? `<sup style="color:#b91c1c">${COND_LABEL[l.cond][0]}</sup>` : ""}`).join("+");
+  const ed = qEditing(rn);
+  const cell = (fam, len) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family === fam && p.len === len; }).map((l) => ed ? qCell(rn, rn.lines.indexOf(l), true) : `${l.qty}${l.cond !== "GOOD" ? `<sup style="color:#b91c1c">${COND_LABEL[l.cond][0]}</sup>` : ""}`).join("+");
   const singles = lines.filter((l) => !byId(S.products, l.pid).len);
   return `<div class="print-sheet land${docEditing(rn.id) ? " ps-editing" : ""}">${sheetHead(rn.no, "كشف دخول حديد")}
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> — الموافق <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b>${c.guarantorId ? ` · <span class="num">${c.guarantorId}</span>` : ""}</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b> · شراء ${box(false)} إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>
     <table class="ps-table"><thead><tr><th>صنف / طول</th>${lens.map((l) => `<th class="num">${l.toFixed(2)}</th>`).join("")}<th>ملاحظات</th></tr></thead><tbody>${fams.map((f) => `<tr><td style="font-weight:700;text-align:right">${esc(f)}</td>${lens.map((l) => `<td class="num">${cell(f, l)}</td>`).join("")}<td></td></tr>`).join("")}</tbody></table>
-    ${singles.length ? `<table class="ps-table" style="margin-top:8px"><tr>${singles.map((l) => `<th>${esc(l.name)}</th>`).join("")}</tr><tr>${singles.map((l) => `<td class="num">${l.qty} ${l.cond !== "GOOD" ? `(${COND_LABEL[l.cond]})` : ""}</td>`).join("")}</tr></table>` : ""}
+    ${singles.length ? `<table class="ps-table" style="margin-top:8px"><tr>${singles.map((l) => `<th>${esc(l.name)}</th>`).join("")}</tr><tr>${singles.map((l) => `<td class="num">${ed ? qCell(rn, rn.lines.indexOf(l), true) : `${l.qty} ${l.cond !== "GOOD" ? `(${COND_LABEL[l.cond]})` : ""}`}</td>`).join("")}</tr></table>` : ""}
     ${rn.notes || docEditing(rn.id) ? `<div class="ps-line" style="margin-top:8px"><span>ملاحظات :</span><b>${docEditing(rn.id) ? dEd(rn, "notes", "ملاحظات") : esc(rn.notes)}</b></div>` : ""}<div class="xs" style="margin-top:6px;color:#475569">الرموز: ي = يحتاج صيانة، ت = تالف، م = مفقود. الإجمالي: ${nf0.format(lines.reduce((a, l) => a + l.qty, 0))} قطعة.${addedNote(lines)}</div>
     <div class="ps-sign"><div>مسؤول العدد: ${dEd(rn, "counter", "مسؤول العدد")}</div><div>مسؤول البوابة: ${dEd(rn, "gate", "مسؤول البوابة")}</div><div>السائق: ${dEd(rn, "driver", "اسم السائق")}<br>مبلغ الصيانة: <b class="num">${nf2.format(rn.fee / 100)}</b> ريال</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
 }
@@ -7710,18 +7898,21 @@ route("/print/rn/:id", [], ({ id }) => {
   const hasT = rn.lines.some((l) => isTimber(l.pid)),
     hasS = rn.lines.some((l) => !isTimber(l.pid));
   const sheets = `${hasS ? steelReturnSheet(rn, c, r) : ""}${hasT ? timberReturnSheet(rn, c, r) : ""}`;
-  return printWrap(sheets, "#/rentals/" + r.id, docEditing(rn.id) ? "عدّل الخانات المظللة على الكشف نفسه ثم «حفظ التعديل» — الكميات والحالة لا تتغير لأنها حرّكت المخزون" : hasS && hasT ? "هذا الرد فيه حديد وأخشاب: يُطبع على نموذجين كما في الورق (كشف دخول حديد + كشف دخول اخشاب)" : "", docEditActs("rn", rn));
+  return printWrap(sheets, "#/rentals/" + r.id, docEditing(rn.id) ? (UI.de.qe ? "عدّل الخانات المظللة على الكشف نفسه — ومنها العدد والحالة: المخزون والعقد يتصحّحان، والإيجار المفوتر يُعاد فوترته تلقائيًا" : "العقد مغلق: تُعدّل البيانات المكتوبة فقط") : hasS && hasT ? "هذا الرد فيه حديد وأخشاب: يُطبع على نموذجين كما في الورق (كشف دخول حديد + كشف دخول اخشاب)" : "", docEditActs("rn", rn));
 });
 
 /* ─── سندات دخول المواد (المرتجعات) — كشوف دخول الحديد والأخشاب في العمليات (CR-016 — طلب العميل 2026-12-08) ─── */
-route("/returns", [], (_, query) => {
+// كل كشف له أيقونته في القائمة (طلب العميل): /returns/steel و /returns/timber
+route("/returns", [], (_, query) => returnsPage(["STEEL", "TIMBER"].includes(query.k) ? query.k : "all"));
+route("/returns/steel", [], () => returnsPage("STEEL"));
+route("/returns/timber", [], () => returnsPage("TIMBER"));
+function returnsPage(k) {
   const u = ME;
-  const k = ["STEEL", "TIMBER"].includes(query.k) ? query.k : "all";
   const all = S.returns.filter((rn) => canSeeRental(u, byId(S.rentals, rn.rentalId) || {}));
   const has = (rn, kind) => rn.lines.some((l) => (kind === "TIMBER" ? isTimber(l.pid) : !isTimber(l.pid)));
   const rows = all.filter((rn) => k === "all" || has(rn, k));
-  const tab = (key, label) => `<a class="${k === key ? "on" : ""}" href="#/returns${key === "all" ? "" : "?k=" + key}">${label} <span class="chip">${all.filter((rn) => key === "all" || has(rn, key)).length}</span></a>`;
-  return `${pageHead("سندات دخول المواد", "كل ما رجع من العملاء — يُطبع على كشف دخول الحديد أو كشف دخول الأخشاب كما في الورق")}
+  const tab = (key, label) => `<a class="${k === key ? "on" : ""}" href="#/returns${key === "all" ? "" : "/" + key.toLowerCase()}">${label} <span class="chip">${all.filter((rn) => key === "all" || has(rn, key)).length}</span></a>`;
+  return `${pageHead(k === "STEEL" ? "كشوف دخول الحديد" : k === "TIMBER" ? "كشوف دخول الأخشاب" : "سندات دخول المواد", "كل ما رجع من العملاء — يُطبع على كشف دخول الحديد أو كشف دخول الأخشاب كما في الورق، ويُعدّل من الكشف نفسه")}
   <div class="tabs-line">${tab("all", "الكل")}${tab("STEEL", "كشف دخول حديد")}${tab("TIMBER", "كشف دخول أخشاب")}</div>
   ${table(
     "returns-" + k,
@@ -7740,7 +7931,44 @@ route("/returns", [], (_, query) => {
     rows,
     { sort: "at", rowLink: (rn) => "/print/rn/" + rn.id },
   )}`;
-});
+}
+
+
+/* ─── كروت حساب العملاء: أيقونة لكل كرت (حديد / أخشاب) — طلب العميل 2026-12-08 ─── */
+// نفس صلاحية رؤية العميل: البائع يرى كروت عملائه فقط، والمالية والمالك كل العملاء
+function cardsPage(card) {
+  const def = CARD_DEF[card];
+  const other = card === "steel" ? "timber" : "steel";
+  const rows = S.customers
+    .filter((c) => canSeeCustomer(ME, c))
+    .map((c) => {
+      const x = paperCardRows(c.id, null, card);
+      const custody = x.tot.reduce((a, v) => a + v, 0) + Object.values(x.otherTot).reduce((a, v) => a + v, 0);
+      return { c, rows: x.rows.length, balance: x.balance, custody, projects: S.projects.filter((p) => p.customerId === c.id) };
+    })
+    .filter((r) => r.rows > 0);
+  const link = (cid, pid) => `#/print/statement/${cid}?card=${card}${pid ? "&project=" + pid : ""}`;
+  return `${pageHead(def.title, "كرت كل عميل بأعمدة الورق نفسها: الكميات بالعهدة والمبالغ والرصيد — اضغط على العميل لفتح كرته، أو على المشروع لكرت المشروع وحده")}
+  <div class="tabs-line"><a class="${card === "steel" ? "on" : ""}" href="#/cards/steel">${ic("cardSteel")} كرت حساب — حديد</a><a class="${card === "timber" ? "on" : ""}" href="#/cards/timber">${ic("cardTimber")} كرت حساب — أخشاب</a></div>
+  ${table(
+    "cards-" + card,
+    [
+      { key: "file", label: "رقم الملف", text: (r) => r.c.fileNo || r.c.code, render: (r) => `<span class="num">${esc(r.c.fileNo || r.c.code)}</span>` },
+      { key: "name", label: "العميل", text: (r) => r.c.name, render: (r) => `<a class="link" href="${link(r.c.id)}">${esc(r.c.name)}</a>${blMark(r.c.id)}` },
+      { key: "rep", label: "المندوب", text: (r) => byId(S.reps, r.c.repId)?.name || "—" },
+      { key: "proj", label: "كرت المشروع", search: false, text: () => "", render: (r) => r.projects.map((p) => `<a class="chip click" href="${link(r.c.id, p.id)}">${esc(p.name)}</a>`).join(" ") || "—" },
+      { key: "custody", label: "بالعهدة (قطع)", value: (r) => r.custody, render: (r) => (r.custody ? `<b>${int(r.custody)}</b>` : '<span class="faint">0</span>') },
+      { key: "bal", label: "الرصيد", value: (r) => r.balance, render: (r) => `<b style="color:${r.balance > 0 ? "var(--red)" : "var(--green)"}">${sar(r.balance)}</b>` },
+      { key: "open", label: "", search: false, text: () => "", render: (r) => `<a class="btn sm" href="${link(r.c.id)}">${ic(card === "steel" ? "cardSteel" : "cardTimber")}فتح الكرت</a>` },
+    ],
+    rows,
+    { sort: "bal", rowLink: (r) => link(r.c.id).slice(1), filters: [{ key: "has", label: "العهدة", options: [["Y", "لديه معدات بالعهدة"], ["N", "لا شيء بالعهدة"]], match: (r, v) => (v === "Y" ? r.custody > 0 : r.custody <= 0) }] },
+  )}
+  <div class="small muted" style="margin-top:10px">العميل الذي لا يتعامل بـ${card === "steel" ? "الحديد" : "الأخشاب"} لا يظهر هنا — تجده في <a class="link" href="#/cards/${other}">${CARD_DEF[other].title}</a>.</div>`;
+}
+route("/cards", [], () => cardsPage("steel"));
+route("/cards/steel", [], () => cardsPage("steel"));
+route("/cards/timber", [], () => cardsPage("timber"));
 
 /* ── pages-reports.js ── */
 /* ═══════════ تقارير بنفس نماذج المؤسسة: فاتورة إيجارات الفترة، كشف الحساب، الحركة الشهرية، دفتر الصندوق ═══════════ */
@@ -10490,6 +10718,32 @@ function runAcceptance() {
     const dnOther = S.deliveries.find((d) => d.createdBy !== s2.id);
     check(G26, "البائع لا يعدّل سند غيره", !!expectErr(() => updateDocInfo("dn", dnOther.id, { notes: "x" }, s2)));
     check(G26, "كل تعديل يُسجّل في التدقيق", S.audit.some((x) => x.action === "DN_EDIT" && x.entityId === dn26.id) && S.audit.some((x) => x.action === "RN_EDIT" && x.entityId === rn26.id));
+
+    /* 27. تصحيح الكميات على الورقة: المخزون والإيجار يتصحّحان تلقائيًا (موافقة خالد) */
+    // قواعد الأعمال: BR-062
+    const G27 = "27. تصحيح كميات سند الاستلام وكشف الدخول";
+    {
+      const qp = S.products.find((p) => p.len && !isTimber(p.id) && bal(p.id, "w1").AVAILABLE >= 12);
+      const t0 = dayStart(dayNo(Date.now()) - 20) + 9 * 3600000;
+      const rc = createRental({ customerId: cust.id, projectId: pB.id, wh: "w1", mode: "OPEN", basis: "DAILY", periods: 1, lines: [{ pid: qp.id, qty: 10, rate: 1000 }], at: t0, start: t0, idemKey: "acc-q-r" }, owner);
+      const R = rc.rental || rc;
+      const dnq = deliverRental(R.id, { lines: [{ idx: 0, qty: 10 }], at: t0, idemKey: "acc-q-d" }, yard).dn;
+      const inv1 = billRental(R.id, fin, dayNo(t0) + 10, t0 + 10 * DAY);
+      const avail0 = bal(qp.id, "w1").AVAILABLE, rented0 = bal(qp.id, "w1").RENTED;
+      const rnq = returnRental(R.id, { lines: [{ idx: 0, qty: 4, cond: "GOOD" }], at: t0 + 5 * DAY, idemKey: "acc-q-rn" }, yard).rn;
+      check(G27, "قبل التصحيح: فاتورة إيجار 10 أيام وكشف دخول 4 قطع", inv1.status !== "CANCELLED" && rnq.lines[0].qty === 4);
+      const res = correctDocQty("rn", rnq.id, { 0: { qty: 6, cond: "GOOD" } }, yard);
+      check(G27, "تصحيح كشف الدخول من 4 إلى 6: المخزون المتاح +2 والمؤجر −2", bal(qp.id, "w1").AVAILABLE === avail0 + 6 && bal(qp.id, "w1").RENTED === rented0 - 6 && R.lines[0].returned === 6);
+      check(G27, "الفاتورة المفوترة بعد تاريخ الكشف أُلغيت بإشعار دائن وصدرت بدلها فاتورة بالكميات الصحيحة", inv1.status === "CANCELLED" && !!inv1.creditNoteId && res.rebill?.invoice && res.rebill.invoice.total < inv1.total, res.rebill?.invoice ? `${inv1.total} → ${res.rebill.invoice.total}` : "");
+      check(G27, "لا يتجاوز المرتجع المسلَّم", !!expectErr(() => correctDocQty("rn", rnq.id, { 0: { qty: 11 } }, yard)));
+      check(G27, "لا يقل التسليم عن المرتجع", !!expectErr(() => correctDocQty("dn", dnq.id, { 0: { qty: 5 } }, yard)));
+      const before8 = R.lines[0].delivered;
+      correctDocQty("dn", dnq.id, { 0: { qty: 8 } }, fin);
+      check(G27, "تصحيح التسليم من 10 إلى 8: العقد والمخزون يتصحّحان", R.lines[0].delivered === before8 - 2 && dnq.lines[0].count === 8);
+      const saleDn = S.deliveries.find((d) => d.kind === "SALE");
+      check(G27, "كميات سند البيع لا تُعدّل (مرتبطة بفاتورة ضريبية)", !!expectErr(() => correctDocQty("dn", saleDn.id, { 0: { qty: 1 } }, owner)));
+      check(G27, "التصحيح يُسجّل في التدقيق", S.audit.some((x) => x.action === "RN_QTY_CORRECT" && x.entityId === rnq.id) && S.audit.some((x) => x.action === "DN_QTY_CORRECT"));
+    }
 
     /* 14. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045

@@ -564,6 +564,32 @@ function runAcceptance() {
     check(G26, "البائع لا يعدّل سند غيره", !!expectErr(() => updateDocInfo("dn", dnOther.id, { notes: "x" }, s2)));
     check(G26, "كل تعديل يُسجّل في التدقيق", S.audit.some((x) => x.action === "DN_EDIT" && x.entityId === dn26.id) && S.audit.some((x) => x.action === "RN_EDIT" && x.entityId === rn26.id));
 
+    /* 27. تصحيح الكميات على الورقة: المخزون والإيجار يتصحّحان تلقائيًا (موافقة خالد) */
+    // قواعد الأعمال: BR-062
+    const G27 = "27. تصحيح كميات سند الاستلام وكشف الدخول";
+    {
+      const qp = S.products.find((p) => p.len && !isTimber(p.id) && bal(p.id, "w1").AVAILABLE >= 12);
+      const t0 = dayStart(dayNo(Date.now()) - 20) + 9 * 3600000;
+      const rc = createRental({ customerId: cust.id, projectId: pB.id, wh: "w1", mode: "OPEN", basis: "DAILY", periods: 1, lines: [{ pid: qp.id, qty: 10, rate: 1000 }], at: t0, start: t0, idemKey: "acc-q-r" }, owner);
+      const R = rc.rental || rc;
+      const dnq = deliverRental(R.id, { lines: [{ idx: 0, qty: 10 }], at: t0, idemKey: "acc-q-d" }, yard).dn;
+      const inv1 = billRental(R.id, fin, dayNo(t0) + 10, t0 + 10 * DAY);
+      const avail0 = bal(qp.id, "w1").AVAILABLE, rented0 = bal(qp.id, "w1").RENTED;
+      const rnq = returnRental(R.id, { lines: [{ idx: 0, qty: 4, cond: "GOOD" }], at: t0 + 5 * DAY, idemKey: "acc-q-rn" }, yard).rn;
+      check(G27, "قبل التصحيح: فاتورة إيجار 10 أيام وكشف دخول 4 قطع", inv1.status !== "CANCELLED" && rnq.lines[0].qty === 4);
+      const res = correctDocQty("rn", rnq.id, { 0: { qty: 6, cond: "GOOD" } }, yard);
+      check(G27, "تصحيح كشف الدخول من 4 إلى 6: المخزون المتاح +2 والمؤجر −2", bal(qp.id, "w1").AVAILABLE === avail0 + 6 && bal(qp.id, "w1").RENTED === rented0 - 6 && R.lines[0].returned === 6);
+      check(G27, "الفاتورة المفوترة بعد تاريخ الكشف أُلغيت بإشعار دائن وصدرت بدلها فاتورة بالكميات الصحيحة", inv1.status === "CANCELLED" && !!inv1.creditNoteId && res.rebill?.invoice && res.rebill.invoice.total < inv1.total, res.rebill?.invoice ? `${inv1.total} → ${res.rebill.invoice.total}` : "");
+      check(G27, "لا يتجاوز المرتجع المسلَّم", !!expectErr(() => correctDocQty("rn", rnq.id, { 0: { qty: 11 } }, yard)));
+      check(G27, "لا يقل التسليم عن المرتجع", !!expectErr(() => correctDocQty("dn", dnq.id, { 0: { qty: 5 } }, yard)));
+      const before8 = R.lines[0].delivered;
+      correctDocQty("dn", dnq.id, { 0: { qty: 8 } }, fin);
+      check(G27, "تصحيح التسليم من 10 إلى 8: العقد والمخزون يتصحّحان", R.lines[0].delivered === before8 - 2 && dnq.lines[0].count === 8);
+      const saleDn = S.deliveries.find((d) => d.kind === "SALE");
+      check(G27, "كميات سند البيع لا تُعدّل (مرتبطة بفاتورة ضريبية)", !!expectErr(() => correctDocQty("dn", saleDn.id, { 0: { qty: 1 } }, owner)));
+      check(G27, "التصحيح يُسجّل في التدقيق", S.audit.some((x) => x.action === "RN_QTY_CORRECT" && x.entityId === rnq.id) && S.audit.some((x) => x.action === "DN_QTY_CORRECT"));
+    }
+
     /* 14. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
     const G14 = "14. النسخ الاحتياطي والاستعادة";

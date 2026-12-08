@@ -25,7 +25,7 @@ function customerPicker(stateObj, prefix) {
     <div class="search" style="max-width:none"><input class="input" id="${prefix}-cq" placeholder="مثال: 0501234567 أو الأفق" value="${esc(q)}" data-act-input="${prefix}Cq" autocomplete="off">${ic("search")}</div></div>
     ${res.length ? `<div class="col" style="margin-top:8px;gap:4px">${res.map(({ customer: c, key }) => {
       const full = canSeeCustomer(u, c);
-      return `<button class="btn" style="justify-content:space-between;height:auto;padding:8px 12px" data-act="${prefix}PickCustomer" data-c="${c.id}"><span class="col" style="gap:0;align-items:flex-start"><b>${esc(full ? c.name : c.name.split(" ")[0] + " •••")}</b><span class="xs muted">${c.code} · ${full ? `<span class="num">${c.mobile}</span>` : "مسجل لدى بائع آخر — يُعرض الحد الأدنى من البيانات"}</span></span><span class="chip">طابق: ${key}</span></button>`;
+      return `<button class="btn" style="justify-content:space-between;height:auto;padding:8px 12px" data-act="${prefix}PickCustomer" data-c="${c.id}"><span class="col" style="gap:0;align-items:flex-start"><b>${esc(full ? c.name : c.name.split(" ")[0] + " •••")}</b>${blMark(c.id)}<span class="xs muted">${c.code} · ${full ? `<span class="num">${c.mobile}</span>` : "مسجل لدى بائع آخر — يُعرض الحد الأدنى من البيانات"}</span></span><span class="chip">طابق: ${key}</span></button>`;
     }).join("")}</div>` : q.trim().length >= 2 ? `<div class="empty small">لا يوجد عميل مطابق. <button class="btn sm primary" data-act="quick" data-h="@customer">${ic("plus")}إضافة عميل جديد</button></div>` : ""}
     <div class="row" style="margin-top:10px"><button class="btn sm" data-act="quick" data-h="@customer">${ic("plus")}عميل جديد</button></div></div>`;
 }
@@ -58,12 +58,12 @@ const winRO = (v) => `<span class="input ro">${v}</span>`;
 function custCompact(st, prefix) {
   if (st.customerId) {
     const c = byId(S.customers, st.customerId);
-    return `<div class="row" style="gap:6px"><span class="input ro grow"><b>${esc(c.name)}</b> <span class="xs muted">${c.code} · <span class="num">${c.mobile}</span></span></span><button class="btn sm" data-act="${prefix}ClearCustomer">تغيير</button></div>`;
+    return `<div class="row" style="gap:6px"><span class="input ro grow"><b>${esc(c.name)}</b>${blMark(c.id)} <span class="xs muted">${c.code} · <span class="num">${c.mobile}</span></span></span><button class="btn sm" data-act="${prefix}ClearCustomer">تغيير</button></div>`;
   }
   const q = st.cq || "";
   const res = q.trim().length >= 2 ? searchCustomers(q).slice(0, 8) : [];
   return `<div class="win-drop"><input class="input" id="${prefix}-cq" placeholder="ابحث بالاسم أو الجوال أو الهوية أو السجل…" value="${esc(q)}" data-act-input="${prefix}Cq" autocomplete="off">
-    ${res.length ? `<div class="win-list">${res.map(({ customer: c, key }) => { const full = canSeeCustomer(ME, c); return `<button data-act="${prefix}PickCustomer" data-c="${c.id}"><b>${esc(full ? c.name : c.name.split(" ")[0] + " •••")}</b><span class="xs muted">${c.code}${full ? ` · <span class="num">${c.mobile}</span>` : ""} · ${key}</span></button>`; }).join("")}</div>` : q.trim().length >= 2 ? `<div class="win-list"><div class="small muted" style="padding:8px">لا يوجد عميل مطابق — <button class="btn sm primary" data-act="quick" data-h="@customer">${ic("plus")}عميل جديد</button></div></div>` : ""}</div>`;
+    ${res.length ? `<div class="win-list">${res.map(({ customer: c, key }) => { const full = canSeeCustomer(ME, c); return `<button data-act="${prefix}PickCustomer" data-c="${c.id}"><b>${esc(full ? c.name : c.name.split(" ")[0] + " •••")}</b>${blMark(c.id)}<span class="xs muted">${c.code}${full ? ` · <span class="num">${c.mobile}</span>` : ""} · ${key}</span></button>`; }).join("")}</div>` : q.trim().length >= 2 ? `<div class="win-list"><div class="small muted" style="padding:8px">لا يوجد عميل مطابق — <button class="btn sm primary" data-act="quick" data-h="@customer">${ic("plus")}عميل جديد</button></div></div>` : ""}</div>`;
 }
 function custAlerts(st) {
   if (!st.customerId) return "";
@@ -286,7 +286,7 @@ route("/sales", ["sales.viewAll", "sales.create"], (_, query) => {
     [
       { key: "no", label: "رقم البيع", text: (s) => s.no, render: (s) => `<a class="link num" href="#/sales/${s.id}">${s.no}</a>` },
       { key: "at", label: "التاريخ", value: (s) => s.at, text: (s) => fmtDate(s.at), render: (s) => dateNum(s.at) },
-      { key: "c", label: "العميل", text: (s) => custName(s.customerId) },
+      { key: "c", label: "العميل", text: (s) => custName(s.customerId), render: (s) => esc(custName(s.customerId)) + blMark(s.customerId) },
       { key: "p", label: "المشروع", text: (s) => projName(s.projectId) },
       { key: "seller", label: "البائع", text: (s) => userName(s.sellerId) },
       { key: "rep", label: "المندوب", text: (s) => byId(S.reps, s.repId)?.name || "—" },
@@ -377,7 +377,7 @@ route("/deliveries", [], (_, query) => {
       { key: "at", label: "التاريخ", value: (d) => d.at, text: (d) => fmtDate(d.at), render: (d) => dateNum(d.at) },
       { key: "kind", label: "النوع", text: (d) => (d.kind === "SALE" ? "بيع" : "إيجار"), render: (d) => `<span class="badge ${d.kind === "SALE" ? "b-blue" : "b-amber"}">${d.kind === "SALE" ? "بيع" : "إيجار"}</span>${d._ref?.status === "CANCELLED" ? ' <span class="badge b-red">ملغى</span>' : ""}` },
       { key: "ref", label: "المرجع", text: (d) => d._ref?.no || "", render: (d) => `<a class="link num" href="#/${d.kind === "SALE" ? "sales" : "rentals"}/${d.refId}">${d._ref?.no || ""}</a>` },
-      { key: "c", label: "العميل", text: (d) => custName(d.customerId) },
+      { key: "c", label: "العميل", text: (d) => custName(d.customerId), render: (d) => esc(custName(d.customerId)) + blMark(d.customerId) },
       { key: "p", label: "المشروع", text: (d) => projName(d.projectId) },
       { key: "qty", label: "القطع", value: (d) => d.lines.reduce((a, l) => a + l.count, 0), render: (d) => int(d.lines.reduce((a, l) => a + l.count, 0)) },
       { key: "total", label: "المستحق", value: (d) => d._m.total, render: (d) => sar(d._m.total) },

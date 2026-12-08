@@ -157,7 +157,7 @@ route("/rentals", [], (_, query) => {
     [
       { key: "no", label: "رقم العقد", text: (r) => r.no, render: (r) => `<a class="link num" href="#/rentals/${r.id}">${r.no}</a>` },
       { key: "at", label: "التاريخ", value: (r) => r.at, text: (r) => fmtDate(r.at), render: (r) => dateNum(r.at) },
-      { key: "c", label: "العميل", text: (r) => custName(r.customerId) },
+      { key: "c", label: "العميل", text: (r) => custName(r.customerId), render: (r) => esc(custName(r.customerId)) + blMark(r.customerId) },
       { key: "p", label: "المشروع", text: (r) => projName(r.projectId) },
       { key: "basis", label: "التسعير", text: (r) => `${BASIS_LABEL[r.basis]} × ${r.periods} · ${r.mode === "FIXED" ? "محدد" : "مفتوح"}` },
       { key: "end", label: "نهاية المدة", value: (r) => r.endDay, text: (r) => fmtDate(dayStart(r.endDay)), render: (r) => dateNum(dayStart(r.endDay)) },

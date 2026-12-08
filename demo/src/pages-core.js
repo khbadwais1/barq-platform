@@ -325,7 +325,7 @@ route("/finance/dashboard", ["dash.finance"], () => {
     <div class="span2">${table(
       "fin-follow",
       [
-        { key: "c", label: "العميل", text: (i) => custName(i.customerId), render: (i) => `<a class="link" href="#/customers/${i.customerId}">${esc(custName(i.customerId))}</a>` },
+        { key: "c", label: "العميل", text: (i) => custName(i.customerId), render: (i) => `<a class="link" href="#/customers/${i.customerId}">${esc(custName(i.customerId))}</a>${blMark(i.customerId)}` },
         { key: "no", label: "رقم الفاتورة", text: (i) => i.no, render: (i) => `<a class="link num" href="#/invoices/${i.id}">${i.no}</a>` },
         { key: "t", label: "الإجمالي", value: (i) => i.total, render: (i) => sar(i.total) },
         { key: "p", label: "المدفوع", value: (i) => invPaid(i), render: (i) => sar(invPaid(i)) },

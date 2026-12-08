@@ -101,6 +101,13 @@ const parseDay = (s) => {
 
 const userName = (id) => byId(S.users, id)?.name || "—";
 const custName = (id) => byId(S.customers, id)?.name || "—";
+/** أيقونة العميل المحظور (CR-016 — طلب خالد 2026-12-08): تظهر بجانب اسمه في كل مكان */
+function blMark(cid) {
+  const b = typeof blacklistState === "function" ? blacklistState(cid) : null;
+  if (!b) return "";
+  const t = b.scope === "ALL" ? "قائمة سوداء — كل العمليات موقوفة" : "قائمة سوداء — الآجل ممنوع (نقدي فقط)";
+  return ` <span class="bl-mark ${b.scope === "ALL" ? "all" : ""}" title="${t}: ${esc(b.reason || "")}" aria-label="${t}">${ic("ban")}</span>`;
+}
 const projName = (id) => byId(S.projects, id)?.name || "—";
 const accName = (id) => byId(S.accounts, id)?.name || "—";
 /** المستودعات المتاحة للمستخدم (تتوسع مع CR-016 المستودعات) */

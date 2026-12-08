@@ -664,3 +664,4 @@ html[data-skin="ledger"]:not([data-theme="dark"]) .tbl td,html[data-skin="ledger
 
 /* CR-016: المستودعات */
 .wh-card.off{opacity:.6}
+.bl-mark{display:inline-flex;vertical-align:-3px;color:var(--amber);margin-inline-start:4px}.bl-mark.all{color:var(--red)}.bl-mark svg{width:16px;height:16px}

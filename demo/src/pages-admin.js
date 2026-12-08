@@ -98,7 +98,7 @@ route("/inventory/custody", ["stock.report"], (_, query) => {
   const total = rows.reduce((s, x) => s + x.q, 0);
   return `${pageHead("المعدات عند العملاء", `${asOf ? `كما في نهاية يوم <b class="num">${fmtDate(parseDay(asOf))}</b>` : "الآن"} — ${int(total)} قطعة`, `<input type="date" class="input" value="${asOf || isoDay(Date.now())}" max="${isoDay(Date.now())}" data-act-change="custDate" aria-label="كما في تاريخ">`, `<a href="#/inventory">المخزون</a>`)}
   ${table("custody-asof", [
-    { key: "c", label: "العميل", text: (x) => custName(x.r.customerId), render: (x) => `<a class="link" href="#/customers/${x.r.customerId}">${esc(custName(x.r.customerId))}</a>` },
+    { key: "c", label: "العميل", text: (x) => custName(x.r.customerId), render: (x) => `<a class="link" href="#/customers/${x.r.customerId}">${esc(custName(x.r.customerId))}</a>${blMark(x.r.customerId)}` },
     { key: "pj", label: "المشروع", text: (x) => projName(x.r.projectId) },
     { key: "r", label: "العقد", text: (x) => x.r.no, render: (x) => `<a class="link num" href="#/rentals/${x.r.id}">${x.r.no}</a>` },
     { key: "p", label: "الصنف", text: (x) => x.p.name },

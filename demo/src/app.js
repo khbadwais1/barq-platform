@@ -386,7 +386,7 @@ function globalResults(q) {
       "العملاء",
       custs.map(({ customer: c, key }) => {
         const full = canSeeCustomer(u, c);
-        return `<a href="#/customers/${c.id}" data-act="closeSearch"><span>${esc(full ? c.name : c.name.split(" ")[0] + " •••")}${full ? "" : ' <span class="badge b-gray">لدى بائع آخر</span>'}</span><span class="xs muted">${key} · ${c.code}</span></a>`;
+        return `<a href="#/customers/${c.id}" data-act="closeSearch"><span>${esc(full ? c.name : c.name.split(" ")[0] + " •••")}${blMark(c.id)}${full ? "" : ' <span class="badge b-gray">لدى بائع آخر</span>'}</span><span class="xs muted">${key} · ${c.code}</span></a>`;
       }),
     ]);
   const projs = S.projects.filter((p) => normText(p.name + " " + p.code).includes(t) && canSeeCustomer(u, byId(S.customers, p.customerId))).slice(0, 5);

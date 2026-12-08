@@ -222,7 +222,7 @@ route("/returns", [], (_, query) => {
       { key: "at", label: "التاريخ", value: (rn) => rn.at, text: (rn) => fmtDate(rn.at), render: (rn) => dateNum(rn.at) },
       { key: "kind", label: "النوع", text: (rn) => [has(rn, "STEEL") ? "حديد" : "", has(rn, "TIMBER") ? "أخشاب" : ""].filter(Boolean).join(" + "), render: (rn) => `${has(rn, "STEEL") ? '<span class="badge b-blue">حديد</span> ' : ""}${has(rn, "TIMBER") ? '<span class="badge b-amber">أخشاب</span>' : ""}` },
       { key: "ref", label: "العقد", text: (rn) => byId(S.rentals, rn.rentalId)?.no || "", render: (rn) => `<a class="link num" href="#/rentals/${rn.rentalId}">${byId(S.rentals, rn.rentalId)?.no || ""}</a>` },
-      { key: "c", label: "العميل", text: (rn) => custName(rn.customerId) },
+      { key: "c", label: "العميل", text: (rn) => custName(rn.customerId), render: (rn) => esc(custName(rn.customerId)) + blMark(rn.customerId) },
       { key: "p", label: "المشروع", text: (rn) => projName(rn.projectId) },
       { key: "qty", label: "القطع", value: (rn) => rn.lines.reduce((a, l) => a + l.qty, 0), render: (rn) => int(rn.lines.reduce((a, l) => a + l.qty, 0)) },
       { key: "bad", label: "غير سليم", value: (rn) => rn.lines.filter((l) => l.cond !== "GOOD").reduce((a, l) => a + l.qty, 0), render: (rn) => { const n = rn.lines.filter((l) => l.cond !== "GOOD").reduce((a, l) => a + l.qty, 0); return n ? `<span class="badge b-red">${int(n)}</span>` : "—"; } },

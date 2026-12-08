@@ -3,6 +3,7 @@
 
 /* أيقونات (مسارات بنمط Lucide) */
 const ICONS = {
+  warehouse: '<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8M7 17h10"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
   cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2.5 3h3l2.6 12.4a1.5 1.5 0 0 0 1.5 1.1h8.7a1.5 1.5 0 0 0 1.5-1.1L22 7H6.2"/>',
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/>',
@@ -102,9 +103,21 @@ const userName = (id) => byId(S.users, id)?.name || "—";
 const custName = (id) => byId(S.customers, id)?.name || "—";
 const projName = (id) => byId(S.projects, id)?.name || "—";
 const accName = (id) => byId(S.accounts, id)?.name || "—";
+/** المستودعات المتاحة للمستخدم (تتوسع مع CR-016 المستودعات) */
+/** المستودعات التي يصرف منها المستخدم (CR-016): الإيجار من الرئيسي؛ البيع من مستودع المبيعات المخصص للبائع (أو الرئيسي/المبيعات للمالية والمالك) */
+const userWarehouses = (u, purpose) =>
+  (S.warehouses || []).filter((w) => {
+    if (w.active === false || !whVisible(u, w)) return false;
+    const k = w.kind || "MAIN";
+    if (!purpose) return true;
+    if (k === "MAINT" || k === "SCRAP") return false;
+    if (purpose === "rental") return k === "MAIN";
+    if (purpose === "sale" && u?.role === "SELLER" && S.settings.whRule) return k === "SALES" && (w.access || []).includes(u.id);
+    return true;
+  });
 const whName = (id) => byId(S.warehouses, id)?.name || "—";
 const prodName = (id) => byId(S.products, id)?.name || "—";
-const METHOD = { CASH: "نقدًا", TRANSFER: "تحويل بنكي", CARD: "بطاقة/مدى", CHEQUE: "شيك" };
+const METHOD = { CASH: "نقدًا", TRANSFER: "حوالة بنكية", CARD: "مدى", CHEQUE: "شيك" };
 const TERM = { CASH: "نقدي", PARTIAL: "دفع جزئي", CREDIT: "آجل" };
 
 /* ─── الشارات ─── */

@@ -35,7 +35,7 @@ const ROLE_HOME = { OWNER: "/owner/dashboard", FINANCE: "/finance/dashboard", SE
 const PERMS = {
   OWNER: ["*"],
   FINANCE: ["dash.finance", "sales.viewAll", "rentals.viewAll", "rentals.bill", "invoices", "payments.create", "payments", "accounts", "expenses", "customers.viewAll", "inventory", "reps", "daily", "deposits", "promissory", "rate", "followups", "ledger", "stock.report"],
-  SELLER: ["dash.seller", "sales.create", "rentals.create", "rentals.deliver", "customers.create", "invoices.own", "payments.own", "inventory", "reps", "rate", "followups"],
+  SELLER: ["dash.seller", "sales.create", "rentals.create", "rentals.deliver", "customers.create", "invoices.own", "payments.own", "payments.request", "inventory", "reps", "rate", "followups"],
   WAREHOUSE: ["rentals.viewAll", "rentals.deliver", "rentals.return", "inventory", "customers.viewAll"],
 };
 const can = (u, p) => PERMS[u.role].includes("*") || PERMS[u.role].includes(p);
@@ -51,7 +51,7 @@ function canSeeCustomer(u, c) {
 const canSeeSale = (u, s) => can(u, "sales.viewAll") || s.sellerId === u.id;
 const canSeeRental = (u, r) => can(u, "rentals.viewAll") || r.sellerId === u.id;
 const canSeeInvoice = (u, i) => can(u, "invoices") || (can(u, "invoices.own") && i.sellerId === u.id);
-const canSeePayment = (u, p) => can(u, "payments") || (can(u, "payments.own") && p.allocations.some((a) => byId(S.invoices, a.invoiceId)?.sellerId === u.id));
+const canSeePayment = (u, p) => can(u, "payments") || p.recordedBy === u.id || (can(u, "payments.own") && p.allocations.some((a) => byId(S.invoices, a.invoiceId)?.sellerId === u.id));
 
 /* ─── الجلسة ─── */
 let ME = null;
@@ -91,6 +91,9 @@ function doLogin(username, password) {
   u.lastLogin = Date.now();
   S.logins.push({ username, ok: true, at: Date.now(), ip: "127.0.0.1" });
   audit(u, "LOGIN", "User", u.id);
+  // CR-016: الفوترة الشهرية الآلية للإيجارات (بديل فاتورة الفترة اليدوية) — مرة واحدة لكل شهر
+  const billed = maybeAutoBill(u);
+  if (billed.length) setTimeout(() => toast(`الفوترة الشهرية: صدرت ${billed.length} فاتورة إيجار تلقائيًا`), 600);
   localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: u.id, last: Date.now() }));
   touch();
   location.hash = "#" + ROLE_HOME[u.role];
@@ -292,13 +295,15 @@ function navItems(u) {
   add("الرئيسية", "/seller/dashboard", "home", "لوحتي", u.role === "SELLER");
   add("العمليات", "/sales/new", "cart", "بيع جديد", can(u, "sales.create"));
   add("العمليات", "/rentals/new", "key", "إيجار جديد", can(u, "rentals.create"));
-  add("العمليات", "/sales", "receipt", u.role === "SELLER" ? "مبيعاتي" : "المبيعات", u.role !== "WAREHOUSE");
-  add("العمليات", "/rentals", "repeat", u.role === "SELLER" ? "إيجاراتي" : u.role === "WAREHOUSE" ? "التسليم والمرتجعات" : "الإيجارات", true);
+  add("العمليات", "/deliveries", "truck", "سندات استلام المواد", u.role !== "WAREHOUSE");
+  add("العمليات", "/rentals", "repeat", "التسليم والمرتجعات", u.role === "WAREHOUSE");
+  add("العمليات", "/returns", "undo", "سندات دخول المواد", true);
   add("العملاء", "/customers", "users", u.role === "SELLER" ? "عملائي" : "العملاء", true);
+  add("العملاء", "/blacklist", "ban", "القائمة السوداء", u.role !== "WAREHOUSE", BL_DECIDERS.includes(u.role) ? (S.blRequests || []).filter((r) => r.status === "PENDING").length : 0);
   add("العملاء", "/reps", "user", u.role === "SELLER" ? "مناديبي ومتابعاتي" : "المناديب والمتابعة", can(u, "reps"));
   add("المالية", "/invoices", "file", u.role === "SELLER" ? "فواتيري" : "الفواتير", canAny(u, "invoices", "invoices.own"));
   add("المالية", "/zatca", "shield", "الفوترة الإلكترونية", can(u, "invoices"));
-  add("المالية", "/payments", "cash", "سندات القبض", canAny(u, "payments", "payments.own"));
+  add("المالية", "/payments", "cash", "سندات القبض", canAny(u, "payments", "payments.own", "payments.request"), can(u, "payments.create") ? S.payments.filter((p) => p.status === "PENDING").length : 0);
   add("المالية", "/accounts", "bank", "الصندوق والبنوك", can(u, "accounts"));
   add("المالية", "/expenses", "wallet", "المصروفات", can(u, "expenses"));
   add("المالية", "/vouchers", "cashOut", "سندات الصرف", can(u, "expenses"));
@@ -315,6 +320,7 @@ function navItems(u) {
   add("المحاسبة", "/costcenters", "map", "مراكز التكلفة", can(u, "ledger"));
   add("المحاسبة", "/closing", "shield", "إقفال الفترات", can(u, "ledger"));
   add("المخزون", "/inventory", "box", "المخزون", can(u, "inventory"));
+  add("المخزون", "/warehouses", "warehouse", "المستودعات", can(u, "inventory") || u.role === "SELLER");
   add("الإدارة", "/approvals", "approve", "مركز الموافقات", u.role === "OWNER", pendingAp);
   add("الإدارة", "/users", "shield", "المستخدمون", u.role === "OWNER");
   add("الإدارة", "/settings", "settings", "الإعدادات", u.role === "OWNER");
@@ -340,7 +346,7 @@ function layout(content, path, enter) {
     ["/sales/new", "cart", "بيع جديد", can(u, "sales.create")],
     ["/rentals/new", "key", "إيجار جديد", can(u, "rentals.create")],
     ["@customer", "users", "عميل جديد", can(u, "customers.create") || u.role === "OWNER"],
-    ["@payment", "cash", "تحصيل جديد", can(u, "payments.create")],
+    ["@payment", "cash", "سند قبض جديد", canReceipt(u)],
     ["@expense", "cashOut", "سند صرف / مصروف جديد", can(u, "expenses")],
   ].filter((x) => x[3]);
   return `<button class="skip" data-act="skip">تخطَّ إلى المحتوى</button><div class="demo-banner"><span>${ic("info", "")} نسخة عرض للمراجعة — بيانات تجريبية محفوظة في هذا المتصفح فقط، وكل العمليات تعمل وتُحدّث الأرقام.</span>${skinPicker()}<button data-act="reset">إعادة البيانات للبداية</button></div>
@@ -353,6 +359,7 @@ function layout(content, path, enter) {
     <div class="main">
       <header class="header">
         <button class="icon-btn menu-btn" data-act="mnav">${ic("menu")}</button>
+        <button class="icon-btn back-btn" data-act="goBack" title="رجوع للصفحة السابقة">${ic("undo")}</button>
         <div class="search"><input id="gsearch" placeholder="ابحث: عميل، جوال، هوية، سجل، فاتورة، بيع، إيجار، مشروع، صنف…" value="${esc(UI.search)}" data-act-input="gsearch" autocomplete="off">${ic("search")}${UI.search.trim().length >= 2 ? globalResults(UI.search) : ""}</div>
         <span class="grow"></span>
         ${headerClock()}

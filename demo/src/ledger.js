@@ -107,7 +107,7 @@ function journal() {
         add("CREDIT", "CN-" + i.no, src?.cancelledAt || i.at, `إشعار دائن — إلغاء ${i.no}`, lines.map((l) => ({ acc: l.acc, dr: l.cr, cr: l.dr })), { link: "/invoices/" + i.id, ...tag });
       }
     }
-    for (const p of S.payments) if (p.status !== "VOID") add("PAYMENT", p.no, p.at, `سند قبض ${p.no} — ${custName(p.customerId)}`, [L(glCash(p.accountId), p.amount), L("1201", -p.amount)], { link: "/payments/" + p.id, pj: p.projectId, cu: p.customerId });
+    for (const p of S.payments) if (payLive(p)) add("PAYMENT", p.no, p.at, `سند قبض ${p.no} — ${custName(p.customerId)}`, [L(glCash(p.accountId), p.amount), L("1201", -p.amount)], { link: "/payments/" + p.id, pj: p.projectId, cu: p.customerId });
     for (const e of S.expenses) if (e.status === "APPROVED") add("EXPENSE", e.pvNo || e.no, e.postedAt || e.at, `${e.cat}${e.payee ? " — " + e.payee : ""}${e.desc ? " — " + e.desc : ""}`, [L(expAccount(e.cat), e.amount), L(glCash(e.accountId), -e.amount)], { link: "/vouchers", pj: e.projectId });
     for (const d of S.deposits) {
       const r = byId(S.rentals, d.rentalId);
@@ -118,7 +118,7 @@ function journal() {
     // حركات تغيّر كمية المخزون الكلية (بالتكلفة): تكلفة المبيعات، مرتجع البيع، التسويات
     const groups = new Map();
     for (const m of S.movements) {
-      if (m.type === "OPENING" || (m.from && m.to)) continue;
+      if (m.type === "OPENING" || m.type === "TRANSFER" || (m.from && m.to)) continue;
       const v = m.qty * (byId(S.products, m.pid)?.cost || 0) * (m.to ? 1 : -1);
       const key = m.saleId ? m.type + "-" + m.saleId : m.id;
       const g = groups.get(key) || { m, v: 0 };

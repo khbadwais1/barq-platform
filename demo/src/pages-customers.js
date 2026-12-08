@@ -37,6 +37,11 @@ route("/customers", [], () => {
   )}`;
 });
 
+function blPickCustomer() {
+  const q = UI.bf.cq || "";
+  const res = q.trim().length >= 2 ? searchCustomers(q).filter(({ customer: c }) => canSeeCustomer(ME, c)).slice(0, 6) : [];
+  return `<div class="field" style="margin-bottom:10px"><label>العميل *</label><div class="win-drop"><input class="input" id="bf-cq" placeholder="ابحث بالاسم أو الجوال أو السجل…" value="${esc(q)}" data-act-input="bfCq" autocomplete="off">${res.length ? `<div class="win-list">${res.map(({ customer: c }) => `<button data-act="bfPick" data-c="${c.id}"><b>${esc(c.name)}</b><span class="xs muted">${c.code}</span></button>`).join("")}</div>` : ""}</div></div>`;
+}
 /* ─── بروفايل العميل ─── */
 route("/customers/:id", [], ({ id }, query) => {
   const u = ME;
@@ -63,7 +68,7 @@ route("/customers/:id", [], ({ id }, query) => {
     .map((p) => {
       const s = customerSummary(c.id, p.id);
       return `<div class="card proj ${pid === p.id ? "sel" : ""}" data-go="/customers/${c.id}?project=${p.id}"><div class="row between"><b>${esc(p.name)}</b><span class="row" style="gap:2px"><button class="btn sm ghost icon-only" data-act="pinNote" data-kind="project" data-id="${p.id}" title="ملاحظة مثبتة على المشروع">${ic("pin")}</button><span class="xs faint num">${p.code}</span></span></div>${p.pinnedNote ? `<div class="xs proj-note">${ic("pin")} ${esc(p.pinnedNote.text)}</div>` : ""}<div class="xs muted">${ic("map").replace("<svg", '<svg style="width:12px;height:12px;vertical-align:-2px"')} ${esc(p.location || "—")}</div>
-      <div class="mini-stats"><div><b class="num">${nf0.format(s.onSite)}</b><span>قطعة بالموقع</span></div><div><b class="num">${nf2.format(s.balance / 100)}</b><span>ذمة (ر.س)</span></div><div><b class="num">${nf2.format(s.accrued / 100)}</b><span>إيجار مستحق حتى اليوم</span></div><div><b class="num">${s.activeRentals.length}</b><span>عقود نشطة</span></div></div></div>`;
+      <div class="mini-stats"><div><b class="num">${nf0.format(s.onSite)}</b><span>قطعة بالموقع</span></div><div><b class="num">${nf2.format(s.balance / 100)}</b><span>ذمة (ر.س)</span></div><div><b class="num">${nf2.format(rentDueFromStatement(c.id, p.id) / 100)}</b><span>إيجار مستحق (الكشف)</span></div><div><b class="num">${s.activeRentals.length}</b><span>عقود نشطة</span></div></div></div>`;
     })
     .join("");
 
@@ -137,13 +142,13 @@ route("/customers/:id", [], ({ id }, query) => {
     const fus = S.followups.filter((f) => f.customerId === c.id).sort((a, b) => b.at - a.at);
     const auditEv = S.audit.filter((a) => a.entityId === c.id || docs.some((d) => d.id === a.entityId)).sort((a, b) => b.at - a.at).slice(0, 30);
     body = `<div class="grid g3"><div class="card"><div class="card-h"><h3>سجل التقييمات</h3>${can(u, "rate") ? `<button class="btn sm" data-act="rate" data-c="${c.id}">${ic("star")}تقييم</button>` : ""}</div><div class="card-b timeline">${ratings.map((r) => `<div class="tl ${r.rating <= 2 ? "red" : r.rating >= 4 ? "green" : "amber"}"><b>${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}</b> <span class="xs muted num">${fmtDate(r.at)}</span><div class="small">${esc(r.reason)}</div><div class="xs faint">المقيّم: ${esc(userName(r.by))}</div></div>`).join("") || emptyBox("لا تقييمات", "star")}</div></div>
-    <div class="card"><div class="card-h"><h3>القائمة السوداء — السجل الكامل</h3>${u.role === "OWNER" ? `<button class="btn sm ${bl ? "" : "danger"}" data-act="blacklist" data-c="${c.id}">${bl ? "رفع الحظر" : "حظر"}</button>` : ""}</div><div class="card-b timeline">${blEvents.map((b) => `<div class="tl ${b.action === "BLACKLIST" ? "red" : "green"}"><b>${b.action === "BLACKLIST" ? "إضافة للقائمة السوداء" : "رفع الحظر"}</b> <span class="xs muted num">${fmtDate(b.at)}</span><div class="small">${esc(b.reason)}</div><div class="xs faint">النطاق: ${b.scope === "CREDIT" ? "الآجل فقط" : "كل العمليات الجديدة"} · القرار: ${esc(userName(b.by))}</div></div>`).join("") || emptyBox("لم يُدرج في القائمة السوداء", "shield")}</div></div>
+    <div class="card"><div class="card-h"><h3>القائمة السوداء — السجل الكامل</h3>${BL_DECIDERS.includes(u.role) ? `<button class="btn sm ${bl ? "" : "danger"}" data-act="blacklist" data-c="${c.id}">${bl ? "رفع الحظر" : "حظر"}</button>` : u.role === "SELLER" && bl?.scope !== "ALL" ? `<button class="btn sm" data-act="blRequest" data-c="${c.id}">طلب حظر</button>` : ""}</div><div class="card-b timeline">${blEvents.map((b) => `<div class="tl ${b.action === "BLACKLIST" ? "red" : "green"}"><b>${b.action === "BLACKLIST" ? "إضافة للقائمة السوداء" : "رفع الحظر"}</b> <span class="xs muted num">${fmtDate(b.at)}</span><div class="small">${esc(b.reason)}</div><div class="xs faint">النطاق: ${b.scope === "CREDIT" ? "الآجل فقط" : "كل العمليات الجديدة"} · القرار: ${esc(userName(b.by))}</div></div>`).join("") || emptyBox("لم يُدرج في القائمة السوداء", "shield")}</div></div>
     <div class="card"><div class="card-h"><h3>المتابعات</h3>${can(u, "followups") ? `<button class="btn sm" data-act="followup" data-c="${c.id}">${ic("phone")}تسجيل متابعة</button>` : ""}</div><div class="card-b timeline">${fus.map((f) => `<div class="tl"><b class="small">${esc(f.outcome)}</b> <span class="xs muted num">${fmtDate(f.at)}</span><div class="xs faint">المندوب: ${esc(byId(S.reps, f.repId)?.name || "—")} · سجّلها ${esc(userName(f.userId))}${f.next ? ` · الموعد القادم <span class="num">${fmtDate(f.next)}</span>` : ""}</div></div>`).join("") || emptyBox("لا متابعات", "phone")}</div></div>
     <div class="card span3"><div class="card-h"><h3>تسلسل النشاط</h3></div><div class="card-b timeline">${auditEv.map((a) => `<div class="tl"><b class="small">${esc(a.action)}</b> <span class="xs muted">${esc(userName(a.userId))} · <span class="num">${fmtDT(a.at)}</span></span>${a.after ? `<span class="xs faint num" style="direction:ltr"> ${esc(JSON.stringify(a.after))}</span>` : ""}</div>`).join("")}</div></div></div>`;
   }
 
-  return `${pageHead(`<button class="star ${isFav(c.id) ? "on" : ""}" data-act="fav" data-c="${c.id}" title="${isFav(c.id) ? "إزالة من المفضلة" : "إضافة إلى المفضلة"}" aria-pressed="${isFav(c.id)}">${ic("star")}</button>${esc(c.name)}`, `${c.code}${c.fileNo ? " · ملف " + c.fileNo : ""} · ${c.type === "COMPANY" ? "منشأة" : "فرد"} · ${esc(c.city)}`, `${can(u, "sales.create") ? `<a class="btn primary" href="#/sales/new?customer=${c.id}${qs}">${ic("cart")}بيع</a>` : ""}${can(u, "rentals.create") ? `<a class="btn primary" href="#/rentals/new?customer=${c.id}${qs}">${ic("key")}إيجار</a>` : ""}${can(u, "payments.create") && all.balance > 0 ? `<button class="btn" data-act="payCustomer" data-c="${c.id}" data-p="${pid || ""}">${ic("cash")}تحصيل</button>` : ""}${can(u, "promissory") ? `<button class="btn" data-act="addPN" data-c="${c.id}" data-p="${pid || ""}">${ic("doc")}سند لأمر</button>` : ""}<a class="btn" href="#/print/rentbill/${c.id}${pid ? "?project=" + pid : ""}">${ic("file")}فاتورة إيجارات الفترة</a><a class="btn" href="#/print/acct/${c.id}${pid ? "?project=" + pid : ""}">${ic("receipt")}كشف حساب</a><a class="btn" href="#/print/statement/${c.id}${pid ? "?project=" + pid : ""}">${ic("print")}كرت العميل</a>${all.balance > 0 && can(u, "payments.create") ? waButton(c.mobile, msgStatement(c, all.balance), "واتساب الرصيد") : ""}<button class="btn" data-act="pinNote" data-kind="customer" data-id="${c.id}">${ic("pin")}ملاحظة مثبتة</button>`, `<a href="#/customers">العملاء</a> / ${esc(c.name)}`)}
-  ${c.pinnedNote ? `<div class="alert warn pinned" style="margin-bottom:14px">${ic("pin")}<div class="grow"><b>${esc(c.pinnedNote.text)}</b><div class="xs">ملاحظة مثبتة — ${esc(userName(c.pinnedNote.by))} · ${fmtDate(c.pinnedNote.at)}</div></div><button class="btn sm ghost" data-act="pinNote" data-kind="customer" data-id="${c.id}">تعديل</button></div>` : ""}${proj && proj.pinnedNote ? `<div class="alert info pinned" style="margin-bottom:14px">${ic("pin")}<div class="grow"><b>مشروع ${esc(proj.name)}: ${esc(proj.pinnedNote.text)}</b><div class="xs">${esc(userName(proj.pinnedNote.by))} · ${fmtDate(proj.pinnedNote.at)}</div></div><button class="btn sm ghost" data-act="pinNote" data-kind="project" data-id="${proj.id}">تعديل</button></div>` : ""}${bl ? `<div class="alert danger" style="margin-bottom:14px">${ic("ban")}<div><b>في القائمة السوداء (${bl.scope === "CREDIT" ? "الآجل فقط" : "كل العمليات الجديدة"})</b> — ${esc(bl.reason)} · قرار ${esc(userName(bl.by))} في ${fmtDate(bl.at)}. تسوية المستحقات ورد المعدات تبقى ممكنة.</div></div>` : ""}
+  return `${pageHead(`<button class="star ${isFav(c.id) ? "on" : ""}" data-act="fav" data-c="${c.id}" title="${isFav(c.id) ? "إزالة من المفضلة" : "إضافة إلى المفضلة"}" aria-pressed="${isFav(c.id)}">${ic("star")}</button>${esc(c.name)}`, `${c.code}${c.fileNo ? " · ملف " + c.fileNo : ""} · ${c.type === "COMPANY" ? "منشأة" : "فرد"} · ${esc(c.city)}`, `${can(u, "sales.create") ? `<a class="btn primary" href="#/sales/new?customer=${c.id}${qs}">${ic("cart")}بيع</a>` : ""}${can(u, "rentals.create") ? `<a class="btn primary" href="#/rentals/new?customer=${c.id}${qs}">${ic("key")}إيجار</a>` : ""}${can(u, "payments.create") && all.balance > 0 ? `<button class="btn" data-act="payCustomer" data-c="${c.id}" data-p="${pid || ""}">${ic("cash")}تحصيل</button>` : ""}${can(u, "promissory") ? `<button class="btn" data-act="addPN" data-c="${c.id}" data-p="${pid || ""}">${ic("doc")}سند لأمر</button>` : ""}${CARD_EDITORS.includes(u.role) ? `<button class="btn" data-act="editCard" data-c="${c.id}">${ic("edit")}تعديل الكرت</button>` : ""}<a class="btn" href="#/print/acct/${c.id}${pid ? "?project=" + pid : ""}">${ic("receipt")}كشف حساب</a><a class="btn" href="#/print/statement/${c.id}${pid ? "?project=" + pid : ""}">${ic("print")}كرت العميل</a>${all.balance > 0 && can(u, "payments.create") ? waButton(c.mobile, msgStatement(c, all.balance), "واتساب الرصيد") : ""}<button class="btn" data-act="pinNote" data-kind="customer" data-id="${c.id}">${ic("pin")}ملاحظة مثبتة</button>`, `<a href="#/customers">العملاء</a> / ${esc(c.name)}`)}
+  ${c.pinnedNote ? `<div class="alert warn pinned" style="margin-bottom:14px">${ic("pin")}<div class="grow"><b>${esc(c.pinnedNote.text)}</b><div class="xs">ملاحظة مثبتة — ${esc(userName(c.pinnedNote.by))} · ${fmtDate(c.pinnedNote.at)}</div></div><button class="btn sm ghost" data-act="pinNote" data-kind="customer" data-id="${c.id}">تعديل</button></div>` : ""}${proj && proj.pinnedNote ? `<div class="alert info pinned" style="margin-bottom:14px">${ic("pin")}<div class="grow"><b>مشروع ${esc(proj.name)}: ${esc(proj.pinnedNote.text)}</b><div class="xs">${esc(userName(proj.pinnedNote.by))} · ${fmtDate(proj.pinnedNote.at)}</div></div><button class="btn sm ghost" data-act="pinNote" data-kind="project" data-id="${proj.id}">تعديل</button></div>` : ""}${proj ? `<div class="card card-b proj-head" style="margin-bottom:14px"><div class="row between" style="flex-wrap:wrap;gap:8px"><div><b>كرت المشروع: ${esc(proj.name)}</b> <span class="xs muted num">${proj.code}</span><div class="small muted">${esc(proj.location || "—")}${proj.contact ? ` · مسؤول الموقع ${esc(proj.contact)}${proj.contactMobile ? ` <span class="num">${proj.contactMobile}</span>` : ""}` : ""}${proj.details ? " · " + esc(proj.details) : ""}</div></div><div class="row" style="gap:6px">${CARD_EDITORS.includes(u.role) ? `<button class="btn sm" data-act="editProject" data-p="${proj.id}">${ic("edit")}تعديل المشروع</button>` : ""}<a class="btn sm" href="#/customers/${c.id}">كل المشاريع</a></div></div><div class="xs muted" style="margin-top:6px">الكشف والمعدات والمبالغ أدناه لهذا المشروع وحده.</div></div>` : ""}${bl ? `<div class="alert danger" style="margin-bottom:14px">${ic("ban")}<div><b>في القائمة السوداء (${bl.scope === "CREDIT" ? "الآجل فقط" : "كل العمليات الجديدة"})</b> — ${esc(bl.reason)} · قرار ${esc(userName(bl.by))} في ${fmtDate(bl.at)}. تسوية المستحقات ورد المعدات تبقى ممكنة.</div></div>` : ""}
   <div class="grid cust-top">
     <div class="card card-b col" style="gap:8px">
       <div class="row"><div class="avatar" style="width:44px;height:44px;font-size:20px">${esc(c.name[0])}</div><div class="col" style="gap:0"><b>${esc(c.name)}</b>${c.tradeName ? `<span class="small muted">العلامة التجارية: ${esc(c.tradeName)}</span>` : ""}</div></div>
@@ -160,14 +165,14 @@ route("/customers/:id", [], ({ id }, query) => {
     <div class="col" style="gap:14px">
       <div class="split-box">
         <div class="card card-b" style="border-top:3px solid var(--c1)"><div class="row between"><b>المعدات لدى العميل ${proj ? "— " + esc(proj.name) : "— كل المشاريع"}</b><button class="btn sm ghost" data-act="custTab" data-c="${c.id}" data-t="custody">التفاصيل ←</button></div>
-          <div class="row" style="gap:24px;margin-top:8px;flex-wrap:wrap"><div><div class="big-num num" style="color:var(--brand)">${nf0.format(cs.onSite)}</div><div class="small muted">قطعة بالعهدة الآن</div></div><div class="col small" style="gap:2px"><span>مسلّم <b class="num">${nf0.format(cs.delivered)}</b></span><span>مرتجع <b class="num">${nf0.format(cs.returned)}</b></span><span>تالف/مفقود <b class="num">${cs.damaged}/${cs.lost}</b></span><span>مباع (ملك العميل) <b class="num">${nf0.format(cs.soldPieces)}</b></span></div></div></div>
+          <div class="row" style="gap:24px;margin-top:8px;flex-wrap:wrap"><div><div class="big-num num" style="color:var(--brand)">${nf0.format(cardPieces(c.id, pid))}</div><div class="small muted">قطعة — رصيد المعدات في الكرت</div></div><div class="col small" style="gap:2px"><span>مسلّم <b class="num">${nf0.format(cs.delivered)}</b></span><span>مرتجع <b class="num">${nf0.format(cs.returned)}</b></span><span>تالف/مفقود <b class="num">${cs.damaged}/${cs.lost}</b></span><span>مباع (ملك العميل) <b class="num">${nf0.format(cs.soldPieces)}</b></span></div></div></div>
         <div class="card card-b" style="border-top:3px solid var(--c5)"><div class="row between"><b>المبالغ ${proj ? "— " + esc(proj.name) : "— كل المشاريع"}</b><button class="btn sm ghost" data-act="custTab" data-c="${c.id}" data-t="invoices">الفواتير ←</button></div>
           <div class="row" style="gap:24px;margin-top:8px;flex-wrap:wrap"><div><div class="big-num num" style="color:var(--red)">${nf2.format(cs.balance / 100)}</div><div class="small muted">ر.س متبقي على الفواتير</div></div><div class="col small" style="gap:2px"><span>إجمالي المفوتر <b class="num">${nf2.format(cs.invoiced / 100)}</b></span><span>المدفوع <b class="num">${nf2.format(cs.allocatedPaid / 100)}</b></span><span>متأخر <b class="num" style="color:var(--red)">${nf2.format(cs.overdueAmount / 100)}</b> (${cs.overdue.length} فاتورة)</span><span>إيجار مستحق لم يُفوتر <b class="num">${nf2.format(cs.unbilledWithVat / 100)}</b></span></div></div></div>
       </div>
       <div class="grid g4">
         ${kpi({ label: "إجمالي المبيعات", value: sar(cs.salesTotal), icon: "cart", sub: `${cs.salesCount} عملية` })}
         ${kpi({ label: "إجمالي الإيجارات المفوترة", value: sar(cs.rentalInvoiced), icon: "key", sub: `${cs.rentalsCount} عقد` })}
-        ${kpi({ label: "الإيجار المستحق حتى اليوم", value: sar(cs.accrued), icon: "clock", sub: "قبل الضريبة · قطعة × يوم" })}
+        ${kpi({ label: "الإيجار المستحق (من كشف الحساب)", value: sar(rentDueFromStatement(c.id, pid)), icon: "clock", sub: cs.unbilledWithVat ? `+ ${nf2.format(cs.unbilledWithVat / 100)} لم يُفوتر بعد — يُفوتر آليًا أول الشهر` : "كل الإيجار مفوتر" })}
         ${kpi({ label: "المدفوع", value: sar(cs.allocatedPaid), icon: "cash", color: "#047857" })}
       </div>
     </div>
@@ -284,22 +289,26 @@ Object.assign(ACTIONS, {
       touch();
       closeModal();
     }, "تم تحديث العميل — أضيف التقييم"),
-  blacklist: (el) => {
-    const c = byId(S.customers, el.dataset.c);
-    const bl = blacklistState(c.id);
-    UI.bf = { c: c.id, scope: bl?.scope || "CREDIT", reason: "", action: bl ? "UNBLACKLIST" : "BLACKLIST" };
-    openModal(bl ? "رفع الحظر" : "إضافة للقائمة السوداء", () => `${UI.bf.action === "BLACKLIST" ? `<div class="field"><label>النطاق (أثر القرار)</label><div class="seg"><button class="${UI.bf.scope === "CREDIT" ? "on" : ""}" data-act="bfScope" data-k="CREDIT">منع الآجل فقط</button><button class="${UI.bf.scope === "ALL" ? "on" : ""}" data-act="bfScope" data-k="ALL">منع كل العمليات الجديدة</button></div><span class="hint">في الحالتين تبقى تسوية المستحقات ورد المعدات ممكنة</span></div>` : ""}<div class="field" style="margin-top:10px"><label>السبب *</label><textarea class="input" id="bf-reason" data-act-input="bfReason">${esc(UI.bf.reason)}</textarea></div><div class="hint">يُحفظ القرار وتاريخه وصاحبه، ويبقى السجل السابق كاملًا</div>`, `<button class="btn ${UI.bf.action === "BLACKLIST" ? "danger" : "primary"}" data-act="bfSave" data-label="تأكيد">تأكيد القرار</button>`);
+  blRequest: (el) => {
+    ACTIONS.blacklist(el, true);
   },
+  blacklist: (el, request) => {
+    request = request === true;
+    const c = el.dataset.c ? byId(S.customers, el.dataset.c) : null;
+    const bl = c ? blacklistState(c.id) : null;
+    UI.bf = { c: c?.id || null, scope: bl?.scope || "CREDIT", reason: "", action: bl && !request ? "UNBLACKLIST" : "BLACKLIST", request, cq: "" };
+    openModal(request ? "طلب إضافة للقائمة السوداء" : bl ? "رفع الحظر — " + esc(c.name) : "إضافة للقائمة السوداء", () => (UI.bf.c ? "" : blPickCustomer()) + (request ? `<div class="alert info" style="margin-bottom:10px">${ic("info")}<div>يصل الطلب للمالية والمالك في صفحة «القائمة السوداء»، والقرار لهم.</div></div>` : "") + `${UI.bf.action === "BLACKLIST" ? `<div class="field"><label>النطاق (أثر القرار)</label><div class="seg"><button class="${UI.bf.scope === "CREDIT" ? "on" : ""}" data-act="bfScope" data-k="CREDIT">منع الآجل فقط</button><button class="${UI.bf.scope === "ALL" ? "on" : ""}" data-act="bfScope" data-k="ALL">منع كل العمليات الجديدة</button></div><span class="hint">في الحالتين تبقى تسوية المستحقات ورد المعدات ممكنة</span></div>` : ""}<div class="field" style="margin-top:10px"><label>السبب *</label><textarea class="input" id="bf-reason" data-act-input="bfReason">${esc(UI.bf.reason)}</textarea></div><div class="hint">يُحفظ القرار وتاريخه وصاحبه، ويبقى السجل السابق كاملًا</div>`, `<button class="btn ${UI.bf.action === "BLACKLIST" ? "danger" : "primary"}" data-act="bfSave" data-label="تأكيد">تأكيد القرار</button>`);
+  },
+  bfCq: (el) => ((UI.bf.cq = el.value), rerenderModal()),
+  bfPick: (el) => ((UI.bf.c = el.dataset.c), (UI.bf.cq = ""), rerenderModal()),
   bfScope: (el) => ((UI.bf.scope = el.dataset.k), rerenderModal()),
   bfReason: (el) => (UI.bf.reason = el.value),
   bfSave: (el) =>
     runAction(el, () => {
-      if (!UI.bf.reason.trim()) throw new DomainError("اكتب سبب القرار");
-      S.blacklist.push({ id: uid("bl"), customerId: UI.bf.c, action: UI.bf.action, scope: UI.bf.scope, reason: UI.bf.reason, by: ME.id, at: Date.now() });
-      audit(ME, UI.bf.action, "Customer", UI.bf.c, null, { scope: UI.bf.scope, reason: UI.bf.reason });
-      touch();
+      if (UI.bf.request) requestBlacklist({ customerId: UI.bf.c, scope: UI.bf.scope, reason: UI.bf.reason }, ME);
+      else setBlacklist({ customerId: UI.bf.c, action: UI.bf.action, scope: UI.bf.scope, reason: UI.bf.reason }, ME);
       closeModal();
-    }, "تم تحديث العميل — سُجّل القرار"),
+    }, () => (UI.bf.request ? "أُرسل الطلب للمالية — يظهر لهم في «القائمة السوداء»" : "تم تحديث العميل — سُجّل القرار")),
   followup: (el) => {
     const c = byId(S.customers, el.dataset.c);
     UI.ff = { c: c.id, repId: c.repId, outcome: "", next: isoDay(Date.now() + 3 * DAY), projectId: "" };
@@ -352,3 +361,51 @@ Object.assign(ACTIONS, {
   },
   viewFile: () => toast("في النظام الفعلي يُفتح الملف بعد التحقق من الصلاحية"),
 });
+
+/* ─── القائمة السوداء (CR-016 — طلب العميل 2026-12-08) ─── */
+route("/blacklist", [], () => {
+  const u = ME;
+  const decider = BL_DECIDERS.includes(u.role);
+  const listed = S.customers.filter((c) => blacklistState(c.id) && canSeeCustomer(u, c)).map((c) => ({ c, b: blacklistState(c.id) }));
+  const reqs = (S.blRequests || []).filter((r) => decider || r.by === u.id).sort((a, b) => b.at - a.at);
+  const pending = reqs.filter((r) => r.status === "PENDING");
+  const done = reqs.filter((r) => r.status !== "PENDING").slice(0, 15);
+  const reqRow = (r) => `<tr><td><a class="link" href="#/customers/${r.customerId}">${esc(custName(r.customerId))}</a></td><td>${r.scope === "ALL" ? "كل العمليات" : "الآجل فقط"}</td><td class="small">${esc(r.reason)}</td><td class="small">${esc(userName(r.by))}</td><td>${dateNum(r.at)}</td><td>${r.status === "PENDING" ? (decider ? `<div class="row" style="gap:6px"><button class="btn sm danger" data-act="blDecide" data-id="${r.id}" data-k="APPROVED">اعتماد الحظر</button><button class="btn sm" data-act="blDecide" data-id="${r.id}" data-k="REJECTED">رفض</button></div>` : '<span class="badge b-amber">بانتظار المالية</span>') : `<span class="badge ${r.status === "APPROVED" ? "b-red" : "b-green"}">${r.status === "APPROVED" ? "اعتُمد" : "رُفض"}</span> <span class="xs muted">${esc(userName(r.decidedBy))}${r.note ? " — " + esc(r.note) : ""}</span>`}</td></tr>`;
+  const head = `<thead><tr><th>العميل</th><th>النطاق</th><th>السبب</th><th>الطالب</th><th>التاريخ</th><th>القرار</th></tr></thead>`;
+  return `${pageHead("القائمة السوداء", decider ? "الحظر يمنع الآجل أو كل العمليات الجديدة، وتبقى تسوية المستحقات ورد المعدات ممكنة" : "اطلب إضافة عميل متعثر — القرار للمالية أو المالك", decider ? `<button class="btn danger" data-act="blacklist">${ic("ban")}إضافة عميل للقائمة</button>` : u.role === "SELLER" ? `<button class="btn" data-act="blRequest">${ic("ban")}طلب إضافة عميل</button>` : "")}
+  ${pending.length ? `<div class="card" style="margin-bottom:14px;border-color:var(--amber)"><div class="card-h"><h3>طلبات تنتظر القرار <span class="chip">${pending.length}</span></h3></div><div class="tbl-wrap"><table class="tbl">${head}<tbody>${pending.map(reqRow).join("")}</tbody></table></div></div>` : ""}
+  <div class="card"><div class="card-h"><h3>العملاء في القائمة السوداء <span class="chip">${listed.length}</span></h3></div>${listed.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>العميل</th><th>النطاق</th><th>السبب</th><th>القرار</th><th>التاريخ</th><th>المستحق عليه</th><th></th></tr></thead><tbody>${listed.map(({ c, b }) => `<tr><td><a class="link" href="#/customers/${c.id}">${esc(c.name)}</a> <span class="xs muted">${c.code}</span></td><td><span class="badge b-red">${b.scope === "ALL" ? "كل العمليات" : "الآجل فقط"}</span></td><td class="small">${esc(b.reason)}</td><td class="small">${esc(userName(b.by))}</td><td>${dateNum(b.at)}</td><td>${sar(customerSummary(c.id).balance)}</td><td>${decider ? `<button class="btn sm" data-act="blacklist" data-c="${c.id}">رفع الحظر</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card-b">${emptyBox("لا يوجد عميل في القائمة السوداء", "shield")}</div>`}</div>
+  ${done.length ? `<div class="card" style="margin-top:14px"><div class="card-h"><h3>طلبات سابقة</h3></div><div class="tbl-wrap"><table class="tbl">${head}<tbody>${done.map(reqRow).join("")}</tbody></table></div></div>` : ""}`;
+});
+ACTIONS.blDecide = (el) => {
+  const r = S.blRequests.find((x) => x.id === el.dataset.id);
+  UI.bd = { id: r.id, k: el.dataset.k, note: "" };
+  openModal(el.dataset.k === "APPROVED" ? "اعتماد الحظر — " + esc(custName(r.customerId)) : "رفض الطلب — " + esc(custName(r.customerId)), () => `<div class="small" style="margin-bottom:8px">السبب من ${esc(userName(r.by))}: <b>${esc(r.reason)}</b> · النطاق: ${r.scope === "ALL" ? "كل العمليات" : "الآجل فقط"}</div><div class="field"><label>ملاحظة القرار</label><input class="input" id="bd-note" data-act-input="bdNote" value="${esc(UI.bd.note)}" placeholder="اختياري"></div>`, `<button class="btn ${el.dataset.k === "APPROVED" ? "danger" : "primary"}" data-act="bdSave" data-label="تأكيد">تأكيد</button><button class="btn" data-act="closeModal">إلغاء</button>`);
+};
+ACTIONS.bdNote = (el) => (UI.bd.note = el.value);
+ACTIONS.bdSave = (el) => runAction(el, () => { const r = decideBlacklistRequest(UI.bd.id, UI.bd.k, UI.bd.note, ME); closeModal(); return r; }, (r) => (r.status === "APPROVED" ? "تم الحظر — سُجّل القرار" : "تم رفض الطلب"));
+
+/* ─── CR-016: تعديل كرت العميل والمشروع (المالية والمالك) ─── */
+ACTIONS.editCard = (el) => {
+  const c = byId(S.customers, el.dataset.c);
+  UI.ec = { id: c.id, type: c.type, name: c.name, tradeName: c.tradeName || "", nationalId: c.nationalId || "", iqama: c.iqama || "", cr: c.cr || "", vat: c.vat || "", mobile: c.mobile, city: c.city || "", fileNo: c.fileNo || "", repId: c.repId || "", creditLimit: c.creditLimit ? (c.creditLimit / 100).toFixed(2) : "" };
+  const f = (k, label, attrs = "") => `<div class="field"><label>${label}</label><input class="input" id="ec-${k}" value="${esc(UI.ec[k])}" data-act-input="ecSet" data-k="${k}" ${attrs}></div>`;
+  openModal("تعديل كرت العميل — " + esc(c.name), () => `<div class="form-grid">
+    ${f("name", c.type === "COMPANY" ? "اسم المنشأة *" : "الاسم الكامل *")}
+    ${c.type === "COMPANY" ? f("tradeName", "العلامة التجارية") + f("cr", "السجل التجاري *", 'inputmode="numeric"') + f("vat", "الرقم الضريبي", 'inputmode="numeric"') : f("nationalId", "الهوية الوطنية", 'inputmode="numeric"') + f("iqama", "الإقامة", 'inputmode="numeric"')}
+    ${f("mobile", "الجوال *", 'inputmode="tel"')}${f("city", "المدينة")}${f("fileNo", "رقم الملف (الكرت الورقي)")}
+    <div class="field"><label>المندوب</label><select class="select" data-act-change="ecRep"><option value="">—</option>${S.reps.map((r) => `<option value="${r.id}" ${UI.ec.repId === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
+    ${f("creditLimit", "حد الائتمان (ر.س)", 'inputmode="decimal" placeholder="اختياري"')}
+  </div><div class="hint">كل تعديل يُسجّل في سجل التدقيق (القيمة قبل وبعد واسم الموظف). المبالغ والفواتير لا تتغير من هنا.</div>`, `<button class="btn primary" data-act="ecSave" data-label="حفظ">حفظ التعديل</button><button class="btn" data-act="closeModal">إلغاء</button>`, "wide");
+};
+ACTIONS.ecSet = (el) => (UI.ec[el.dataset.k] = el.value);
+ACTIONS.ecRep = (el) => (UI.ec.repId = el.value);
+ACTIONS.ecSave = (el) => runAction(el, () => { const c = updateCustomer(UI.ec.id, { ...UI.ec, creditLimit: UI.ec.creditLimit ? parseMoney(UI.ec.creditLimit) : 0 }, ME); closeModal(); return c; }, "تم تعديل كرت العميل");
+ACTIONS.editProject = (el) => {
+  const p = byId(S.projects, el.dataset.p);
+  UI.ep = { id: p.id, name: p.name, location: p.location || "", details: p.details || "", contact: p.contact || "", contactMobile: p.contactMobile || "" };
+  const f = (k, label, attrs = "") => `<div class="field"><label>${label}</label><input class="input" id="ep-${k}" value="${esc(UI.ep[k])}" data-act-input="epSet" data-k="${k}" ${attrs}></div>`;
+  openModal("تعديل المشروع — " + esc(p.name), () => `<div class="form-grid">${f("name", "اسم المشروع *")}${f("location", "الموقع")}${f("contact", "مسؤول الموقع")}${f("contactMobile", "جوال مسؤول الموقع", 'inputmode="tel"')}<div class="field full"><label>تفاصيل</label><input class="input" id="ep-details" value="${esc(UI.ep.details)}" data-act-input="epSet" data-k="details"></div></div>`, `<button class="btn primary" data-act="epSave" data-label="حفظ">حفظ</button><button class="btn" data-act="closeModal">إلغاء</button>`);
+};
+ACTIONS.epSet = (el) => (UI.ep[el.dataset.k] = el.value);
+ACTIONS.epSave = (el) => runAction(el, () => { const p = updateProject(UI.ep.id, UI.ep, ME); closeModal(); return p; }, "تم تعديل المشروع");

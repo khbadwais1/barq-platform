@@ -90,6 +90,18 @@ route("/print/invoice/:id", ["invoices", "invoices.own"], ({ id }) => {
   );
 });
 
+/** المبالغ على سند الاستلام (طلب العميل 2026-12-08): المستحق والمدفوع والمتبقي */
+function dnMoney(d) {
+  const invs = d.kind === "SALE" ? [byId(S.invoices, byId(S.sales, d.refId)?.invoiceId)].filter(Boolean) : S.invoices.filter((i) => i.refId === d.refId && i.status !== "CANCELLED");
+  const live = invs.filter((i) => i.status !== "CANCELLED");
+  const total = live.reduce((a, i) => a + i.total, 0);
+  const paid = live.reduce((a, i) => a + invPaid(i), 0);
+  return { total, paid, rem: total - paid, label: d.kind === "SALE" ? "قيمة الفاتورة شاملة الضريبة" : "فواتير العقد حتى الآن (شاملة الضريبة)" };
+}
+function dnMoneyBox(d) {
+  const m = dnMoney(d);
+  return `<table class="ps-table" style="margin-top:8px"><tr><td>${m.label}</td><td class="num">${nf2.format(m.total / 100)}</td><td>المدفوع</td><td class="num">${nf2.format(m.paid / 100)}</td><td><b>المتبقي</b></td><td class="num"><b>${nf2.format(m.rem / 100)}</b></td></tr></table>`;
+}
 route("/print/dn/:id", [], ({ id }) => {
   const d = byId(S.deliveries, id);
   const ref = d.kind === "SALE" ? byId(S.sales, d.refId) : byId(S.rentals, d.refId);
@@ -102,15 +114,18 @@ route("/print/dn/:id", [], ({ id }) => {
     <div>اسم المشروع: <b>${esc(projName(d.projectId))}</b></div><div>المرجع: <b class="num">${ref.no}</b> (${d.kind === "SALE" ? "بيع" : "عقد إيجار"}) · ${esc(whName(d.wh))}</div></div>
     <table class="ps-table"><thead><tr><th>العدد<br><small>QUAT.</small></th><th>الكمية (م)<br><small>Qty</small></th><th>السعر<br><small>Price</small></th><th style="width:50%">البيـــــان<br><small>Description</small></th></tr></thead><tbody>${d.lines.map((l) => `<tr><td class="num">${nf0.format(l.count)}</td><td class="num">${l.meters ? nf2.format(l.meters) : ""}</td><td class="num">${l.price ? nf2.format(l.price / 100) + (d.kind === "RENTAL" ? ` / ${BASIS_UNIT[ref.basis]}` : "") : ""}</td><td style="text-align:right">${esc(l.name)}</td></tr>`).join("")}${Array.from({ length: Math.max(0, 12 - d.lines.length) }, () => "<tr><td></td><td></td><td></td><td></td></tr>").join("")}</tbody></table>
     <div class="ps-line"><span>الإجمالي Total</span><b>${d.kind === "SALE" ? nf2.format(total / 100) + " ر.س (قبل الضريبة)" : `${nf0.format(d.lines.reduce((a, l) => a + l.count, 0))} قطعة`}</b></div>
+    ${dnMoneyBox(d, ref)}
+    <div class="ps-line"><span>ملاحظات Notes</span><b>${esc(d.notes || "—")}</b></div>
     <div class="ps-sign"><div>المستلم: ${esc(d.receiver || "")}</div><div>محرر الفاتورة: ${esc(userName(d.createdBy))}</div><div>اسم السائق: ${esc(d.driver || "")}</div></div>
     <div style="text-align:center;margin-top:16px;font-weight:700">استلمت البضاعة الموضحة أعلاه وبحالة جيدة على سبيل الأمانة</div>${tplStamp(d.at)}${sheetFoot()}</div>`,
     d.kind === "SALE" ? "#/sales/" + d.refId : "#/rentals/" + d.refId,
   );
 });
 
-route("/print/rv/:id", ["payments", "payments.own"], ({ id }) => {
+route("/print/rv/:id", ["payments", "payments.own", "payments.request"], ({ id }) => {
   const p = byId(S.payments, id);
   if (!canSeePayment(ME, p)) throw new DomainError("خارج نطاق صلاحيتك");
+  if (!payLive(p)) throw new DomainError("السند بانتظار المالية — يُطبع بعد تأكيد الاستلام");
   const bank = byId(S.accounts, p.accountId);
   return printWrap(
     `<div class="print-sheet" style="min-height:640px">${sheetHead(p.no, "سنـد قبـض — Receipt Voucher")}
@@ -118,7 +133,7 @@ route("/print/rv/:id", ["payments", "payments.own"], ({ id }) => {
     <div class="ps-box">
       <div class="ps-line"><span>استلمنا من المكرم /</span><b>${esc(custName(p.customerId))}</b></div>
       <div class="ps-line"><span>مبلغًا وقدره</span><b>${tafqeet(p.amount)}</b></div>
-      <div class="ps-line"><span>وذلك مقابل</span><b>سداد ${p.allocations.map((a) => "الفاتورة " + byId(S.invoices, a.invoiceId).no).join(" و")} — مشروع ${esc(projName(p.projectId))}</b></div>
+      <div class="ps-line"><span>وذلك مقابل</span><b>${p.purpose === "RENT" ? "دفعة من الإيجارات — " : "سداد "}${p.allocations.map((a) => "الفاتورة " + byId(S.invoices, a.invoiceId).no).join(" و")} — مشروع ${esc(projName(p.projectId))}${p.notes ? " — " + esc(p.notes) : ""}</b></div>
       <div class="ps-line"><span>نقدًا / شيك رقم</span><b>${p.method === "CHEQUE" ? "شيك رقم " + esc(p.ref) : METHOD[p.method]}${p.method !== "CASH" && p.ref && p.method !== "CHEQUE" ? " — مرجع " + esc(p.ref) : ""}</b></div>
       <div class="ps-line"><span>على بنك / الحساب</span><b>${esc(bank.name)}</b></div>
       <div class="ps-line" style="background:#eef2ff;border-radius:6px;padding:7px 8px"><span>اسم المندوب</span><b style="font-size:17px">${esc(p.repName || "—")}</b></div>

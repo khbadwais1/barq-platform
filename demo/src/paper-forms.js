@@ -77,7 +77,7 @@ function paperCardRows(cid, pid, card) {
   }
   for (const i of S.invoices.filter((i) => inP(i) && i.status !== "CANCELLED" && cardOfInvoice(i) === card))
     rows.push({ at: i.at, desc: i.kind === "SALE" ? "فاتورة بيع" : i.kind === "FEES" ? "فاتورة صيانة/تعويض" : i.periodFrom ? `إيجار ${fmtDate(i.periodFrom)} — ${fmtDate(i.periodTo - DAY)}` : "فاتورة إيجار", no: i.no, debit: i.total, credit: 0 });
-  for (const p of S.payments.filter((p) => p.customerId === cid && p.status !== "VOID")) {
+  for (const p of S.payments.filter((p) => p.customerId === cid && payLive(p))) {
     const amt = p.allocations.filter((a) => { const inv = byId(S.invoices, a.invoiceId); return (!pid || inv.projectId === pid) && cardOfInvoice(inv) === card; }).reduce((s, a) => s + a.amount, 0);
     if (amt) rows.push({ at: p.at, desc: `سند قبض — ${METHOD[p.method]}`, no: p.no, debit: 0, credit: amt });
   }
@@ -167,7 +167,7 @@ function timberReturnSheet(rn, c, r) {
     <div style="margin-top:10px;font-weight:800;color:#1e3a8a">ملخص إجماليات</div>
     <table class="ps-table" style="margin-top:4px"><thead><tr><th colspan="2">مرابيــــع</th><th colspan="3">بلايود</th></tr><tr><th>ط</th><th>ق</th><th>50 سم</th><th>60 سم</th><th>70 سم</th></tr></thead>
     <tbody><tr><td class="num">${longLs.reduce((s, l) => s + l.qty, 0) || ""}</td><td class="num">${shortLs.reduce((s, l) => s + l.qty, 0) || ""}</td><td class="num">${ply(50) || ""}</td><td class="num">${ply(60) || ""}</td><td class="num">${ply(70) || ""}</td></tr></tbody></table>
-    <div class="ps-line" style="margin-top:10px"><span>ملاحظات :</span><b>${rn.fee ? `مبلغ الصيانة ${nf2.format(rn.fee / 100)} ريال` : ""}</b></div>
+    <div class="ps-line" style="margin-top:10px"><span>ملاحظات :</span><b>${[rn.fee ? `مبلغ الصيانة ${nf2.format(rn.fee / 100)} ريال` : "", esc(rn.notes || "")].filter(Boolean).join(" — ")}</b></div>
     ${addedNote(lines) ? `<div class="xs" style="margin-top:6px;color:#475569">${addedNote(lines)}</div>` : ""}
     <div class="ps-sign"><div>العدد: ${esc(rn.counter || "")}</div><div>البوابة: ${esc(rn.gate || "")}</div><div>اسم السائق: ${esc(rn.driver || "")}</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
 }
@@ -190,7 +190,7 @@ function steelReturnSheet(rn, c, r) {
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> — الموافق <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b>${c.guarantorId ? ` · <span class="num">${c.guarantorId}</span>` : ""}</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b> · شراء ${box(false)} إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>
     <table class="ps-table"><thead><tr><th>صنف / طول</th>${lens.map((l) => `<th class="num">${l.toFixed(2)}</th>`).join("")}<th>ملاحظات</th></tr></thead><tbody>${fams.map((f) => `<tr><td style="font-weight:700;text-align:right">${esc(f)}</td>${lens.map((l) => `<td class="num">${cell(f, l)}</td>`).join("")}<td></td></tr>`).join("")}</tbody></table>
     ${singles.length ? `<table class="ps-table" style="margin-top:8px"><tr>${singles.map((l) => `<th>${esc(l.name)}</th>`).join("")}</tr><tr>${singles.map((l) => `<td class="num">${l.qty} ${l.cond !== "GOOD" ? `(${COND_LABEL[l.cond]})` : ""}</td>`).join("")}</tr></table>` : ""}
-    <div class="xs" style="margin-top:6px;color:#475569">الرموز: ي = يحتاج صيانة، ت = تالف، م = مفقود. الإجمالي: ${nf0.format(lines.reduce((a, l) => a + l.qty, 0))} قطعة.${addedNote(lines)}</div>
+    ${rn.notes ? `<div class="ps-line" style="margin-top:8px"><span>ملاحظات :</span><b>${esc(rn.notes)}</b></div>` : ""}<div class="xs" style="margin-top:6px;color:#475569">الرموز: ي = يحتاج صيانة، ت = تالف، م = مفقود. الإجمالي: ${nf0.format(lines.reduce((a, l) => a + l.qty, 0))} قطعة.${addedNote(lines)}</div>
     <div class="ps-sign"><div>مسؤول العدد: ${esc(rn.counter || "")}</div><div>مسؤول البوابة: ${esc(rn.gate || "")}</div><div>السائق: ${esc(rn.driver || "")}<br>مبلغ الصيانة: <b class="num">${nf2.format(rn.fee / 100)}</b> ريال</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
 }
 
@@ -203,4 +203,33 @@ route("/print/rn/:id", [], ({ id }) => {
     hasS = rn.lines.some((l) => !isTimber(l.pid));
   const sheets = `${hasS ? steelReturnSheet(rn, c, r) : ""}${hasT ? timberReturnSheet(rn, c, r) : ""}`;
   return printWrap(sheets, "#/rentals/" + r.id, hasS && hasT ? "هذا الرد فيه حديد وأخشاب: يُطبع على نموذجين كما في الورق (كشف دخول حديد + كشف دخول اخشاب)" : "");
+});
+
+/* ─── سندات دخول المواد (المرتجعات) — كشوف دخول الحديد والأخشاب في العمليات (CR-016 — طلب العميل 2026-12-08) ─── */
+route("/returns", [], (_, query) => {
+  const u = ME;
+  const k = ["STEEL", "TIMBER"].includes(query.k) ? query.k : "all";
+  const all = S.returns.filter((rn) => canSeeRental(u, byId(S.rentals, rn.rentalId) || {}));
+  const has = (rn, kind) => rn.lines.some((l) => (kind === "TIMBER" ? isTimber(l.pid) : !isTimber(l.pid)));
+  const rows = all.filter((rn) => k === "all" || has(rn, k));
+  const tab = (key, label) => `<a class="${k === key ? "on" : ""}" href="#/returns${key === "all" ? "" : "?k=" + key}">${label} <span class="chip">${all.filter((rn) => key === "all" || has(rn, key)).length}</span></a>`;
+  return `${pageHead("سندات دخول المواد", "كل ما رجع من العملاء — يُطبع على كشف دخول الحديد أو كشف دخول الأخشاب كما في الورق")}
+  <div class="tabs-line">${tab("all", "الكل")}${tab("STEEL", "كشف دخول حديد")}${tab("TIMBER", "كشف دخول أخشاب")}</div>
+  ${table(
+    "returns-" + k,
+    [
+      { key: "no", label: "رقم السند", text: (rn) => rn.no, render: (rn) => `<a class="link num" href="#/print/rn/${rn.id}">${rn.no}</a>` },
+      { key: "at", label: "التاريخ", value: (rn) => rn.at, text: (rn) => fmtDate(rn.at), render: (rn) => dateNum(rn.at) },
+      { key: "kind", label: "النوع", text: (rn) => [has(rn, "STEEL") ? "حديد" : "", has(rn, "TIMBER") ? "أخشاب" : ""].filter(Boolean).join(" + "), render: (rn) => `${has(rn, "STEEL") ? '<span class="badge b-blue">حديد</span> ' : ""}${has(rn, "TIMBER") ? '<span class="badge b-amber">أخشاب</span>' : ""}` },
+      { key: "ref", label: "العقد", text: (rn) => byId(S.rentals, rn.rentalId)?.no || "", render: (rn) => `<a class="link num" href="#/rentals/${rn.rentalId}">${byId(S.rentals, rn.rentalId)?.no || ""}</a>` },
+      { key: "c", label: "العميل", text: (rn) => custName(rn.customerId) },
+      { key: "p", label: "المشروع", text: (rn) => projName(rn.projectId) },
+      { key: "qty", label: "القطع", value: (rn) => rn.lines.reduce((a, l) => a + l.qty, 0), render: (rn) => int(rn.lines.reduce((a, l) => a + l.qty, 0)) },
+      { key: "bad", label: "غير سليم", value: (rn) => rn.lines.filter((l) => l.cond !== "GOOD").reduce((a, l) => a + l.qty, 0), render: (rn) => { const n = rn.lines.filter((l) => l.cond !== "GOOD").reduce((a, l) => a + l.qty, 0); return n ? `<span class="badge b-red">${int(n)}</span>` : "—"; } },
+      { key: "fee", label: "الصيانة", value: (rn) => rn.fee || 0, render: (rn) => (rn.fee ? sar(rn.fee) : "—") },
+      { key: "notes", label: "ملاحظات", text: (rn) => rn.notes || "", render: (rn) => `<span class="small muted">${esc(rn.notes || "—")}</span>` },
+    ],
+    rows,
+    { sort: "at", rowLink: (rn) => "/print/rn/" + rn.id },
+  )}`;
 });

@@ -16,11 +16,11 @@ test("الحاسبة وحاسبة الإيجار من زر الأدوات واخ
   await page.locator("#tl-expr").fill("3×100+15%");
   await expect(page.locator(".calc-out")).toContainText("345.00");
   // أزرار الحاسبة لا تعيد رسم الشاشة: الصفحة والقائمة تبقى نفس العناصر، والمكتوب يتراكم
-  await page.evaluate(() => ((document.querySelector("main") as any).__keep = 1, (document.querySelector(".tools-panel") as any).__keep = 1));
+  await page.evaluate(() => ((document.querySelector("main") as unknown as { __keep?: number }).__keep = 1, (document.querySelector(".tools-panel") as unknown as { __keep?: number }).__keep = 1));
   await page.locator('[data-act="calcKey"][data-k="C"]').click();
   for (const k of ["1", "2", "×", "3", "="]) await page.locator(`[data-act="calcKey"][data-k="${k}"]`).click();
   await expect(page.locator("#tl-expr")).toHaveValue("36");
-  expect(await page.evaluate(() => (document.querySelector("main") as any).__keep === 1 && (document.querySelector(".tools-panel") as any).__keep === 1)).toBe(true);
+  expect(await page.evaluate(() => (document.querySelector("main") as unknown as { __keep?: number }).__keep === 1 && (document.querySelector(".tools-panel") as unknown as { __keep?: number }).__keep === 1)).toBe(true);
 
   await page.locator('[data-act="tlTab"][data-k="rent"]').click();
   await page.locator("#tl-rq").fill("125");
@@ -68,9 +68,9 @@ test("المفضلة والملاحظة المثبتة وواتساب الفات
   await page.locator('[data-act="pnSave2"]').click();
   await expect(page.locator(".alert.pinned")).toContainText("لا يُسلَّم إلا بحضور المهندس");
 
-  // واتساب من فاتورة قابلة للتسليم (BR-054: الضريبية غير المعتمدة لا تُرسل)
+  // واتساب من فاتورة قابلة للتسليم (BR-054: الضريبية غير المعتمدة لا تُرسل؛ BR-060: «جاهزة» تُسلّم ما دام الربط غير مفعّل)
   await page.goto("/#/invoices");
-  await page.locator(".tbl tbody tr.click", { hasText: /مُبلّغ عنها|معتمدة من الهيئة/ }).filter({ hasNotText: "ملغاة" }).first().click();
+  await page.locator(".tbl tbody tr.click", { hasText: /مُبلّغ عنها|معتمدة من الهيئة|جاهزة/ }).filter({ hasNotText: "ملغاة" }).first().click();
   await expect(page.locator(".page-head a.wa")).toHaveAttribute("href", /^https:\/\/wa\.me\/9665\d{8}\?text=.*INV-/);
   // الوضع الليلي يبقى بعد إعادة التحميل
   await page.locator(".user-chip").click();

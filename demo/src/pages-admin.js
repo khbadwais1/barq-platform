@@ -108,7 +108,7 @@ route("/inventory/custody", ["stock.report"], (_, query) => {
 });
 ACTIONS.custDate = (el) => go("/inventory/custody" + (el.value && el.value < isoDay(Date.now()) ? "?d=" + el.value : ""));
 
-const MV_LABEL = { OPENING: "رصيد افتتاحي", PURCHASE_IN: "شراء", SALE_OUT: "بيع", RESERVE: "حجز لعقد", UNRESERVE: "فك حجز", RENTAL_OUT: "تسليم إيجار", RENTAL_RETURN: "مرتجع إيجار", STATE_CHANGE: "تغيير حالة", ADJUSTMENT: "تسوية", SALE_RETURN: "إلغاء بيع (إرجاع للمخزون)" };
+const MV_LABEL = { OPENING: "رصيد افتتاحي", PURCHASE_IN: "شراء", SALE_OUT: "بيع", RESERVE: "حجز لعقد", UNRESERVE: "فك حجز", RENTAL_OUT: "تسليم إيجار", RENTAL_RETURN: "مرتجع إيجار", STATE_CHANGE: "تغيير حالة", ADJUSTMENT: "تسوية", SALE_RETURN: "إلغاء بيع (إرجاع للمخزون)", TRANSFER: "تحويل بين المستودعات" };
 route("/inventory/:id", ["inventory"], ({ id }, query) => {
   const p = byId(S.products, id);
   if (!p) return emptyBox("الصنف غير موجود");
@@ -124,7 +124,7 @@ route("/inventory/:id", ["inventory"], ({ id }, query) => {
     { key: "at", label: "التاريخ", value: (m) => m.at, render: (m) => `<span class="num">${fmtDT(m.at)}</span>` },
     { key: "type", label: "الحركة", text: (m) => MV_LABEL[m.type] },
     { key: "q", label: "الكمية", value: (m) => m.qty, render: (m) => `<b class="num">${m.qty}</b>` },
-    { key: "fromto", label: "من ← إلى", text: (m) => `${m.from ? STATE_LABEL[m.from] : "خارج"} ← ${m.to ? STATE_LABEL[m.to] : "العميل (مباع)"}` },
+    { key: "fromto", label: "من ← إلى", text: (m) => (m.type === "TRANSFER" ? (m.from ? `${STATE_LABEL[m.from]} ← تحويل ${m.trNo}` : `تحويل ${m.trNo} ← ${STATE_LABEL[m.to]}`) : `${m.from ? STATE_LABEL[m.from] : "خارج"} ← ${m.to ? STATE_LABEL[m.to] : "العميل (مباع)"}`) },
     { key: "wh", label: "المستودع", text: (m) => whName(m.wh) },
     { key: "c", label: "العميل / المشروع", text: (m) => (m.customerId ? custName(m.customerId) + " / " + projName(m.projectId) : "—") },
     { key: "doc", label: "المستند", search: false, text: () => "", render: docLinkOf },
@@ -190,6 +190,20 @@ ACTIONS.adjConfirm = () => {
 };
 
 /* ─── المناديب والمتابعة ─── */
+/** إجماليات المندوب (CR-016 — طلب العميل 2026-12-08): البيع والإيجار كلٌّ في تصنيف، والآجل = المتبقي على فواتيرهم */
+function repStats(repId) {
+  const sum = (invs) => ({ total: invs.reduce((a, i) => a + i.total, 0), paid: invs.reduce((a, i) => a + invPaid(i), 0), rem: invs.reduce((a, i) => a + invRemaining(i), 0), n: invs.length });
+  const live = (i) => i && i.status !== "CANCELLED";
+  const sales = S.sales.filter((x) => x.repId === repId && x.status === "CONFIRMED");
+  const rentals = S.rentals.filter((x) => x.repId === repId && x.status !== "CANCELLED");
+  const rIds = new Set(rentals.map((x) => x.id));
+  return {
+    sale: { ...sum(sales.map((x) => byId(S.invoices, x.invoiceId)).filter(live)), docs: sales.length },
+    rent: { ...sum(S.invoices.filter((i) => live(i) && rIds.has(i.refId))), docs: rentals.length, active: rentals.filter((x) => ["ACTIVE", "PARTIALLY_RETURNED", "RESERVED"].includes(rentalStatusCalc(x))).length },
+  };
+}
+const repBlock = (title, color, x, sub) => `<div class="rep-blk" style="--c:${color}"><div class="row between"><b>${title}</b><span class="xs muted">${sub}</span></div>
+  <div class="rep-nums"><div><span class="xs muted">الإجمالي</span><b>${money(x.total)}</b></div><div><span class="xs muted">المحصّل</span><b>${money(x.paid)}</b></div><div><span class="xs muted">الآجل (المتبقي)</span><b style="color:${x.rem ? "var(--red)" : "inherit"}">${money(x.rem)}</b></div></div></div>`;
 route("/reps", ["reps"], () => {
   const u = ME;
   const mine = u.role === "SELLER" ? S.reps.filter((r) => r.followers.includes(u.id)) : S.reps;
@@ -201,8 +215,11 @@ route("/reps", ["reps"], () => {
       const last = fus[0];
       const next = fus.filter((f) => f.next && !f.done).sort((a, b) => a.next - b.next)[0];
       const coll = S.payments.filter((p) => p.repId === r.id).reduce((a, p) => a + p.amount, 0);
+      const st = repStats(r.id);
       return `<div class="card"><div class="card-h"><div class="row"><div class="avatar">${esc(r.name[0])}</div><div class="col" style="gap:0"><b>${esc(r.name)}</b><span class="xs muted"><span class="num">${r.code}</span> · <span class="num">${r.mobile}</span> · ${r.userId ? "مرتبط بحساب " + esc(byId(S.users, r.userId).username) : "بدون حساب دخول"}</span></div></div><a class="btn sm" href="#/payments?rep=${r.id}">سنداته</a></div><div class="card-b">
-      <div class="grid g3" style="gap:8px"><div><div class="xs muted">العملاء</div><b>${custs.length}</b></div><div><div class="xs muted">تحصيلات باسمه</div><b>${money(coll)}</b></div><div><div class="xs muted">يتابعه</div><b class="small">${r.followers.map((id) => esc(userName(id))).join("، ")}</b></div></div>
+      ${repBlock("المبيعات", "var(--c1)", st.sale, `${st.sale.docs} عملية بيع`)}${repBlock("الإيجارات", "var(--c3)", st.rent, `${st.rent.docs} عقد · ${st.rent.active} قائم`)}
+      <div class="rep-blk tot"><div class="row between"><b>الإجمالي (بيع + إيجار)</b><span class="row" style="gap:14px"><span class="small">${money(st.sale.total + st.rent.total)}</span><span class="small">آجل <b style="color:var(--red)">${money(st.sale.rem + st.rent.rem)}</b></span></span></div></div>
+      <div class="grid g3" style="gap:8px;margin-top:10px"><div><div class="xs muted">العملاء</div><b>${custs.length}</b></div><div><div class="xs muted">تحصيلات باسمه</div><b>${money(coll)}</b></div><div><div class="xs muted">يتابعه</div><b class="small">${r.followers.map((id) => esc(userName(id))).join("، ")}</b></div></div>
       <div class="row between small" style="margin-top:10px"><span class="muted">آخر تواصل</span><b>${last ? `${fmtDate(last.at)} — ${esc(last.outcome)}` : "—"}</b></div>
       <div class="row between small"><span class="muted">الموعد القادم</span><b class="${next && dayNo(next.next) <= dayNo(Date.now()) ? "" : ""}">${next ? `${fmtDate(next.next)} — ${esc(custName(next.customerId))}` : "—"}</b></div>
       <div class="section-title" style="margin:12px 0 6px">العملاء والمشاريع</div>${custs.slice(0, 5).map((c) => `<a class="row between small" style="padding:3px 0" href="#/customers/${c.id}"><span class="link">${esc(c.name)}</span><span class="muted">${S.projects.filter((p) => p.customerId === c.id).map((p) => esc(p.name)).join("، ")}</span></a>`).join("")}${custs.length > 5 ? `<div class="xs muted">و${custs.length - 5} آخرين</div>` : ""}</div></div>`;
@@ -283,11 +300,15 @@ route("/settings", ["*"], () => {
     <div class="field"><label>حد خصم البائع %</label><input class="input" id="st-disc" value="${s.sellerMaxDiscountPct}" data-act-input="stSet" data-k="sellerMaxDiscountPct"></div>
     <div class="field"><label>أيام الاستحقاق الافتراضية للآجل</label><input class="input" id="st-cd" value="${s.creditDays}" data-act-input="stSet" data-k="creditDays"></div>
     <div class="field"><label>التنبيه قبل الاستحقاق (أيام)</label><input class="input" id="st-ds" value="${s.dueSoonDays}" data-act-input="stSet" data-k="dueSoonDays"></div>
+    <label class="row small field full" style="gap:8px"><input type="checkbox" data-act-change="stBool" data-k="autoBill" ${(UI.stf || s).autoBill !== false ? "checked" : ""}> الفوترة الشهرية الآلية للإيجارات (أول كل شهر عند دخول المالية)</label>
+    <label class="row small field full" style="gap:8px"><input type="checkbox" data-act-change="stBool" data-k="whRule" ${(UI.stf || s).whRule ? "checked" : ""}> موظف المبيعات يبيع من مستودع المبيعات المخصص له فقط</label>
+    <div class="field full xs muted">الربط مع هيئة الزكاة: <b>${zatcaLinked() ? "مفعّل" : "غير مفعّل (النظام جاهز)"}</b> — يُدار من <a class="link" href="#/zatca">صفحة الفوترة الإلكترونية</a></div>
   </div><button class="btn primary" style="margin-top:14px" data-act="stSave">حفظ الإعدادات</button></div>
   <div class="card card-b"><b>بنود تنتظر اعتماد المؤسسة</b><ul class="small" style="line-height:2">
     <li>تعريف الربح المعروض في لوحة المالك</li><li>سياسة القائمة السوداء ونطاق المنع</li><li>حدود الخصم لكل بائع</li><li>تسعير المدد غير الكاملة (الحالي: بالقطعة × اليوم)</li><li>أثر التلف على التأمين ومن يقرر قيمة التعويض</li><li>شكل المطبوعات النهائي «تعديل وتغير على الورق المرابيع الخ»</li><li>بوابة قراءة للعميل (اختيارية)</li><li>الربط مع منصة فاتورة ZATCA المرحلة الثانية</li></ul></div></div>`;
 });
 ACTIONS.stSet = (el) => ((UI.stf ||= { ...S.settings })[el.dataset.k] = +toLatin(el.value) || 0);
+ACTIONS.stBool = (el) => ((UI.stf ||= { ...S.settings })[el.dataset.k] = el.checked);
 ACTIONS.stMoney = (el) => ((UI.stf ||= { ...S.settings })[el.dataset.k] = parseMoney(el.value));
 ACTIONS.stSave = () => {
   const before = { ...S.settings };
@@ -332,3 +353,104 @@ ACTIONS.changePw = () => {
   toast("تم تغيير كلمة المرور");
   render();
 };
+
+/* ─── المستودعات (CR-016 — طلب العميل 2026-12-08، BR-058) ─── */
+const WH_KIND_BADGE = { MAIN: "b-blue", SALES: "b-green", MAINT: "b-amber", SCRAP: "b-red" };
+const canTransfer = (u) => ["OWNER", "FINANCE", "WAREHOUSE"].includes(u?.role);
+/** ما يظهر في صفحة المستودعات: البائع يرى مستودعات المبيعات المخصصة له فقط */
+const whPageList = (u) => S.warehouses.filter((w) => (u.role === "SELLER" ? (w.access || []).includes(u.id) : whVisible(u, w)));
+function whTotals(whId) {
+  const t = { AVAILABLE: 0, RESERVED: 0, RENTED: 0, MAINTENANCE: 0, DAMAGED: 0, items: 0, value: 0 };
+  for (const p of S.products) {
+    const b = bal(p.id, whId);
+    const n = b.AVAILABLE + b.RESERVED + b.RENTED + b.MAINTENANCE + b.DAMAGED;
+    if (!n) continue;
+    t.items++;
+    for (const k of ["AVAILABLE", "RESERVED", "RENTED", "MAINTENANCE", "DAMAGED"]) t[k] += b[k];
+    t.value += n * (p.cost || 0);
+  }
+  return t;
+}
+route("/warehouses", [], () => {
+  const u = ME;
+  const admin = WH_ADMINS.includes(u.role);
+  const list = whPageList(u);
+  const trs = (S.transfers || []).filter((t) => list.some((w) => w.id === t.fromWh || w.id === t.toWh)).sort((a, b) => b.at - a.at).slice(0, 30);
+  const card = (w) => {
+    const t = whTotals(w.id);
+    const staff = (w.access || []).map((id) => userName(id)).join("، ");
+    const n = (k, label) => `<div><div class="xs muted">${label}</div><b>${int(t[k])}</b></div>`;
+    return `<div class="card card-b wh-card${w.active === false ? " off" : ""}">
+      <div class="row between" style="align-items:flex-start"><div><b style="font-size:1.05rem">${esc(w.name)}</b><div class="row" style="gap:6px;margin-top:4px"><span class="badge ${WH_KIND_BADGE[w.kind || "MAIN"]}">مستودع ${WH_KIND[w.kind || "MAIN"]}</span>${w.active === false ? '<span class="badge b-gray">موقوف</span>' : ""}</div></div>${admin ? `<button class="btn sm" data-act="whForm" data-id="${w.id}">${ic("edit")}تعديل</button>` : ""}</div>
+      <div class="grid g3" style="gap:8px;margin-top:12px">${n("AVAILABLE", "متاح")}${n("RESERVED", "محجوز")}${n("RENTED", "مؤجر")}${n("MAINTENANCE", "تحت الصيانة")}${n("DAMAGED", "تالف")}<div><div class="xs muted">أصناف</div><b>${int(t.items)}</b></div></div>
+      ${admin ? `<div class="xs muted" style="margin-top:10px">الموظفون المخصّصون: ${staff ? esc(staff) : (w.kind || "MAIN") === "MAIN" ? "الكل (للإيجار)" : "—"}</div>` : ""}
+      <div class="row" style="gap:6px;margin-top:10px"><a class="btn sm" href="#/warehouses/${w.id}">${ic("box")}الأصناف</a>${canTransfer(u) && w.active !== false ? `<button class="btn sm" data-act="trForm" data-from="${w.id}">${ic("refresh")}تحويل منه</button>` : ""}</div>
+    </div>`;
+  };
+  return `${pageHead("المستودعات", u.role === "SELLER" ? "مستودعات المبيعات المخصصة لك — البيع يُصرف منها" : "الرئيسي للإيجار والبيع · المبيعات لموظفي البيع · الصيانة والإهلاك لا يُصرف منهما", `${canTransfer(u) ? `<button class="btn" data-act="trForm">${ic("refresh")}تحويل بين المستودعات</button>` : ""}${admin ? `<button class="btn primary" data-act="whForm">${ic("plus")}مستودع جديد</button>` : ""}`)}
+  ${list.length ? `<div class="grid g3">${list.map(card).join("")}</div>` : emptyBox("لا يوجد مستودع مخصّص لك — راجع المالية", "box")}
+  ${trs.length ? `<div class="section-title">آخر سندات التحويل</div><div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الرقم</th><th>التاريخ</th><th>الصنف</th><th>الكمية</th><th>من</th><th>إلى</th><th>الموظف</th><th>ملاحظات</th></tr></thead><tbody>${trs.map((t) => `<tr><td class="num">${t.no}</td><td class="num">${fmtDT(t.at)}</td><td><a class="link" href="#/inventory/${t.pid}">${esc(prodName(t.pid))}</a></td><td><b>${int(t.qty)}</b></td><td class="small">${esc(whName(t.fromWh))} <span class="xs muted">(${STATE_LABEL[t.fromState]})</span></td><td class="small">${esc(whName(t.toWh))} <span class="xs muted">(${STATE_LABEL[t.toState]})</span></td><td class="small">${esc(userName(t.by))}</td><td class="small">${esc(t.notes || "")}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
+});
+route("/warehouses/:id", [], ({ id }) => {
+  const w = byId(S.warehouses, id);
+  if (!w || !whPageList(ME).some((x) => x.id === id)) return emptyBox("المستودع غير موجود أو غير مخصّص لك");
+  const rows = S.products.map((p) => ({ p, b: bal(p.id, id) })).filter((x) => x.b.AVAILABLE + x.b.RESERVED + x.b.RENTED + x.b.MAINTENANCE + x.b.DAMAGED > 0);
+  return `${pageHead(esc(w.name), `مستودع ${WH_KIND[w.kind || "MAIN"]} · ${rows.length} صنف`, canTransfer(ME) ? `<button class="btn" data-act="trForm" data-from="${id}">${ic("refresh")}تحويل منه</button>` : "", `<a class="link" href="#/warehouses">المستودعات</a>`)}
+  ${table("wh-" + id, [
+    { key: "p", label: "الصنف", text: (x) => x.p.name, render: (x) => `<a class="link" href="#/inventory/${x.p.id}">${esc(x.p.name)}</a> <span class="xs muted num">${x.p.sku}</span>` },
+    ...["AVAILABLE", "RESERVED", "RENTED", "MAINTENANCE", "DAMAGED"].map((k) => ({ key: k, label: STATE_LABEL[k], value: (x) => x.b[k], render: (x) => (x.b[k] ? `<b>${int(x.b[k])}</b>` : '<span class="muted">—</span>') })),
+    ...(canTransfer(ME) ? [{ key: "act", label: "", search: false, text: () => "", render: (x) => `<button class="btn sm" data-act="trForm" data-from="${id}" data-p="${x.p.id}">تحويل</button>` }] : []),
+  ], rows, { sort: "AVAILABLE", size: 25 })}`;
+});
+ACTIONS.whForm = (el) => {
+  const w = el.dataset.id ? byId(S.warehouses, el.dataset.id) : null;
+  UI.whf = w ? { id: w.id, name: w.name, kind: w.kind || "MAIN", access: [...(w.access || [])], active: w.active !== false } : { name: "", kind: "SALES", access: [], active: true };
+  const staff = S.users.filter((x) => x.active !== false && ["SELLER", "WAREHOUSE"].includes(x.role));
+  openModal(w ? "تعديل المستودع — " + esc(w.name) : "مستودع جديد", () => `<div class="form-grid">
+    <div class="field"><label>اسم المستودع *</label><input class="input" id="whf-name" data-act-input="whfName" value="${esc(UI.whf.name)}"></div>
+    <div class="field"><label>النوع</label><select class="select" data-act-change="whfKind">${Object.entries(WH_KIND).map(([k, v]) => `<option value="${k}" ${UI.whf.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+    <div class="field full"><label>الموظفون المخصّصون ${UI.whf.kind === "SALES" ? "(يبيعون منه)" : "(يرونه)"}</label><div class="row" style="gap:10px;flex-wrap:wrap">${staff.map((x) => `<label class="row small" style="gap:6px"><input type="checkbox" data-act-change="whfAcc" data-u="${x.id}" ${UI.whf.access.includes(x.id) ? "checked" : ""}> ${esc(x.name)} <span class="xs muted">(${ROLE_LABEL[x.role]})</span></label>`).join("")}</div></div>
+    ${w ? `<div class="field full"><label class="row small" style="gap:6px"><input type="checkbox" data-act-change="whfActive" ${UI.whf.active ? "checked" : ""}> المستودع فعّال</label></div>` : ""}
+    <div class="field full xs muted">الصيانة والإهلاك لا يُصرف منهما للبيع أو الإيجار. الإيجار يُصرف من الرئيسي فقط. كل تعديل يُسجّل في سجل التدقيق.</div>
+  </div>`, `<button class="btn primary" data-act="whfSave" data-label="حفظ">حفظ</button><button class="btn" data-act="closeModal">إلغاء</button>`);
+};
+ACTIONS.whfName = (el) => (UI.whf.name = el.value);
+ACTIONS.whfKind = (el) => ((UI.whf.kind = el.value), rerenderModal());
+ACTIONS.whfActive = (el) => (UI.whf.active = el.checked);
+ACTIONS.whfAcc = (el) => {
+  const id = el.dataset.u;
+  UI.whf.access = el.checked ? [...new Set([...UI.whf.access, id])] : UI.whf.access.filter((x) => x !== id);
+};
+ACTIONS.whfSave = (el) => runAction(el, () => { const w = saveWarehouse(UI.whf, ME); closeModal(); return w; }, (w) => `تم حفظ المستودع «${esc(w.name)}»`);
+ACTIONS.trForm = (el) => {
+  const from = el.dataset.from || S.warehouses.find((w) => w.active !== false)?.id;
+  const pid = el.dataset.p || S.products.find((p) => bal(p.id, from).AVAILABLE > 0)?.id || S.products[0].id;
+  const to = S.warehouses.find((w) => w.id !== from && w.active !== false)?.id;
+  UI.trf = { pid, fromWh: from, fromState: "AVAILABLE", toWh: to, toState: "", qty: "", notes: "", key: newKey("tr") };
+  openModal("سند تحويل بين المستودعات", () => {
+    const f = UI.trf;
+    const have = bal(f.pid, f.fromWh)[f.fromState];
+    const tw = byId(S.warehouses, f.toWh);
+    const autoTo = tw?.kind === "MAINT" ? "MAINTENANCE" : tw?.kind === "SCRAP" ? "DAMAGED" : "AVAILABLE";
+    const st = (k, sel) => ["AVAILABLE", "MAINTENANCE", "DAMAGED"].map((s) => `<option value="${s}" ${sel === s ? "selected" : ""}>${STATE_LABEL[s]}</option>`).join("");
+    const whs = (sel) => S.warehouses.filter((w) => w.active !== false).map((w) => `<option value="${w.id}" ${sel === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("");
+    return `<div class="form-grid">
+      <div class="field full"><label>الصنف</label><select class="select" data-act-change="trfSet" data-k="pid">${S.products.map((p) => `<option value="${p.id}" ${f.pid === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
+      <div class="field"><label>من مستودع</label><select class="select" data-act-change="trfSet" data-k="fromWh">${whs(f.fromWh)}</select></div>
+      <div class="field"><label>الحالة</label><select class="select" data-act-change="trfSet" data-k="fromState">${st("f", f.fromState)}</select></div>
+      <div class="field"><label>إلى مستودع</label><select class="select" data-act-change="trfSet" data-k="toWh">${whs(f.toWh)}</select></div>
+      <div class="field"><label>الحالة عند الوصول</label><select class="select" data-act-change="trfSet" data-k="toState">${st("t", f.toState || autoTo)}</select></div>
+      <div class="field"><label>الكمية *</label><input class="input num" id="trf-qty" inputmode="numeric" data-act-input="trfIn" data-k="qty" value="${esc(f.qty)}"><div class="xs muted">الرصيد: <b class="num">${nf0.format(have)}</b> ${STATE_LABEL[f.fromState]}</div></div>
+      <div class="field"><label>ملاحظات</label><input class="input" id="trf-notes" data-act-input="trfIn" data-k="notes" value="${esc(f.notes)}" placeholder="سبب التحويل"></div>
+    </div>`;
+  }, `<button class="btn primary" data-act="trfSave" data-label="حفظ السند">حفظ السند</button><button class="btn" data-act="closeModal">إلغاء</button>`);
+};
+ACTIONS.trfSet = (el) => ((UI.trf[el.dataset.k] = el.value), el.dataset.k === "toWh" && (UI.trf.toState = ""), rerenderModal());
+ACTIONS.trfIn = (el) => (UI.trf[el.dataset.k] = el.value);
+ACTIONS.trfSave = (el) =>
+  runAction(el, () => {
+    const f = UI.trf;
+    const r = transferStock({ pid: f.pid, fromWh: f.fromWh, toWh: f.toWh, fromState: f.fromState, toState: f.toState || undefined, qty: parseInt(toLatin(String(f.qty)), 10), notes: f.notes, idemKey: f.key }, ME);
+    closeModal();
+    return r;
+  }, (r) => `تم سند التحويل ${r.transfer.no}`);

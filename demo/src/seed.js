@@ -8,7 +8,7 @@ function emptyState() {
     settings: { ...SETTINGS_DEFAULT },
     users: USERS.map((u) => ({ ...u, active: true, lastLogin: null })),
     reps: REPS.map((r) => ({ ...r, followers: [...r.followers] })),
-    warehouses: WAREHOUSES.map((w) => ({ ...w })),
+    warehouses: WAREHOUSES.map((w) => ({ ...w, access: [...w.access] })),
     accounts: ACCOUNTS.map((a) => ({ ...a })),
     categories: CATEGORIES.map((c) => ({ ...c })),
     products: buildProducts(),
@@ -27,6 +27,8 @@ function emptyState() {
     promissory: [],
     ratings: [],
     blacklist: [],
+    blRequests: [],
+    transfers: [],
     followups: [],
     documents: [],
     movements: [],
@@ -60,11 +62,27 @@ function migrateState(st) {
     migrateZatca(st);
     st.version = 8;
   }
+  // CR-016: حقول إضافية فقط (بلا تغيير إصدار): طلبات القائمة السوداء
+  if (st) st.blRequests ||= [];
+  if (st) st.transfers ||= [];
+  // CR-016: المستودعات — نوع لكل مستودع قديم + إضافة مستودعات المبيعات والصيانة والإهلاك إن لم توجد
+  if (st && st.warehouses) {
+    const OLD = { w1: "مستودع أ - المدينة", w2: "مستودع ب - الحناكية" };
+    for (const w of st.warehouses) {
+      const d = WAREHOUSES.find((x) => x.id === w.id);
+      if (d && OLD[w.id] === w.name) w.name = d.name;
+      w.kind ||= d?.kind || "MAIN";
+      w.access ||= d ? [...d.access] : [];
+      if (w.active === undefined) w.active = true;
+    }
+    for (const d of WAREHOUSES) if (!st.warehouses.some((w) => w.id === d.id)) st.warehouses.push({ ...d, access: [...d.access] });
+  }
   return st;
 }
 
 function seedState() {
   S = emptyState();
+  S.settings.zatcaLinked = true; // تُولَّد أمثلة الفوترة كما ستعمل بعد الربط، ثم يُوقف الربط في النهاية (CR-016)
   VER++;
   const R = rng(20261125);
   const pick = (arr) => arr[Math.floor(R() * arr.length)];
@@ -84,6 +102,8 @@ function seedState() {
   for (const p of S.products) {
     if (p.testTag) {
       move({ type: "OPENING", pid: p.id, wh: "w1", qty: p.opening, from: null, to: "AVAILABLE", at: openAt, by: owner.id, reason: "رصيد افتتاحي" });
+      // CR-016: نفس رصيد صنف البيع التجريبي في مستودع المبيعات حتى يجرّبه البائع
+      if (p.testTag === "TEST_FRAME") move({ type: "OPENING", pid: p.id, wh: "w3", qty: p.opening, from: null, to: "AVAILABLE", at: openAt, by: owner.id, reason: "رصيد افتتاحي" });
       continue;
     }
     const inB = Math.round(p.opening * 0.25);
@@ -369,6 +389,9 @@ function seedState() {
   const bad2 = S.customers[17];
   S.blacklist.push({ id: uid("bl"), customerId: bad2.id, action: "BLACKLIST", scope: "ALL", reason: "معدات مفقودة لم تُعوَّض", by: owner.id, at: atDay(today - 8) });
   S.ratings.push({ id: uid("rt"), customerId: bad2.id, rating: 1, reason: "فقد معدات ورفض التعويض", by: owner.id, at: atDay(today - 8) });
+  // CR-016: طلب حظر معلّق من بائع ينتظر قرار المالية (ثابت، لا يستهلك المولد العشوائي)
+  const sellerReq = S.users.find((x) => x.role === "SELLER");
+  S.blRequests.push({ id: "blr-demo-1", customerId: S.customers[5].id, scope: "CREDIT", reason: "شيك مرتجع ولم يرد على الاتصالات منذ أسبوعين", by: sellerReq.id, at: atDay(today - 2), status: "PENDING" });
   S.promissory.push({ id: uid("pn"), no: "PN-1024", customerId: ofq.id, projectId: pMall.id, amount: 5000000, at: atDay(today - 10), due: atDay(today + 50), status: "ACTIVE", notes: "ضمان عقد إيجار المجمع", attachment: true, by: fin.id });
   S.promissory.push({ id: uid("pn"), no: "PN-0990", customerId: S.customers[2].id, projectId: projectsOf(S.customers[2].id)[0].id, amount: 2500000, at: atDay(today - 70), due: null, status: "SETTLED", notes: "", attachment: false, by: fin.id });
   const fuOut = ["تم الاتصال - وعد بالسداد", "طلب عرض سعر إيجار", "لا يرد", "زيارة موقع", "طلب تمديد العقد"];
@@ -388,6 +411,29 @@ function seedState() {
   S.logins.push({ username: "seller2", ok: false, at: atDay(today - 1, 7), ip: "10.0.0.17", reason: "كلمة مرور خاطئة" });
   // CR-013: أمثلة لكل حالات الفوترة الإلكترونية حتى تظهر الشاشات ممتلئة للمراجعة
   zatcaSeedExamples(owner);
+  // CR-016: سند قبض عبّأه بائع وينتظر تأكيد المالية (ثابت، بلا مولد عشوائي)
+  const sReq = S.users.find((x) => x.username === "seller1");
+  const invReq = S.invoices.filter((i) => i.sellerId === sReq.id && i.status !== "CANCELLED" && invRemaining(i) > 20000).sort((a, b) => a.at - b.at)[0];
+  if (invReq) submitReceipt({ customerId: invReq.customerId, projectId: invReq.projectId, allocations: [{ invoiceId: invReq.id, amount: 20000 }], method: "TRANSFER", accountId: "a-rajhi", ref: "TRX-55120", repId: sReq.repId, notes: "حوالة من العميل — صورة الحوالة مع المندوب", purpose: "INV", at: atDay(today, 8), idemKey: "seed-rq-1" }, sReq);
+  // CR-016: تجهيز مستودع المبيعات (تحويل ثلث المتاح من الأصناف المبيعة) ونقل ما تحت الصيانة لمستودع الصيانة — ثابت بلا مولد عشوائي
+  const trAt = Math.max(...S.movements.map((m) => m.at)) + 60000;
+  const fy = S.users.find((x) => x.username === "yard") || owner;
+  saleable.filter((p) => p.id !== dual.id).forEach((p, i) => {
+    const q = Math.floor(bal(p.id, "w1").AVAILABLE / 3);
+    if (q > 0) transferStock({ pid: p.id, fromWh: "w1", toWh: "w3", qty: q, notes: "تجهيز مستودع المبيعات", at: trAt + i, idemKey: "seed-tr-" + p.id }, fy);
+  });
+  S.products.filter((p) => !p.testTag).slice(0, 4).forEach((p, i) => {
+    const q = bal(p.id, "w1").MAINTENANCE;
+    if (q > 0) transferStock({ pid: p.id, fromWh: "w1", toWh: "w4", fromState: "MAINTENANCE", toState: "MAINTENANCE", qty: q, notes: "إرسال للصيانة", at: trAt + 500 + i, idemKey: "seed-trm-" + p.id }, fy);
+    const d = bal(p.id, "w1").DAMAGED;
+    if (d > 0) transferStock({ pid: p.id, fromWh: "w1", toWh: "w5", fromState: "DAMAGED", toState: "DAMAGED", qty: d, notes: "تالف — للإهلاك", at: trAt + 900 + i, idemKey: "seed-trd-" + p.id }, fy);
+  });
+  // CR-016: الفوترة الشهرية الآلية — يُعتبر الشهر الحالي منفَّذًا في بيانات العرض حتى لا تتغير الأرقام عند أول دخول
+  S.autoBill = { month: isoDay(dayStart(monthStartDay(Date.now()))).slice(0, 7), at: Date.now(), by: fin.id, count: 0 };
+  S.settings.whRule = true;
+  // CR-016 (BR-060): الربط غير مفعّل في الفترة الحالية — كل المستندات محفوظة «جاهزة» بشكلها الضريبي ولا تُرسل
+  S.settings.zatcaLinked = false;
+  for (const { d } of zatcaDocs()) if (d.zatca && d.zatca.status !== "READY") d.zatca = { status: "READY", queuedAt: d.at }; // من الآن: البائع يبيع من مستودع المبيعات المخصص له فقط
   S.idem = {};
   VER++;
   return S;

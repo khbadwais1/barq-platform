@@ -112,7 +112,7 @@ route("/print/acct/:id", [], ({ id }, query) => {
   const ent = [];
   for (const i of S.invoices.filter((i) => inP(i) && i.status !== "CANCELLED"))
     ent.push({ at: i.at, desc: i.kind === "RENTAL" ? (i.periodFrom ? `إيجارات الفترة من ${fmtDate(i.periodFrom)} إلى ${fmtDate(i.periodTo - DAY)}` : "إيجار — قيمة العقد") : i.kind === "SALE" ? "مبيعات" : i.items[0].desc.split(" — ")[0], no: i.no, debit: i.total, credit: 0 });
-  for (const p of S.payments.filter((p) => p.customerId === id && p.status !== "VOID")) {
+  for (const p of S.payments.filter((p) => p.customerId === id && payLive(p))) {
     const amt = p.allocations.filter((a) => !pid || byId(S.invoices, a.invoiceId).projectId === pid).reduce((s, a) => s + a.amount, 0);
     if (amt) ent.push({ at: p.at, desc: `دفعة — ${METHOD[p.method]}${p.repName ? " (المندوب " + p.repName + ")" : ""}`, no: p.no, debit: 0, credit: amt });
   }
@@ -159,7 +159,7 @@ route("/monthly", ["daily"], (_, query) => {
   const day = (t) => dayNo(t) - dayNo(M.from);
   const reps = S.reps;
   const rows = Array.from({ length: M.days }, (_, i) => ({ t: M.from + i * DAY, sales: 0, rent: 0, fees: 0, rep: {}, pay: Object.fromEntries(PAY_COLS.map((c) => [c, 0])), cheque: 0, cash: 0 }));
-  for (const p of S.payments.filter((p) => p.status !== "VOID" && inM(p.at))) {
+  for (const p of S.payments.filter((p) => payLive(p) && inM(p.at))) {
     const r = rows[day(p.at)];
     for (const a of p.allocations) {
       const k = byId(S.invoices, a.invoiceId).kind;

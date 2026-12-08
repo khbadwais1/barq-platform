@@ -17,7 +17,7 @@ ctx.window.qrSvg = ctx.qrSvg = () => "<svg/>";
 vm.createContext(ctx);
 vm.runInContext(app, ctx);
 const X = vm.runInContext(
-  "({closeRental,cancelRental,cancelSale,seedState,createSale,recordPayment,createRental,addToRental,suggestReturnSplit,deliverRental,returnRental,billRental,rentalDeposit,depositHeld,createExpense,decideApproval,invRemaining,invPaid,bal,balances,STATES,accountBalance,transactions,customerSummary,lineEvents,DomainError,get S(){return S},openPayModal,openCustomerModal,openExpenseModal,openPaymentPicker,ACTIONS,UI,setMe:(u)=>{ME=u},ledgerReconcile,journal,isBalanced,createJournalEntry,reverseJournalEntry})",
+  "({transferStock,submitReceipt,confirmReceipt,rejectReceipt,payLive,closeRental,cancelRental,cancelSale,seedState,createSale,recordPayment,createRental,addToRental,suggestReturnSplit,deliverRental,returnRental,billRental,rentalDeposit,depositHeld,createExpense,decideApproval,invRemaining,invPaid,bal,balances,STATES,accountBalance,transactions,customerSummary,lineEvents,DomainError,get S(){return S},openPayModal,openCustomerModal,openExpenseModal,openPaymentPicker,ACTIONS,UI,setMe:(u)=>{ME=u},ledgerReconcile,journal,isBalanced,createJournalEntry,reverseJournalEntry})",
   ctx,
 );
 X.seedState();
@@ -45,7 +45,16 @@ function invariants(step, label) {
     if (p > i.total || p < 0) errs.push(`invoice ${i.no} paid ${p} > total ${i.total}`);
     if (i.total !== i.taxable + i.vat) errs.push(`invoice ${i.no} total mismatch`);
   }
+  // BR-058: كل تحويل حركتان متساويتان (خروج ودخول) فلا يتغير إجمالي الكمية، ولا صرف من الصيانة/الإهلاك
+  const trq = {};
+  for (const m of S.movements) if (m.type === "TRANSFER") trq[m.trNo] = (trq[m.trNo] || 0) + (m.to ? m.qty : -m.qty);
+  for (const [no, d] of Object.entries(trq)) if (d !== 0) errs.push(`transfer ${no} unbalanced ${d}`);
+  const kindOf = (id) => (S.warehouses.find((w) => w.id === id) || {}).kind;
+  for (const sl of S.sales) if (["MAINT", "SCRAP"].includes(kindOf(sl.wh))) errs.push(`sale ${sl.no} from maint/scrap`);
+  for (const r of S.rentals) if (kindOf(r.wh) !== "MAIN") errs.push(`rental ${r.no} not from a main warehouse`);
   for (const p of S.payments) if (p.amount !== p.allocations.reduce((a, x) => a + x.amount, 0)) errs.push(`payment ${p.no} alloc mismatch`);
+  for (const p of S.payments) if (p.status === "PENDING" && !/^RQ-/.test(p.no)) errs.push(`pending ${p.no} has RV number`);
+  for (const p of S.payments) if (X.payLive(p) && !/^RV-/.test(p.no)) errs.push(`posted ${p.no} without RV number`);
   for (const r of S.rentals)
     r.lines.forEach((l, i) => {
       if (l.returned > l.delivered || l.delivered > l.qty) errs.push(`rental ${r.no} line ${i} counts`);
@@ -111,11 +120,18 @@ for (let step = 0; step < 1500 && !fails.length; step++) {
     tryOp("sale", () => {
       const t = pick(["CASH", "CREDIT", "PARTIAL"]);
       const p = pick(products);
-      X.createSale({ customerId: c.id, projectId: proj.id, wh: pick(["w1", "w2"]), lines: [{ pid: p.id, count: 1 + Math.floor(R() * 30), price: p.price }], docDisc: R() < 0.2 ? 500 : 0, term: t, paid: t === "PARTIAL" ? 100 : undefined, accountId: "a-cash", method: "CASH", idemKey: R() < 0.1 ? "dup-" + (step % 7) : "s" + step }, pick(sellers));
+      X.createSale({ customerId: c.id, projectId: proj.id, wh: pick(["w3", "w3", "w3", "w1"]), lines: [{ pid: p.id, count: 1 + Math.floor(R() * 30), price: p.price }], docDisc: R() < 0.2 ? 500 : 0, term: t, paid: t === "PARTIAL" ? 100 : undefined, accountId: "a-cash", method: "CASH", idemKey: R() < 0.1 ? "dup-" + (step % 7) : "s" + step }, pick(sellers));
     });
   else if (op < 0.38) {
     const inv = pick(S.invoices.filter((i) => X.invRemaining(i) > 0));
-    if (inv) tryOp("payment", () => X.recordPayment({ customerId: inv.customerId, allocations: [{ invoiceId: inv.id, amount: R() < 0.15 ? X.invRemaining(inv) + 100 : Math.max(1, Math.floor(X.invRemaining(inv) * R())) }], method: pick(["CASH", "TRANSFER"]), accountId: pick(["a-cash", "a-rajhi", "a-ahli"]), repId: pick(S.reps).id, idemKey: "p" + step }, fin));
+    const m = pick(["CASH", "TRANSFER", "CHEQUE", "CARD"]);
+    const acc = m === "CASH" ? "a-cash" : R() < 0.05 ? "a-cash" : pick(["a-rajhi", "a-ahli"]);
+    const amt = (i) => (R() < 0.15 ? X.invRemaining(i) + 100 : Math.max(1, Math.floor(X.invRemaining(i) * R())));
+    // CR-016: البائع يعبّئ السند (بانتظار المالية) والمالية تؤكد أو ترفض؛ أو المالية تسجّله مباشرة
+    if (inv && R() < 0.4) tryOp("receiptReq", () => X.submitReceipt({ customerId: inv.customerId, allocations: [{ invoiceId: inv.id, amount: amt(inv) }], method: m, accountId: acc, ref: m === "CHEQUE" ? "CH" + step : "", repId: pick(S.reps).id, idemKey: "rq" + step }, pick(sellers)));
+    else if (inv) tryOp("payment", () => X.recordPayment({ customerId: inv.customerId, allocations: [{ invoiceId: inv.id, amount: amt(inv) }], method: m, accountId: acc, ref: m === "CHEQUE" ? "CH" + step : "", repId: pick(S.reps).id, idemKey: "p" + step }, fin));
+    const pend = pick(S.payments.filter((p) => p.status === "PENDING"));
+    if (pend && R() < 0.6) tryOp(R() < 0.8 ? "receiptConfirm" : "receiptReject", () => (R() < 0.8 ? X.confirmReceipt(pend.id, fin) : X.rejectReceipt(pend.id, "لم يصل", fin)));
   } else if (op < 0.5 && R() < 0.35) {
     // CR-015: إضافة كمية على عقد مفتوح (نفس السعر أو سعر خاص)، أحيانًا أكبر من المتاح لاختبار الرفض
     const r = pick(S.rentals.filter((x) => !["CLOSED", "CANCELLED"].includes(x.status)));
@@ -160,6 +176,10 @@ for (let step = 0; step < 1500 && !fails.length; step++) {
     tryOp("journal", () => X.createJournalEntry({ memo: "تسوية اختبار", lines, idemKey: R() < 0.1 ? "jdup" : "j" + step }, R() < 0.5 ? owner : fin));
     const posted = pick(S.ledger.entries.filter((e) => e.status === "POSTED" && !e.reversedBy && !e.reverses));
     if (posted && R() < 0.3) tryOp("reverse", () => X.reverseJournalEntry(posted.id, owner));
+  } else if (op < 0.975) {
+    // CR-016: تحويل بين المستودعات (BR-058) — أحيانًا أكبر من الرصيد أو من البائع فيُرفض
+    const p = pick(products);
+    tryOp("transfer", () => X.transferStock({ pid: p.id, fromWh: pick(["w1", "w2", "w3"]), toWh: pick(["w1", "w3", "w4", "w5"]), qty: 1 + Math.floor(R() * 20), idemKey: R() < 0.1 ? "tdup" : "t" + step }, pick([yard, fin, sellers[0]])));
   } else {
     const r = pick(S.rentals.filter((r) => r.deposit));
     if (r) tryOp("deposit", () => X.rentalDeposit(r.id, { kind: pick(["RECEIVED", "REFUNDED", "FORFEITED"]), amount: pick([5000, 10000, 50000]), accountId: "a-cash" }, fin));
@@ -171,10 +191,8 @@ X.setMe(owner);
 const modalErrs = [];
 const fakeEl = (ds) => ({ dataset: ds, value: "", checked: false, tagName: "BUTTON" });
 const openers = [
-  ["openPayModal", () => X.openPayModal(S.invoices.find((i) => X.invRemaining(i) > 0).customerId)],
   ["openCustomerModal", () => X.openCustomerModal()],
   ["openExpenseModal", () => X.openExpenseModal()],
-  ["openPaymentPicker", () => X.openPaymentPicker()],
   ["deliver", () => X.ACTIONS.deliver(fakeEl({ r: S.rentals[0].id }))],
   ["returnNote", () => X.ACTIONS.returnNote(fakeEl({ r: S.rentals[0].id }))],
   ["deposit", () => X.ACTIONS.deposit(fakeEl({ r: S.rentals[0].id, k: "RECEIVED" }))],

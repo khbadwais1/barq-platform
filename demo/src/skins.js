@@ -68,7 +68,7 @@ function ownerFacts() {
     accounts,
     liquidity: accounts.reduce((s, x) => s + x.bal, 0),
     receivable: open.reduce((s, i) => s + invRemaining(i), 0),
-    coll30: S.payments.filter((p) => p.status !== "VOID" && p.at >= d30).reduce((s, p) => s + p.amount, 0),
+    coll30: S.payments.filter((p) => payLive(p) && p.at >= d30).reduce((s, p) => s + p.amount, 0),
     exp30: S.expenses.filter((e) => e.status === "APPROVED" && (e.postedAt || e.at) >= d30).reduce((s, e) => s + e.amount, 0),
     open,
     late,

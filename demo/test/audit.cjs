@@ -63,7 +63,7 @@ general("بداية");
 
 // 1) بيع آجل 10 × قائم 1م بسعر 28 ر.س: صافي 280، ضريبة 42، إجمالي 322، تكلفة 10 × 17.36 = 173.60
 let b = snap();
-const sale1 = X.createSale({ customerId: cust.id, projectId: proj.id, wh: "w1", lines: [{ pid: "p1", count: 10, price: 2800 }], term: "CREDIT", idemKey: "au1" }, seller);
+const sale1 = X.createSale({ customerId: cust.id, projectId: proj.id, wh: "w3", lines: [{ pid: "p1", count: 10, price: 2800 }], term: "CREDIT", idemKey: "au1" }, seller);
 expect("بيع آجل", delta(b, snap()), { 1201: 32200, 4101: -28000, 2201: -4200, 1301: -17360, 5101: 17360, cust: 32200, custP: 32200 });
 const inv1 = X.byId(S.invoices, sale1.sale.invoiceId);
 ok("فاتورة البيع الآجل: 280 + 42 = 322", inv1.taxable === 28000 && inv1.vat === 4200 && inv1.total === 32200);
@@ -79,7 +79,7 @@ general("بعد التحصيل");
 
 // 3) بيع نقدي 5 × قائم 2م بسعر 56 مع خصم 10 ر.س: 280 − 10 = 270، ضريبة 40.50، إجمالي 310.50، تكلفة 5 × 34.72 = 173.60
 b = snap();
-const sale2 = X.createSale({ customerId: cust.id, projectId: proj.id, wh: "w1", lines: [{ pid: "p3", count: 5, price: 5600 }], docDisc: 1000, term: "CASH", accountId: "a-cash", method: "CASH", idemKey: "au3" }, seller);
+const sale2 = X.createSale({ customerId: cust.id, projectId: proj.id, wh: "w3", lines: [{ pid: "p3", count: 5, price: 5600 }], docDisc: 1000, term: "CASH", accountId: "a-cash", method: "CASH", idemKey: "au3" }, seller);
 expect("بيع نقدي بخصم", delta(b, snap()), { 4101: -27000, 2201: -4050, 1301: -17360, 5101: 17360, "gl:a-cash": 31050, "bk:a-cash": 31050 });
 ok("البيع النقدي مسدد بالكامل", X.invRemaining(X.byId(S.invoices, sale2.sale.invoiceId)) === 0);
 general("بعد البيع النقدي");
@@ -116,7 +116,7 @@ general("بعد المصروف");
 
 // 6) إلغاء بيع: المدفوع لا يُلغى، وغير المدفوع يُعكس كاملًا بإشعار دائن
 ok("إلغاء بيع عليه دفعات مرفوض", (() => { try { X.cancelSale(sale1.sale.id, "اختبار", owner); return false; } catch { return true; } })());
-const sale3 = X.createSale({ customerId: cust.id, projectId: proj.id, wh: "w1", lines: [{ pid: "p1", count: 4, price: 2800 }], term: "CREDIT", idemKey: "au6" }, seller);
+const sale3 = X.createSale({ customerId: cust.id, projectId: proj.id, wh: "w3", lines: [{ pid: "p1", count: 4, price: 2800 }], term: "CREDIT", idemKey: "au6" }, seller);
 b = snap();
 X.cancelSale(sale3.sale.id, "خطأ إدخال", owner);
 expect("إلغاء بيع آجل", delta(b, snap()), { 1201: -12880, 4101: 11200, 2201: 1680, 1301: 6944, 5101: -6944, cust: -12880, custP: -12880 });

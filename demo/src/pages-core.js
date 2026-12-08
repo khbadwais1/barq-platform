@@ -56,7 +56,7 @@ function metrics(p, filter = {}) {
   const sum = (arr, f) => arr.reduce((a, x) => a + f(x), 0);
   const salesInv = invs.filter((i) => i.kind === "SALE");
   const rentInv = invs.filter((i) => i.kind !== "SALE");
-  const pays = S.payments.filter((x) => x.status !== "VOID" && (!filter.sellerId || x.allocations.some((a) => byId(S.invoices, a.invoiceId)?.sellerId === filter.sellerId)));
+  const pays = S.payments.filter((x) => payLive(x) && (!filter.sellerId || x.allocations.some((a) => byId(S.invoices, a.invoiceId)?.sellerId === filter.sellerId)));
   const payAmt = (x) => (filter.sellerId ? x.allocations.filter((a) => byId(S.invoices, a.invoiceId)?.sellerId === filter.sellerId).reduce((s, a) => s + a.amount, 0) : x.amount);
   const exps = S.expenses.filter((e) => e.status === "APPROVED");
   const txs = transactions();

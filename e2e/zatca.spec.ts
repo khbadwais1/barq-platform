@@ -1,5 +1,6 @@
 // CR-013 في متصفح حقيقي: الفاتورة الضريبية لا تُطبع قبل اعتماد الهيئة، والمعلّقة تُرسل عند عودة الاتصال
-// قواعد الأعمال: BR-054
+// CR-016: الربط غير مفعّل افتراضيًا — المالك يفعّله من صفحة الفوترة الإلكترونية
+// قواعد الأعمال: BR-054 BR-060
 import { test, expect, type Page } from "@playwright/test";
 
 async function loginAs(page: Page, username: string) {
@@ -13,7 +14,11 @@ async function loginAs(page: Page, username: string) {
 test("انقطاع الهيئة: فاتورة المنشأة لا تُطبع، وبعد عودة الاتصال تُعتمد وتُطبع", async ({ page }) => {
   await loginAs(page, "sulaiman");
   await page.goto("/#/zatca");
-  await expect(page.locator("h1")).toContainText("الفوترة الإلكترونية");
+  await expect(page.locator("h1")).toContainText("الربط غير مفعّل");
+  await page.locator('[data-act="zLink"]').click();
+  await page.locator('[data-act="confirmYes"]').click();
+  await expect(page.locator(".toast").last()).toContainText("تم تفعيل الربط");
+  await expect(page.locator("h1")).toContainText("الربط مع الهيئة");
   await page.locator('[data-act="zOffline"]').click();
   await expect(page.locator(".alert.info")).toContainText("محاكاة الانقطاع مفعّلة");
 
@@ -48,10 +53,11 @@ test("انقطاع الهيئة: فاتورة المنشأة لا تُطبع، �
   await expect(page.locator(".print-sheet")).toContainText("العنوان الوطني للعميل");
 });
 
-test("منشأة بلا عنوان وطني: الفاتورة معلّقة، وإكمال العنوان من بروفايل العميل يرسلها", async ({ page }) => {
+test("الربط غير مفعّل: فواتير المنشأة الناقصة تظهر للتجهيز، وإكمال العنوان من بروفايل العميل يزيلها", async ({ page }) => {
   await loginAs(page, "finance");
   await page.goto("/#/zatca");
-  const row = page.locator("tr", { hasText: "معلّقة: بيانات ناقصة" }).first();
+  await expect(page.locator(".alert.info")).toContainText("الربط غير مفعّل");
+  const row = page.locator("tr", { hasText: "بيانات ناقصة" }).first();
   await expect(row).toBeVisible();
   await row.locator("a", { hasText: "إكمال البيانات" }).click();
   await page.locator('[data-act="editAddress"]').click();
@@ -60,7 +66,7 @@ test("منشأة بلا عنوان وطني: الفاتورة معلّقة، و�
   await page.locator("#af-district").fill("قربان");
   await page.locator("#af-postal").fill("42311");
   await page.locator('[data-act="afSave"]').click();
-  await expect(page.locator(".toast").last()).toContainText("أُرسلت");
+  await expect(page.locator(".toast").last()).toContainText("تم حفظ العنوان الوطني");
   await expect(page.getByText("مكتمل للفاتورة الضريبية")).toBeVisible();
 });
 

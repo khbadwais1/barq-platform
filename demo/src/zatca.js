@@ -9,7 +9,10 @@ const ZATCA_BADGE = {
   PENDING: ["بانتظار الهيئة", "b-amber"],
   HELD: ["معلّقة: بيانات ناقصة", "b-red"],
   PRE: ["قبل الربط", "b-gray"],
+  READY: ["جاهزة — الربط غير مفعّل", "b-gray"],
 };
+/** CR-016 (BR-060): النظام جاهز للربط لكنه غير مفعّل في الفترة الحالية — يُفعَّل بقرار المالك من صفحة الفوترة الإلكترونية */
+const zatcaLinked = () => S.settings.zatcaLinked === true;
 const zBadge = (z) => {
   const [t, cls] = ZATCA_BADGE[z?.status] || ZATCA_BADGE.PRE;
   return `<span class="badge ${cls}">${t}</span>`;
@@ -43,7 +46,7 @@ function addrMissing(c) {
 /** محاكاة المحرك: يرسل المستند (فاتورة أو إشعار) ويحدّث حالته */
 function zatcaSubmit(doc, at = Date.now()) {
   const z = doc.zatca;
-  if (!z || ["CLEARED", "REPORTED", "PRE"].includes(z.status)) return z;
+  if (!z || ["CLEARED", "REPORTED", "PRE", "READY"].includes(z.status) || !zatcaLinked()) return z;
   const c = byId(S.customers, doc.customerId);
   const miss = doc.form === "STANDARD" ? addrMissing(c) : [];
   if (miss.length) {
@@ -59,6 +62,11 @@ function zatcaSubmit(doc, at = Date.now()) {
   return z;
 }
 function newZatca(doc, at) {
+  // الربط غير مفعّل: يُحفظ المستند بشكله الضريبي (منشأة/مبسطة) وبيانات QR، ولا يُرسل ولا يُعلَّق
+  if (!zatcaLinked()) {
+    doc.zatca = { status: "READY", queuedAt: at };
+    return;
+  }
   doc.zatca = { status: "PENDING", queuedAt: at, attempts: 0 };
   zatcaSubmit(doc, at);
 }
@@ -76,7 +84,19 @@ function zatcaRetryAll(filter = () => true) {
 }
 
 /** BR-054: الفاتورة الضريبية لا تُطبع ولا تُرسل للعميل قبل اعتماد الهيئة؛ المبسطة تُسلّم فورًا */
-const canDeliver = (doc) => doc.form !== "STANDARD" || ["CLEARED", "PRE"].includes(doc.zatca?.status);
+const canDeliver = (doc) => !zatcaLinked() || doc.form !== "STANDARD" || ["CLEARED", "PRE", "READY"].includes(doc.zatca?.status);
+/** تفعيل/إيقاف الربط (المالك فقط). عند التفعيل: المستندات «الجاهزة» صدرت قبل بدء الربط فتصبح «قبل الربط» ولا تُرسل بأثر رجعي */
+function setZatcaLink(on, actor, at = Date.now()) {
+  if (actor.role !== "OWNER") throw new DomainError("تفعيل الربط مع الهيئة قرار المالك");
+  if (!!on === zatcaLinked()) return 0;
+  let n = 0;
+  if (on) for (const { d } of zatcaDocs()) if (d.zatca?.status === "READY") (d.zatca = { status: "PRE", readyAt: d.zatca.queuedAt }), n++;
+  S.settings.zatcaLinked = !!on;
+  if (on) S.settings.zatcaLinkedAt = at;
+  audit(actor, on ? "ZATCA_LINK_ON" : "ZATCA_LINK_OFF", "Settings", "zatca", null, { linked: !!on, preDocs: n }, at);
+  touch();
+  return n;
+}
 
 /** إشعار دائن مستقل يحل محل علامة «ملغاة» — يشير للفاتورة الأصلية بسبب إلزامي */
 function createCreditNote(inv, reason, actor, at = Date.now()) {
@@ -143,12 +163,39 @@ function migrateZatca(st) {
     }
   }
   st.settings.zatcaOffline ??= false;
+  st.settings.zatcaLinked ??= true; // بيانات الإصدار 7 كانت تحاكي الربط المفعّل
   // بيانات من نسخة سابقة: كل فواتيرها «قبل الربط»، فتعرض صفحة الفوترة الإلكترونية تنبيهًا لتحميل بيانات فيها أمثلة
   st.zatcaLegacy = true;
 }
 
 /* ─── صفحة الفوترة الإلكترونية ─── */
+/** الصفحة عند عدم تفعيل الربط (CR-016، BR-060): جاهزية بلا إرسال */
+function zatcaOffPage() {
+  const docs = zatcaDocs().filter(({ d }) => d.zatca?.status === "READY");
+  const std = docs.filter(({ d }) => d.form === "STANDARD");
+  const willHold = std.filter(({ d }) => addrMissing(byId(S.customers, d.customerId)).length).sort((a, b) => b.d.at - a.d.at);
+  const holdCust = new Set(willHold.map(({ d }) => d.customerId));
+  const sellerAddr = COMPANY.nationalAddress;
+  const check = (ok, t, note) => `<div class="row between small"><span class="row" style="gap:6px"><span style="color:var(${ok ? "--green" : "--red"})">${ic(ok ? "checkc" : "alert")}</span>${t}</span><span class="xs muted">${note || ""}</span></div>`;
+  return `${pageHead("الفوترة الإلكترونية — الربط غير مفعّل", "النظام جاهز للربط مع الهيئة، والربط موقوف في الفترة الحالية بقرار المؤسسة", ME.role === "OWNER" ? `<button class="btn primary" data-act="zLink" data-on="1">${ic("shield")}تفعيل الربط مع الهيئة</button>` : "")}
+  <div class="alert info" style="margin-bottom:14px">${ic("info")}<div><b>الربط غير مفعّل.</b> كل فاتورة وإشعار دائن يُحفظ الآن بشكله الضريبي الصحيح (ضريبية للمنشأة / مبسطة للفرد) مع رمز QR والرقم التسلسلي، ويُطبع ويُسلَّم فورًا بلا انتظار ولا تعليق. لا يُرسل شيء للهيئة. عند تفعيل الربط تبدأ المنصة الإرسال من لحظة التفعيل، وما صدر قبله يبقى «قبل الربط».</div></div>
+  <div class="grid g4">${kpi({ label: "مستندات جاهزة (غير مرسلة)", value: nf0.format(docs.length), icon: "file" })}${kpi({ label: "ضريبية (منشأة)", value: nf0.format(std.length), icon: "doc" })}${kpi({ label: "مبسطة (فرد)", value: nf0.format(docs.length - std.length), icon: "doc" })}${kpi({ label: "عملاء ينقصهم العنوان الوطني", value: nf0.format(holdCust.size), icon: "alert", color: holdCust.size ? "#b91c1c" : "#047857" })}</div>
+  <div class="grid g3" style="margin-top:14px">
+    <div class="card span2"><div class="card-h"><h3>فواتير ستتعلّق عند تفعيل الربط</h3><span class="chip">${willHold.length}</span></div><div class="card-b xs muted" style="padding-bottom:0">أكمل بيانات هؤلاء العملاء الآن حتى لا تتعلّق فواتيرهم بعد التفعيل.</div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الفاتورة</th><th>العميل</th><th>المبلغ</th><th>الحالة</th><th>الناقص</th><th></th></tr></thead><tbody>${
+      willHold.slice(0, 40).map(({ d }) => `<tr><td class="num"><a class="link" href="#/invoices/${d.id}">${d.no}</a></td><td class="small">${esc(custName(d.customerId))}</td><td>${sar(d.total)}</td><td><span class="badge b-red">بيانات ناقصة</span></td><td class="xs">${esc(addrMissing(byId(S.customers, d.customerId)).join("، "))}</td><td><a class="btn sm" href="#/customers/${d.customerId}">${ic("edit")}إكمال البيانات</a></td></tr>`).join("") || `<tr><td colspan="6">${emptyBox("بيانات كل العملاء المنشآت مكتملة للفاتورة الضريبية", "checkc")}</td></tr>`
+    }</tbody></table></div></div>
+    <div class="card"><div class="card-h"><h3>جاهزية المؤسسة للربط</h3></div><div class="card-b col" style="gap:8px">
+      ${check(false, "الرقم الضريبي الحقيقي", `المسجّل تجريبي ${COMPANY.vat}`)}
+      ${check(!!sellerAddr, "العنوان الوطني الكامل للمؤسسة", sellerAddr ? "" : "رقم المبنى، الشارع، الحي، الرمز البريدي")}
+      ${check(false, "تسجيل جهاز الإصدار لدى الهيئة", "يحتاج OTP من بوابة فاتورة يوم التفعيل")}
+      ${check(true, "محرك الربط (3 TECH)", "اجتاز الاعتماد والإبلاغ في بيئة الهيئة التجريبية")}
+      ${check(true, "شكل الفاتورة وQR والتسلسل", "يعمل الآن على كل فاتورة")}
+      <div class="xs faint" style="margin-top:4px">البنود الحمراء تُستكمل من المؤسسة قبل التفعيل.</div>
+    </div></div>
+  </div>`;
+}
 route("/zatca", ["invoices"], () => {
+  if (!zatcaLinked()) return zatcaOffPage();
   const docs = zatcaDocs();
   const count = (s) => docs.filter(({ d }) => d.zatca?.status === s).length;
   const open = docs.filter(({ d }) => ["PENDING", "HELD"].includes(d.zatca?.status)).sort((a, b) => a.d.at - b.d.at);
@@ -156,7 +203,7 @@ route("/zatca", ["invoices"], () => {
   const late = open.filter(({ d }) => d.form === "SIMPLIFIED" && hrs(d) >= 20);
   const sellerAddr = COMPANY.nationalAddress;
   const check = (ok, t, note) => `<div class="row between small"><span class="row" style="gap:6px"><span style="color:var(${ok ? "--green" : "--red"})">${ic(ok ? "checkc" : "alert").replace("<svg", '<svg style="width:16px;height:16px"')}</span>${t}</span><span class="xs muted">${note}</span></div>`;
-  return `${pageHead("الفوترة الإلكترونية — الربط مع الهيئة", "المرحلة الثانية: الفاتورة الضريبية تُعتمد قبل تسليمها، والمبسطة تُسلّم فورًا ثم تُبلّغ خلال 24 ساعة", `${open.length ? `<button class="btn primary" data-act="zRetryAll" data-label="إرسال المعلّق الآن">${ic("repeat")}إرسال المعلّق الآن (${open.length})</button>` : ""}${ME.role === "OWNER" ? `<button class="btn ${S.settings.zatcaOffline ? "danger" : ""}" data-act="zOffline">${ic(S.settings.zatcaOffline ? "ban" : "shield")}${S.settings.zatcaOffline ? "إيقاف محاكاة الانقطاع" : "محاكاة انقطاع الهيئة"}</button>` : ""}`)}
+  return `${pageHead("الفوترة الإلكترونية — الربط مع الهيئة", "المرحلة الثانية: الفاتورة الضريبية تُعتمد قبل تسليمها، والمبسطة تُسلّم فورًا ثم تُبلّغ خلال 24 ساعة", `${open.length ? `<button class="btn primary" data-act="zRetryAll" data-label="إرسال المعلّق الآن">${ic("repeat")}إرسال المعلّق الآن (${open.length})</button>` : ""}${ME.role === "OWNER" ? `<button class="btn" data-act="zLink" data-on="">إيقاف الربط</button>` : ""}${ME.role === "OWNER" ? `<button class="btn ${S.settings.zatcaOffline ? "danger" : ""}" data-act="zOffline">${ic(S.settings.zatcaOffline ? "ban" : "shield")}${S.settings.zatcaOffline ? "إيقاف محاكاة الانقطاع" : "محاكاة انقطاع الهيئة"}</button>` : ""}`)}
   <div class="alert info" style="margin-bottom:14px">${ic("info")}<div><b>نسخة العرض تحاكي رد الهيئة.</b> في النظام الفعلي ترسل المنصة كل فاتورة وإشعار لمحرك الربط (3 TECH) فيوقّعه ويرسله للهيئة. ${S.settings.zatcaOffline ? "<b>محاكاة الانقطاع مفعّلة الآن:</b> الفواتير الجديدة تبقى «بانتظار الهيئة»؛ المبسطة تُطبع وتُسلّم، والضريبية لا تُطبع حتى الاعتماد." : ""}</div></div>
   ${S.zatcaLegacy && !docs.some(({ d }) => ["CLEARED", "REPORTED", "PENDING", "HELD"].includes(d.zatca?.status)) ? `<div class="alert warn" style="margin-bottom:14px">${ic("info")}<div class="grow"><b>البيانات المحفوظة في هذا المتصفح من نسخة سابقة</b> — فكل فواتيرها «قبل الربط» ولا تظهر أمثلة الاعتماد والإبلاغ والتعليق. لرؤية الأمثلة حمّل بيانات العرض الجديدة (تُحذف العمليات التجريبية التي أجريتها في هذا المتصفح فقط).</div><button class="btn primary" data-act="reset">${ic("repeat")}تحميل بيانات العرض الجديدة</button></div>` : ""}
   ${late.length ? `<div class="alert danger" style="margin-bottom:14px">${ic("alert")}<div><b>${late.length} فاتورة مبسطة لم تُبلّغ منذ 20 ساعة أو أكثر</b> — المهلة النظامية 24 ساعة.</div></div>` : ""}
@@ -233,6 +280,15 @@ Object.assign(ACTIONS, {
       },
       (d) => (["CLEARED", "REPORTED"].includes(d.zatca.status) ? `${d.no}: ${ZATCA_BADGE[d.zatca.status][0]}` : `${d.no}: ${ZATCA_BADGE[d.zatca.status][0]}`),
     ),
+  zLink: (el) => {
+    const on = !!el.dataset.on;
+    confirmDialog(on ? "تفعيل الربط مع الهيئة" : "إيقاف الربط مع الهيئة", on ? "من الآن تُرسل كل فاتورة وإشعار دائن للهيئة: الضريبية تُعتمد قبل تسليمها، والمبسطة تُبلّغ خلال 24 ساعة، وتتعلّق فواتير المنشآت الناقصة البيانات. ما صدر قبل التفعيل يبقى «قبل الربط» ولا يُرسل. يُسجّل القرار باسمك في سجل التدقيق." : "ستُحفظ المستندات الجديدة «جاهزة» ولا تُرسل للهيئة. استخدمه فقط بقرار من المؤسسة.", () => {
+      const n = setZatcaLink(on, ME);
+      closeModal();
+      toast(on ? `تم تفعيل الربط — ${n} مستند صدر قبله بقي «قبل الربط»` : "تم إيقاف الربط");
+      render();
+    }, { danger: !on, yes: on ? "تفعيل الربط" : "إيقاف الربط" });
+  },
   zOffline: () => {
     S.settings.zatcaOffline = !S.settings.zatcaOffline;
     audit(ME, "ZATCA_SIMULATION", "Settings", "zatca", null, { offline: S.settings.zatcaOffline });

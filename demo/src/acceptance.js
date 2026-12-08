@@ -26,6 +26,7 @@ function runAcceptance() {
   try {
     seedState(); // بيانات نظيفة ثابتة حتى تكون النتائج قابلة للتكرار
     S.settings.vatRate = 15;
+    S.settings.whRule = false; // السيناريوهات القديمة تبيع من الرئيسي؛ قاعدة مستودع المبيعات لها مجموعتها (21)
     const owner = U("sulaiman"),
       fin = U("finance"),
       s1 = U("seller1"),
@@ -93,7 +94,7 @@ function runAcceptance() {
     check(G3, "المالية لا تدير المستخدمين", !can(fin, "users.manage") && !PERMS.FINANCE.includes("*"));
     const dual = S.products.find((p) => p.family === "برواز البرق");
     const e8 = expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: dual.id, count: 8 }], term: "CREDIT" }, s1));
-    check(G3, "صنف متاحه 5 في أ و10 في ب: بيع 8 من أ مرفوض مع اقتراح ب", !!e8 && e8.includes("مستودع ب"), e8 || "");
+    check(G3, "صنف متاحه 5 في أ و10 في ب: بيع 8 من أ مرفوض مع اقتراح ب", !!e8 && e8.includes(byId(S.warehouses, "w2").name), e8 || "");
 
     /* 4. السعر */
     // قواعد الأعمال: BR-007
@@ -341,6 +342,13 @@ function runAcceptance() {
     // قواعد الأعمال: BR-054
     const G19 = "19. الفوترة الإلكترونية: الاعتماد قبل التسليم، الإبلاغ، الإشعار الدائن";
     const zProj = (c) => S.projects.find((p) => p.customerId === c.id)?.id;
+    // BR-060: الربط غير مفعّل افتراضيًا — المستند يُحفظ «جاهزًا» بشكله الضريبي ولا يُرسل ولا يُعلَّق
+    const zNoAddr = S.customers.find((c) => c.type === "COMPANY" && addrMissing(c).length && zProj(c)) || cust;
+    const zOff = createSale({ customerId: zNoAddr.id, projectId: zProj(zNoAddr), wh: "w1", lines: [{ pid: frame.id, count: 1, price: 10000 }], term: "CREDIT", idemKey: "z-off" }, s1).invoice;
+    check(G19, "الربط غير مفعّل: الفاتورة «جاهزة» بشكلها الضريبي، تُطبع، ولا تُرسل حتى لو نقصت بيانات العميل", !zatcaLinked() && zOff.zatca.status === "READY" && !!zOff.form && canDeliver(zOff) && zatcaRetryAll() === 0 && zOff.zatca.status === "READY");
+    check(G19, "البائع والمالية لا يفعّلان الربط — المالك فقط", !!expectErr(() => setZatcaLink(true, fin)) && !!expectErr(() => setZatcaLink(true, s1)));
+    const zPre = setZatcaLink(true, owner);
+    check(G19, "تفعيل الربط: المستندات الجاهزة صدرت قبل الربط فتصبح «قبل الربط» ولا تُرسل بأثر رجعي", zatcaLinked() && zPre > 0 && zOff.zatca.status === "PRE" && !zatcaDocs().some(({ d }) => d.zatca?.status === "READY"));
     // صفحة الطباعة نفسها (كما يفتحها المستخدم) ترفض الضريبية غير المعتمدة
     const route_print_blocked = (inv) => {
       const r = ROUTES.find((x) => x.re.test("/print/invoice/" + inv.id));
@@ -425,6 +433,105 @@ function runAcceptance() {
     check(G20, "مسؤول العدد لا يضيف على العقود، ولا إضافة أكبر من المتاح", !!expectErr(() => addToRental(ar0.id, { pid: aProd.id, qty: 1, idemKey: "acc-add-x" }, yard)) && !!expectErr(() => addToRental(ar0.id, { pid: aProd.id, qty: 999999, idemKey: "acc-add-y" }, owner)));
     check(G20, "عهدة المشروع = مجموع ما بالموقع من كل البنود (لا قطعة تضيع بين الأصل والإضافات)", custodyRows(aCust.id, aProj).find((x) => x.pid === aProd.id).onSite >= ar0.lines.reduce((a, l) => a + l.delivered - l.returned, 0));
     docs.push(["عقد بإضافات", ar0.no]);
+
+    /* 21. المستودعات (CR-016) */
+    // قواعد الأعمال: BR-058
+    const G21 = "21. المستودعات: الرئيسي والمبيعات والصيانة والإهلاك";
+    S.settings.whRule = true;
+    const wSales = S.warehouses.find((w) => w.kind === "SALES"), wMaint = S.warehouses.find((w) => w.kind === "MAINT"), wScrap = S.warehouses.find((w) => w.kind === "SCRAP");
+    check(G21, "أربعة أنواع مستودعات موجودة", !!wSales && !!wMaint && !!wScrap && S.warehouses.some((w) => w.kind === "MAIN"));
+    const eW1 = expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: frame.id, count: 1, price: 10000 }], term: "CREDIT", idemKey: "acc-wh-1" }, s1));
+    check(G21, "البائع لا يبيع من المستودع الرئيسي", !!eW1 && eW1.includes("مستودع المبيعات"), eW1 || "");
+    const fs0 = bal(frame.id, wSales.id).AVAILABLE;
+    const wsOk = createSale({ customerId: cust.id, projectId: pA.id, wh: wSales.id, lines: [{ pid: frame.id, count: 1, price: 10000 }], term: "CREDIT", idemKey: "acc-wh-2" }, s1);
+    check(G21, "البائع يبيع من مستودع المبيعات المخصص له ويُخصم منه", !!wsOk.sale && bal(frame.id, wSales.id).AVAILABLE === fs0 - 1);
+    check(G21, "المالية تبيع من الرئيسي", !!createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: frame.id, count: 1, price: 10000 }], term: "CREDIT", idemKey: "acc-wh-3" }, fin).sale);
+    check(G21, "لا إيجار من مستودع المبيعات ولا صرف من الصيانة أو الإهلاك",
+      !!expectErr(() => createRental({ customerId: cust.id, projectId: pB.id, wh: wSales.id, basis: "DAILY", periods: 1, lines: [{ pid: mach.id, qty: 1, rate: 1000 }], idemKey: "acc-wh-4" }, s1)) &&
+      !!expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: wMaint.id, lines: [{ pid: frame.id, count: 1, price: 10000 }], term: "CREDIT", idemKey: "acc-wh-5" }, fin)) &&
+      !!expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: wScrap.id, lines: [{ pid: frame.id, count: 1, price: 10000 }], term: "CREDIT", idemKey: "acc-wh-6" }, owner)));
+    check(G21, "البائع يرى مستودع المبيعات المخصص له فقط عند البيع", userWarehouses(s1, "sale").every((w) => w.kind === "SALES") && userWarehouses(s1, "sale").length > 0 && userWarehouses(s1, "rental").every((w) => w.kind === "MAIN"));
+    const tb0 = trialBalance(Date.now() - 400 * DAY, Date.now() + DAY);
+    const all0 = balAll(frame.id).AVAILABLE + balAll(frame.id).MAINTENANCE;
+    const tr = transferStock({ pid: frame.id, fromWh: "w1", toWh: wMaint.id, qty: 2, notes: "فحص", idemKey: "acc-wh-tr" }, yard).transfer;
+    check(G21, "تحويل للصيانة: يخرج من الرئيسي ويدخل «تحت الصيانة» في مستودع الصيانة، والإجمالي ثابت", bal(frame.id, wMaint.id).MAINTENANCE >= 2 && balAll(frame.id).AVAILABLE + balAll(frame.id).MAINTENANCE === all0 && /^TR-/.test(tr.no));
+    check(G21, "التحويل لا يُنشئ قيدًا محاسبيًا", JSON.stringify(trialBalance(Date.now() - 400 * DAY, Date.now() + DAY)) === JSON.stringify(tb0));
+    check(G21, "تكرار التحويل لا يكرر الأثر، ولا تحويل أكبر من الرصيد، والبائع لا يحوّل",
+      transferStock({ pid: frame.id, fromWh: "w1", toWh: wMaint.id, qty: 2, idemKey: "acc-wh-tr" }, yard).duplicate &&
+      !!expectErr(() => transferStock({ pid: frame.id, fromWh: "w1", toWh: wMaint.id, qty: 99999, idemKey: "acc-wh-tr2" }, yard)) &&
+      !!expectErr(() => transferStock({ pid: frame.id, fromWh: "w1", toWh: wSales.id, qty: 1, idemKey: "acc-wh-tr3" }, s1)));
+    const nw = saveWarehouse({ name: "مستودع مبيعات ينبع", kind: "SALES", access: [s2.id] }, fin);
+    check(G21, "المالية تنشئ مستودعًا وتخصصه، والبائع لا ينشئ", !!byId(S.warehouses, nw.id) && userWarehouses(s2, "sale").some((w) => w.id === nw.id) && !userWarehouses(s1, "sale").some((w) => w.id === nw.id) && !!expectErr(() => saveWarehouse({ name: "س", kind: "MAIN" }, s1)));
+    check(G21, "لا يُوقف مستودع فيه رصيد", !!expectErr(() => saveWarehouse({ ...wSales, active: false }, fin)));
+    S.settings.whRule = false;
+
+    /* 22. كرت العميل حسب المشروع والفوترة الشهرية (CR-016) */
+    // قواعد الأعمال: BR-059
+    const G22 = "22. كرت العميل: تعديل المالية، الإيجار المستحق من الكشف، المعدات من رصيد الكرت، الفوترة الشهرية";
+    const kc = S.customers[2];
+    const kOld = kc.name;
+    check(G22, "البائع لا يعدّل كرت العميل", !!expectErr(() => updateCustomer(kc.id, { ...kc, name: "اسم جديد" }, s1)));
+    updateCustomer(kc.id, { ...kc, name: kOld + " (معدّل)", creditLimit: 500000 }, fin);
+    const kAud = S.audit.filter((a) => a.action === "CUSTOMER_UPDATE" && a.entityId === kc.id).pop();
+    check(G22, "المالية تعدّل الكرت ويُسجّل قبل/بعد باسمها", kc.name === kOld + " (معدّل)" && kc.creditLimit === 500000 && kAud?.userId === fin.id && kAud.before.name === kOld);
+    check(G22, "لا تعديل يكرر رقم تعريف عميل آخر", !!expectErr(() => updateCustomer(kc.id, { ...kc, type: kc.type, cr: S.customers.find((x) => x.id !== kc.id && x.cr)?.cr, nationalId: S.customers.find((x) => x.id !== kc.id && x.nationalId)?.nationalId }, fin)));
+    const kp = S.projects.find((p) => p.customerId === kc.id);
+    updateProject(kp.id, { name: kp.name, location: "حي قباء", contact: "مسؤول الموقع", contactMobile: "0551112222" }, fin);
+    check(G22, "المالية تعدّل بيانات المشروع (الموقع ومسؤول الموقع)", kp.location === "حي قباء" && kp.contactMobile === "0551112222" && !!expectErr(() => updateProject(kp.id, { name: kp.name }, s2)));
+    const kPieces = S.customers.every((c) => cardPieces(c.id) === customerSummary(c.id).onSite && S.projects.filter((p) => p.customerId === c.id).every((p) => cardPieces(c.id, p.id) === customerSummary(c.id, p.id).onSite));
+    check(G22, "المعدات لدى العميل = رصيد القطع في كشف الحساب (لكل عميل ولكل مشروع)", okPieces);
+    const kDue = S.customers.every((c) => rentDueFromStatement(c.id) === S.invoices.filter((i) => i.customerId === c.id && i.kind === "RENTAL" && i.status !== "CANCELLED").reduce((a, i) => a + invRemaining(i), 0));
+    check(G22, "الإيجار المستحق = المتبقي على فواتير الإيجار في الكشف", kDue && customerSummary(cust.id).balance >= rentDueFromStatement(cust.id));
+    const abAt = Date.now();
+    const abUntil = monthStartDay(abAt);
+    const abDue = S.rentals.filter((r) => !["CANCELLED", "CLOSED"].includes(r.status) && rentalUnbilled(r, abUntil).gross > 0).length;
+    S.autoBill = null;
+    const ab1 = maybeAutoBill(fin, abAt);
+    check(G22, "الفوترة الشهرية: فاتورة لكل عقد فيه أيام غير مفوترة قبل بداية الشهر، وكلها تظهر في كشف الحساب", ab1.length === abDue && ab1.every((i) => i.kind === "RENTAL" && statementRows(i.customerId).some((r) => r.no === i.no)), `${ab1.length}/${abDue}`);
+    check(G22, "لا تتكرر في نفس الشهر ولا تُفوتر يومًا مرتين، والبائع لا يشغّلها", maybeAutoBill(fin, abAt).length === 0 && autoBillRentals(fin, abAt).length === 0 && maybeAutoBill(s1, abAt).length === 0);
+
+    /* 23. القائمة السوداء بطلب من البائع (CR-016) */
+    // قواعد الأعمال: BR-056
+    const G23 = "23. القائمة السوداء: البائع يطلب، والمالية أو المالك يقرر";
+    const bc = S.customers.find((c) => !blacklistState(c.id) && !(S.blRequests || []).some((r) => r.customerId === c.id && r.status === "PENDING") && S.projects.some((p) => p.customerId === c.id));
+    const bProj = S.projects.find((p) => p.customerId === bc.id).id;
+    check(G23, "البائع لا يحظر مباشرة", !!expectErr(() => setBlacklist({ customerId: bc.id, scope: "CREDIT", reason: "تعثر" }, s1)));
+    const bReq = requestBlacklist({ customerId: bc.id, scope: "CREDIT", reason: "شيك مرتجع" }, s1);
+    check(G23, "طلب البائع لا يحظر قبل القرار، ولا يتكرر طلب معلّق لنفس العميل", !blacklistState(bc.id) && bReq.status === "PENDING" && !!expectErr(() => requestBlacklist({ customerId: bc.id, reason: "مكرر" }, s2)));
+    check(G23, "البائع لا يقرر", !!expectErr(() => decideBlacklistRequest(bReq.id, "APPROVED", "", s1)));
+    decideBlacklistRequest(bReq.id, "APPROVED", "بعد مراجعة الكشف", fin);
+    check(G23, "اعتماد المالية يحظر الآجل ويُسجّل الطلب والقرار", blacklistState(bc.id)?.scope === "CREDIT" && S.audit.some((a) => a.action === "BLACKLIST_REQUEST_APPROVED" && a.entityId === bc.id && a.userId === fin.id));
+    check(G23, "المحظور للآجل: الآجل مرفوض والنقدي مسموح", !!expectErr(() => createSale({ customerId: bc.id, projectId: bProj, wh: "w1", lines: [{ pid: frame.id, count: 1, price: 10000 }], term: "CREDIT", idemKey: "bl-1" }, fin)) && !!createSale({ customerId: bc.id, projectId: bProj, wh: "w1", lines: [{ pid: frame.id, count: 1, price: 10000 }], term: "CASH", accountId: "a-cash", method: "CASH", idemKey: "bl-2" }, fin).sale);
+    setBlacklist({ customerId: bc.id, reason: "سدّد" }, owner);
+    check(G23, "المالك يرفع الحظر بسبب مسجّل", !blacklistState(bc.id));
+
+    /* 24. سند القبض من المندوب (CR-016) */
+    // قواعد الأعمال: BR-057
+    const G24 = "24. سند القبض: المندوب يعبّئه، والمالية تؤكد قبل دخوله الصندوق أو البنك";
+    const rvInv = S.invoices.find((i) => i.sellerId === s1.id && i.status !== "CANCELLED" && invRemaining(i) >= 30000 && !S.payments.some((p) => p.status === "PENDING" && p.allocations.some((a) => a.invoiceId === i.id)));
+    const bank1 = accountBalance("a-rajhi"), rem1 = invRemaining(rvInv);
+    const rq = submitReceipt({ customerId: rvInv.customerId, projectId: rvInv.projectId, allocations: [{ invoiceId: rvInv.id, amount: 30000 }], method: "TRANSFER", accountId: "a-rajhi", ref: "TRX-1", purpose: "INV", idemKey: "acc-rq-1" }, s1);
+    check(G24, "سند المندوب «بانتظار المالية» برقم طلب RQ ولا يغيّر البنك ولا الفاتورة", rq.status === "PENDING" && /^RQ-/.test(rq.no) && accountBalance("a-rajhi") === bank1 && invRemaining(rvInv) === rem1);
+    check(G24, "طريقة الدفع تطابق الحساب: النقد للصندوق والحوالة/الشيك/مدى للبنك", !!expectErr(() => submitReceipt({ customerId: rvInv.customerId, allocations: [{ invoiceId: rvInv.id, amount: 100 }], method: "CASH", accountId: "a-rajhi", idemKey: "acc-rq-x" }, s1)) && !!expectErr(() => submitReceipt({ customerId: rvInv.customerId, allocations: [{ invoiceId: rvInv.id, amount: 100 }], method: "TRANSFER", accountId: "a-cash", idemKey: "acc-rq-y" }, s1)));
+    check(G24, "لا يتجاوز مجموع السندات المعلّقة المتبقي على الفاتورة", !!expectErr(() => submitReceipt({ customerId: rvInv.customerId, allocations: [{ invoiceId: rvInv.id, amount: rem1 - 30000 + 1 }], method: "TRANSFER", accountId: "a-rajhi", idemKey: "acc-rq-z" }, s1)));
+    check(G24, "البائع لا يؤكد السند", !!expectErr(() => confirmReceipt(rq.id, s1)));
+    updateReceipt(rq.id, { allocations: [{ invoiceId: rvInv.id, amount: 25000 }], method: "TRANSFER", accountId: "a-rajhi", ref: "TRX-1", purpose: "INV", notes: "تصحيح المبلغ" }, s1);
+    check(G24, "المندوب يعدّل سنده المعلّق من داخل السند", rq.amount === 25000 && rq.status === "PENDING");
+    confirmReceipt(rq.id, fin);
+    check(G24, "تأكيد المالية: رقم سند قبض RV ويدخل البنك ويخصم من الفاتورة", rq.status === "POSTED" && /^RV-/.test(rq.no) && rq.reqNo?.startsWith("RQ-") && accountBalance("a-rajhi") === bank1 + 25000 && invRemaining(rvInv) === rem1 - 25000);
+    check(G24, "المرحّل: المالية تعدّل الملاحظات فقط، والمندوب لا يعدّل", !!expectErr(() => updateReceipt(rq.id, { notes: "x" }, s1)) && updateReceipt(rq.id, { notes: "مطابق لكشف البنك" }, fin) && rq.notes === "مطابق لكشف البنك" && rq.amount === 25000);
+    const rq2 = submitReceipt({ customerId: rvInv.customerId, allocations: [{ invoiceId: rvInv.id, amount: 1000 }], method: "CASH", accountId: "a-cash", purpose: "INV", idemKey: "acc-rq-2" }, s1);
+    const cash2 = accountBalance("a-cash");
+    rejectReceipt(rq2.id, "لم يصل المبلغ", fin);
+    check(G24, "رفض السند بسبب: لا أثر مالي", rq2.status === "REJECTED" && accountBalance("a-cash") === cash2 && !payLive(rq2));
+    const rentInv = S.invoices.filter((i) => i.kind === "RENTAL" && i.status !== "CANCELLED" && invRemaining(i) > 0);
+    if (rentInv.length) {
+      const rc = rentInv[0].customerId;
+      const avail = rentInv.filter((i) => i.customerId === rc).reduce((a, i) => a + invRemaining(i), 0);
+      const al = rentAllocations(rc, null, Math.min(avail, 5000));
+      check(G24, "«دفعة من الإيجارات» توزَّع على فواتير الإيجار الأقدم أولًا ولا تتجاوز المستحق", al.reduce((a, x) => a + x.amount, 0) === Math.min(avail, 5000) && al.every((x) => byId(S.invoices, x.invoiceId).kind === "RENTAL") && !!expectErr(() => rentAllocations(rc, null, avail + 1)));
+    }
+    check(G24, "تفقيط المبلغ آليًا", tafqeet(12550).includes("مائة") && tafqeet(12550).includes("خمسة وعشرون"), tafqeet(12550));
 
     /* 14. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045

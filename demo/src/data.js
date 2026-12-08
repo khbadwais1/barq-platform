@@ -27,6 +27,10 @@ const SETTINGS_DEFAULT = {
   dueSoonDays: 3,
   /** نسخة العرض: محاكاة انقطاع الهيئة (CR-013) */
   zatcaOffline: false,
+  /** CR-016: الربط مع الهيئة جاهز لكنه غير مفعّل في الفترة الحالية (قرار العميل 2026-12-08) */
+  zatcaLinked: false,
+  /** CR-016: الفوترة الشهرية الآلية للإيجارات */
+  autoBill: true,
 };
 
 const USERS = [
@@ -46,9 +50,14 @@ const REPS = [
   { id: "r6", code: "REP-06", name: "المندوب 6", mobile: "0551234006", userId: null, followers: ["u-s2", "u-fin"] },
 ];
 
+/** CR-016: أنواع المستودعات — الرئيسي (إيجار وبيع)، المبيعات (لموظفي البيع)، الصيانة، الإهلاك (لا يُصرف منهما) */
+const WH_KIND = { MAIN: "رئيسي", SALES: "مبيعات", MAINT: "صيانة", SCRAP: "إهلاك" };
 const WAREHOUSES = [
-  { id: "w1", name: "مستودع أ - المدينة" },
-  { id: "w2", name: "مستودع ب - الحناكية" },
+  { id: "w1", name: "المستودع الرئيسي - المدينة", kind: "MAIN", active: true, access: [] },
+  { id: "w2", name: "المستودع الرئيسي ب - الحناكية", kind: "MAIN", active: true, access: [] },
+  { id: "w3", name: "مستودع المبيعات", kind: "SALES", active: true, access: ["u-s1", "u-s2"] },
+  { id: "w4", name: "مستودع الصيانة", kind: "MAINT", active: true, access: [] },
+  { id: "w5", name: "مستودع الإهلاك", kind: "SCRAP", active: true, access: [] },
 ];
 
 const ACCOUNTS = [

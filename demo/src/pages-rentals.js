@@ -3,6 +3,7 @@
 
 function rentState(query) {
   if (!UI.rent) UI.rent = { lines: [], wh: "w1", basis: "MONTHLY", periods: 1, mode: "FIXED", discount: 0, deposit: 0, start: isoDay(Date.now()), repId: null, notes: "", q: "", cat: "all", key: newKey("rent") };
+  { const ws = userWarehouses(ME, "rental"); if (ws.length && !ws.some((w) => w.id === UI.rent.wh)) UI.rent.wh = ws[0].id; }
   if (query.customer && UI.rent._qc !== query.customer) {
     UI.rent._qc = query.customer;
     UI.rent.customerId = query.customer;
@@ -15,41 +16,62 @@ route("/rentals/new", ["rentals.create"], (_, query) => {
   const lines = R.lines.map((l) => ({ ...l, rate: l.rate ?? rateFor(byId(S.products, l.pid), R.basis) }));
   const est = rentalEstimate(lines, Math.max(1, R.periods), R.discount, S.settings.vatRate);
   const days = R.periods * BASIS_DAYS[R.basis];
-  const q = normText(R.q);
-  const prods = S.products.filter((p) => p.status === "ACTIVE" && (R.cat === "all" || p.cat === R.cat) && (!q || normText(p.name + " " + p.sku).includes(q)));
-  return `${pageHead("إيجار جديد", "عقد بمعدات متعددة — اختر أساس التسعير والمدة؛ يُعرض المبلغ قبل الاعتماد", `<button class="btn" data-act="rentReset">${ic("refresh")}بدء من جديد</button>`)}
-  <div class="pos"><div class="col" style="gap:14px">
-    ${customerPicker(R, "rent")}
-    <div class="card card-b"><div class="form-grid">
-      <div class="field"><label>أساس التسعير</label><div class="seg">${["DAILY", "WEEKLY", "MONTHLY"].map((k) => `<button class="${R.basis === k ? "on" : ""}" data-act="rentBasis" data-k="${k}">${BASIS_LABEL[k]}</button>`).join("")}</div><span class="hint">الأسبوع = 7 أيام، الشهر = 30 يومًا. ما زاد عن المدة يُحسب بالقطعة × اليوم.</span></div>
-      <div class="field"><label>المدة (${BASIS_UNIT[R.basis]})</label><div class="qty" style="width:max-content"><button data-act="rentPer" data-d="-1">−</button><input id="rper" value="${R.periods}" data-act-input="rentPerIn"><button data-act="rentPer" data-d="1">+</button></div><span class="hint">= ${days} يوم · ينتهي ${fmtDate(parseDay(R.start) + days * DAY)}</span></div>
-      <div class="field"><label>نمط الفوترة</label><div class="seg"><button class="${R.mode === "FIXED" ? "on" : ""}" data-act="rentMode" data-k="FIXED">مدة محددة (فاتورة عند العقد)</button><button class="${R.mode === "OPEN" ? "on" : ""}" data-act="rentMode" data-k="OPEN">مفتوح (فوترة دورية)</button></div></div>
-      <div class="field"><label>تاريخ البداية</label><input type="date" class="input" value="${R.start}" data-act-change="rentStart"></div>
-      <div class="field"><label>المستودع</label><select class="select" data-act-change="rentWh">${S.warehouses.map((w) => `<option value="${w.id}" ${R.wh === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></div>
-      <div class="field"><label>المندوب</label><select class="select" data-act-change="rentRep"><option value="">مندوب العميل الافتراضي</option>${S.reps.map((r) => `<option value="${r.id}" ${R.repId === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
-      <div class="field"><label>التأمين المطلوب (ر.س)</label><input class="input" id="rdep" value="${R.deposit ? (R.deposit / 100).toFixed(2) : ""}" data-act-input="rentDep" placeholder="0.00" inputmode="decimal"><span class="hint">التأمين منفصل عن الإيراد ويُرد أو يُحسم عند الانتهاء</span></div>
-      <div class="field"><label>ملاحظات</label><input class="input" id="rnotes" value="${esc(R.notes)}" data-act-input="rentNotes"></div>
-    </div></div>
-    <div class="card card-b"><div class="row wrap" style="margin-bottom:10px"><div class="search" style="max-width:280px;flex:1"><input class="input" id="rq" placeholder="ابحث عن صنف…" value="${esc(R.q)}" data-act-input="rentQ">${ic("search")}</div></div>
-      <div class="cats" style="margin-bottom:12px">${[["all", "الكل"], ...S.categories.map((c) => [c.id, c.name])].map(([k, l]) => `<button class="${R.cat === k ? "on" : ""}" data-act="rentCat" data-k="${k}">${l}</button>`).join("")}</div>
-      <div class="sizes" style="padding:0">${prods
-        .map((p) => {
-          const av = bal(p.id, R.wh).AVAILABLE;
-          const n = R.lines.find((l) => l.pid === p.id)?.qty;
-          return `<div class="size ${n ? "in" : ""}" data-act="rentAdd" data-p="${p.id}">${n ? `<span class="q">${n}</span>` : ""}<div class="s small">${esc(p.name)}</div><div class="p">${money(rateFor(p, R.basis))} / ${BASIS_UNIT[R.basis]}</div><div class="st ${av === 0 ? "out" : av <= p.min ? "low" : ""}">متاح ${nf0.format(av)}</div></div>`;
-        })
-        .join("")}</div></div>
-  </div>
-  <div class="card pos-summary"><div class="card-h"><h3>ملخص العقد</h3><span class="chip">${BASIS_LABEL[R.basis]} · ${R.periods} ${BASIS_UNIT[R.basis]}</span></div><div class="card-b">
-    ${lines.length ? lines.map((l, i) => { const p = byId(S.products, l.pid); const av = bal(p.id, R.wh).AVAILABLE; return `<div class="cart-line"><div class="col" style="gap:2px"><b class="small">${esc(p.name)}</b><span class="xs muted row" style="gap:4px">السعر/${BASIS_UNIT[R.basis]} <input class="input" style="width:78px;height:28px" id="rrate-${i}" value="${(l.rate / 100).toFixed(2)}" inputmode="decimal" data-act-input="rentRate" data-i="${i}" title="صفر للأصناف المرافقة المجانية"> × ${R.periods}${l.qty > av ? ` · <span style="color:var(--red)">يتجاوز المتاح (${av})</span>` : ""}</span><span class="qty" style="margin-top:4px"><button data-act="rentQty" data-i="${i}" data-d="-10">−10</button><button data-act="rentQty" data-i="${i}" data-d="-1">−</button><input id="rqty-${i}" value="${l.qty}" data-act-input="rentQtyIn" data-i="${i}"><button data-act="rentQty" data-i="${i}" data-d="1">+</button><button data-act="rentQty" data-i="${i}" data-d="10">+10</button></span></div><div class="col" style="align-items:flex-end"><b>${money(est.lineTotals[i])}</b><button class="btn sm ghost danger" data-act="rentDel" data-i="${i}">${ic("x")}</button></div></div>`; }).join("") : emptyBox("أضف المعدات من القائمة", "key")}
-    <div class="sum-row" style="margin-top:8px"><span class="muted">الإجمالي (${R.periods} ${BASIS_UNIT[R.basis]})</span><span>${money(est.gross)}</span></div>
+  const rate = S.settings.vatRate;
+  const U = BASIS_UNIT[R.basis];
+  const rows = lines
+    .map((l, i) => {
+      const p = byId(S.products, l.pid);
+      const av = bal(p.id, R.wh).AVAILABLE;
+      const lt = est.lineTotals[i];
+      return `<tr>
+        <td class="num">${p.sku}</td>
+        <td><b class="small">${esc(p.name)}</b>${l.qty > av ? `<div class="xs" style="color:var(--red)">يتجاوز المتاح (${av})</div>` : ""}</td>
+        <td class="small">${esc(p.unit || "قطعة")}</td>
+        <td><input class="input cell" id="rqty-${i}" value="${l.qty}" inputmode="numeric" data-act-input="rentQtyIn" data-i="${i}"></td>
+        <td><input class="input cell" id="rrate-${i}" value="${(l.rate / 100).toFixed(2)}" inputmode="decimal" data-act-input="rentRate" data-i="${i}" title="صفر للأصناف المرافقة المجانية"></td>
+        <td class="num">${R.periods} ${U}</td>
+        <td class="num">${money(lt)}</td>
+        <td class="num small">${rate}%</td>
+        <td class="num">${money(vatOf(lt, rate))}</td>
+        <td class="num"><b>${money(lt + vatOf(lt, rate))}</b></td>
+        <td><button class="btn sm ghost danger" data-act="rentDel" data-i="${i}" title="حذف السطر">${ic("x")}</button></td></tr>`;
+    })
+    .join("");
+  return `${pageHead("عقد إيجار — مباشر", "عبّئ رأس العقد ثم اكتب كود الصنف في الجدول", `<button class="btn" data-act="rentReset">${ic("refresh")}بدء من جديد</button>`)}
+  <div class="win"><div class="win-head">
+    <div class="win-colm">
+      ${winF("تاريخ البداية", `<input type="date" class="input" value="${R.start}" data-act-change="rentStart">`)}
+      ${winF("رقم العقد", winRO('<span class="num">AUTO</span>'))}
+      ${winF("المستودع", `<select class="select" data-act-change="rentWh">${whOptions(R.wh, "rental")}</select>`)}
+      ${winF("نوع الحركة", winRO("تأجير"))}
+      ${winF("العميل *", custCompact(R, "rent"))}
+      ${winF("الموقع / المشروع *", projField(R, "rent"))}
+    </div>
+    <div class="win-colm">
+      ${winF("أساس التسعير", `<select class="select" data-act-change="rentBasisSel">${["DAILY", "WEEKLY", "MONTHLY"].map((k) => `<option value="${k}" ${R.basis === k ? "selected" : ""}>${BASIS_LABEL[k]}</option>`).join("")}</select>`)}
+      ${winF(`المدة (${U})`, `<div class="row" style="gap:8px"><input class="input" style="width:90px" id="rper" value="${R.periods}" inputmode="numeric" data-act-input="rentPerIn"><span class="small muted">= ${days} يوم · ينتهي ${fmtDate(parseDay(R.start) + days * DAY)}</span></div>`)}
+      ${winF("نمط الفوترة", `<select class="select" data-act-change="rentModeSel"><option value="FIXED" ${R.mode === "FIXED" ? "selected" : ""}>مدة محددة — فاتورة عند العقد</option><option value="OPEN" ${R.mode === "OPEN" ? "selected" : ""}>مفتوح — يُحسب من كشف الحساب</option></select>`)}
+      ${winF("نوع السعر", winRO("السعر غير شامل الضريبة"))}
+      ${winF("التأمين (ر.س)", `<input class="input" id="rdep" value="${R.deposit ? (R.deposit / 100).toFixed(2) : ""}" data-act-input="rentDep" placeholder="0.00" inputmode="decimal">`)}
+      ${winF("المندوب", `<select class="select" data-act-change="rentRep"><option value="">مندوب العميل الافتراضي</option>${S.reps.map((r) => `<option value="${r.id}" ${R.repId === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>`)}
+      ${winF("ملاحظات", `<input class="input" id="rnotes" value="${esc(R.notes)}" data-act-input="rentNotes" placeholder="اختياري">`)}
+    </div>
+  </div>${custAlerts(R)}</div>
+  <div class="win" style="margin-top:14px"><div class="win-tw"><table class="win-t"><thead>
+    <tr><th rowspan="2">كود الصنف</th><th rowspan="2">اسم الصنف</th><th rowspan="2">وحدة القياس</th><th rowspan="2">عدد القطع</th><th rowspan="2">السعر / ${U}</th><th rowspan="2">المدة</th><th rowspan="2">صافي المبلغ</th><th colspan="2">ضريبة القيمة المضافة</th><th rowspan="2">الإجمالي</th><th rowspan="2"></th></tr>
+    <tr><th>المعدل</th><th>القيمة</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="11" class="faint small" style="text-align:center;padding:14px">اكتب كود الصنف أو اسمه في الخانة تحت الجدول</td></tr>`}</tbody>
+    <tfoot><tr><td colspan="3">${lines.length} سطر</td><td class="num">${nf0.format(lines.reduce((a, l) => a + l.qty, 0))}</td><td colspan="2"></td><td class="num">${money(est.gross)}</td><td></td><td class="num">${money(vatOf(est.gross, rate))}</td><td class="num">${money(est.gross + vatOf(est.gross, rate))}</td><td></td></tr></tfoot>
+  </table></div><div class="win-entry"><label class="small bold">إضافة صنف</label>${codeEntry(R, "rent", (p) => rateFor(p, R.basis))}</div></div>
+  <div class="win-foot"><div class="card pos-summary win-sum"><div class="card-b">
+    <div class="sum-row"><span class="muted">الإجمالي (${R.periods} ${U})</span><span>${money(est.gross)}</span></div>
     <div class="sum-row"><span class="muted">خصم</span><input class="input" style="width:110px;height:30px" id="rdisc" value="${R.discount ? (R.discount / 100).toFixed(2) : ""}" placeholder="0.00" data-act-input="rentDisc"></div>
-    <div class="sum-row"><span class="muted">الوعاء الضريبي</span><span>${money(est.taxable)}</span></div>
-    <div class="sum-row"><span class="muted">ضريبة ${S.settings.vatRate}%</span><span>${money(est.vat)}</span></div>
+    <div class="sum-row"><span class="muted">صافي المبلغ (الوعاء الضريبي)</span><span>${money(est.taxable)}</span></div>
+    <div class="sum-row"><span class="muted">ضريبة ${rate}%</span><span>${money(est.vat)}</span></div>
     <div class="sum-row total"><span>قيمة العقد</span><span>${sar(est.total)}</span></div>
     ${R.deposit ? `<div class="sum-row"><span class="muted">+ تأمين مسترد (ليس إيرادًا)</span><span>${money(R.deposit)}</span></div>` : ""}
-    <div class="alert info" style="margin-top:10px">${ic("info")}<div>${R.mode === "FIXED" ? "تصدر فاتورة بقيمة العقد عند الاعتماد. لو بقيت المعدات بعد انتهاء المدة تُفوتر الأيام الزائدة لكل قطعة." : "لا تصدر فاتورة الآن. تُحسب الأجرة يوميًا بالقطعة الموجودة فعليًا بالموقع، وتتوقف أجرة كل قطعة من يوم ردها، وتُفوتر دوريًا."} تُحجز الكميات الآن وتنتقل إلى «مؤجر» عند التسليم.</div></div>
-    <button class="btn primary lg" style="width:100%;margin-top:12px" data-act="rentConfirm" data-label="اعتماد العقد">${ic("check")}اعتماد العقد</button>
+    <div class="alert info" style="margin-top:10px">${ic("info")}<div>${R.mode === "FIXED" ? "تصدر فاتورة بقيمة العقد عند الاعتماد. لو بقيت المعدات بعد المدة تُحسب الأيام الزائدة لكل قطعة." : "لا تصدر فاتورة الآن. الأجرة تُحسب يوميًا بالقطعة الموجودة بالموقع وتظهر في كشف الحساب."} تُحجز الكميات الآن وتنتقل إلى «مؤجر» عند التسليم.</div></div>
+    <button class="btn primary lg" style="width:100%;margin-top:12px" data-act="rentConfirm" data-label="تفعيل العملية">${ic("check")}تفعيل العملية</button>
   </div></div></div>`;
 });
 Object.assign(ACTIONS, {
@@ -82,8 +104,18 @@ Object.assign(ACTIONS, {
     const l = UI.rent.lines.find((x) => x.pid === el.dataset.p);
     if (l) l.qty += 1;
     else UI.rent.lines.push({ pid: el.dataset.p, qty: 1 });
+    UI.rent.code = "";
+    render();
+    const f = document.getElementById("rqty-" + UI.rent.lines.findIndex((x) => x.pid === el.dataset.p));
+    if (f && f.select) (f.focus(), f.select());
+  },
+  rentCode: (el) => ((UI.rent.code = el.value), render()),
+  rentBasisSel: (el) => {
+    UI.rent.basis = el.value;
+    UI.rent.lines.forEach((l) => (l.rate = undefined));
     render();
   },
+  rentModeSel: (el) => ((UI.rent.mode = el.value), render()),
   rentQty: (el) => {
     const l = UI.rent.lines[+el.dataset.i];
     l.qty = Math.max(1, l.qty + +el.dataset.d);
@@ -118,7 +150,7 @@ route("/rentals", [], (_, query) => {
   if (query.f === "unsettled") rows = rows.filter((r) => rentalStatusCalc(r) === "RETURNED" && (S.invoices.filter((i) => i.refId === r.id).some((i) => invRemaining(i) > 0) || depositHeld(r.id) > 0));
   const onSite = (r) => r.lines.reduce((a, l) => a + l.delivered - l.returned, 0);
   const toDeliver = S.rentals.filter((r) => canSeeRental(u, r) && r.lines.some((l) => l.delivered < l.qty) && rentalStatusCalc(r) !== "RETURNED");
-  return `${pageHead(u.role === "WAREHOUSE" ? "التسليم والمرتجعات" : u.role === "SELLER" ? "إيجاراتي" : "الإيجارات", query.f ? `فلتر: ${{ active: "نشطة بالمواقع", late: "تجاوزت مدتها", unsettled: "غير مسوّاة" }[query.f]} · <a class="link" href="#/rentals">إزالة الفلتر</a>` : `${rows.length} عقد`, can(u, "rentals.create") ? `<a class="btn primary" href="#/rentals/new">${ic("plus")}إيجار جديد</a>` : "")}
+  return `${pageHead(u.role === "WAREHOUSE" ? "التسليم والمرتجعات" : u.role === "SELLER" ? "إيجاراتي" : "الإيجارات", query.f ? `فلتر: ${{ active: "نشطة بالمواقع", late: "تجاوزت مدتها", unsettled: "غير مسوّاة" }[query.f]} · <a class="link" href="#/rentals">إزالة الفلتر</a>` : `${rows.length} عقد`, `${CARD_EDITORS.includes(u.role) ? `<button class="btn" data-act="autoBillNow" title="آخر تنفيذ: ${esc(S.autoBill?.month || "—")}">${ic("file")}الفوترة الشهرية</button>` : ""}${can(u, "rentals.create") ? `<a class="btn primary" href="#/rentals/new">${ic("plus")}إيجار جديد</a>` : ""}`)}
   ${toDeliver.length && can(u, "rentals.deliver") ? `<div class="alert info" style="margin-bottom:14px">${ic("truck")}<div><b>${toDeliver.length} عقد ينتظر التسليم</b>: ${toDeliver.slice(0, 4).map((r) => `<a class="link" href="#/rentals/${r.id}">${r.no}</a>`).join(" · ")}</div></div>` : ""}
   ${table(
     "rentals",
@@ -201,7 +233,7 @@ function deliverModal(r) {
   const st = (UI.dl ||= { r: r.id, qty: r.lines.map((l) => l.qty - l.delivered), driver: "", receiver: "", key: newKey("dl") });
   return `<div class="alert info" style="margin-bottom:12px">${ic("truck")}<div>يُنشأ سند استلام مواد مصنّف «تأجير» مرتبط بالعقد، وتنتقل الكميات من «محجوز» إلى «مؤجر» وتدخل عهدة مشروع <b>${esc(projName(r.projectId))}</b>.</div></div>
   <table class="tbl"><thead><tr><th>الصنف</th><th>المتبقي للتسليم</th><th>الكمية المسلمة الآن</th></tr></thead><tbody>${r.lines.map((l, i) => `<tr><td>${esc(l.name)}</td><td>${int(l.qty - l.delivered)}</td><td><input class="input" style="width:100px;height:32px" id="dlq-${i}" value="${st.qty[i]}" data-act-input="dlQty" data-i="${i}"></td></tr>`).join("")}</tbody></table>
-  <div class="form-grid" style="margin-top:12px"><div class="field"><label>اسم السائق</label><input class="input" id="dldrv" value="${esc(st.driver)}" data-act-input="dlDriver"></div><div class="field"><label>المستلم بالموقع</label><input class="input" id="dlrcv" value="${esc(st.receiver)}" data-act-input="dlRcv"></div><div class="field"><label>أجرة النقل (ر.س، قبل الضريبة)</label><input class="input" id="dltr" value="${st.transport ? (st.transport / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="dlTr"><span class="hint">تصدر بها فاتورة «نقل» مستقلة وتظهر بندًا في كشف الحساب</span></div></div>`;
+  <div class="form-grid" style="margin-top:12px"><div class="field"><label>اسم السائق</label><input class="input" id="dldrv" value="${esc(st.driver)}" data-act-input="dlDriver"></div><div class="field"><label>المستلم بالموقع</label><input class="input" id="dlrcv" value="${esc(st.receiver)}" data-act-input="dlRcv"></div><div class="field full"><label>ملاحظات السند</label><input class="input" id="dlnotes" value="${esc(st.notes || "")}" data-act-input="dlNotes" placeholder="اختياري — تظهر على سند الاستلام المطبوع"></div><div class="field"><label>أجرة النقل (ر.س، قبل الضريبة)</label><input class="input" id="dltr" value="${st.transport ? (st.transport / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="dlTr"><span class="hint">تصدر بها فاتورة «نقل» مستقلة وتظهر بندًا في كشف الحساب</span></div></div>`;
 }
 function returnModal(r) {
   const st = (UI.rn ||= { r: r.id, rows: r.lines.map((l, i) => ({ idx: i, good: 0, maint: 0, damaged: 0, lost: 0 })), fee: 0, driver: "", gate: "", key: newKey("rn"), totals: {}, suggested: null });
@@ -225,7 +257,7 @@ function returnModal(r) {
       return `<tr><td>${esc(l.name)}${l.addition ? ` <span class="badge b-blue">إضافة</span>` : ""}</td><td><b>${int(onSite)}</b></td><td>${inp("good")}</td><td>${inp("maint")}</td><td>${inp("damaged")}</td><td>${inp("lost")}</td></tr>`;
     })
     .join("")}</tbody></table></div>
-  <div class="form-grid" style="margin-top:12px"><div class="field"><label>مبلغ الصيانة/التعويض (قبل الضريبة)</label><input class="input" id="rnfee" value="${st.fee ? (st.fee / 100).toFixed(2) : ""}" placeholder="0.00" data-act-input="rnFee"><span class="hint">يصدر به فاتورة رسوم مستقلة على العميل</span></div><div class="field"><label>السائق</label><input class="input" id="rndrv" value="${esc(st.driver)}" data-act-input="rnDriver"></div><div class="field"><label>مسؤول البوابة</label><input class="input" id="rngate" value="${esc(st.gate)}" data-act-input="rnGate"></div><div class="field"><label>أجرة نقل المرتجع (قبل الضريبة)</label><input class="input" id="rntr" value="${st.transport ? (st.transport / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="rnTr"></div><div class="field"><label>مسؤول العدد</label><input class="input" value="${esc(ME.name)}" disabled></div></div>`;
+  <div class="form-grid" style="margin-top:12px"><div class="field"><label>مبلغ الصيانة/التعويض (قبل الضريبة)</label><input class="input" id="rnfee" value="${st.fee ? (st.fee / 100).toFixed(2) : ""}" placeholder="0.00" data-act-input="rnFee"><span class="hint">يصدر به فاتورة رسوم مستقلة على العميل</span></div><div class="field"><label>السائق</label><input class="input" id="rndrv" value="${esc(st.driver)}" data-act-input="rnDriver"></div><div class="field"><label>مسؤول البوابة</label><input class="input" id="rngate" value="${esc(st.gate)}" data-act-input="rnGate"></div><div class="field"><label>أجرة نقل المرتجع (قبل الضريبة)</label><input class="input" id="rntr" value="${st.transport ? (st.transport / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="rnTr"></div><div class="field"><label>مسؤول العدد</label><input class="input" value="${esc(ME.name)}" disabled></div><div class="field full"><label>ملاحظات السند</label><input class="input" id="rnnotes" value="${esc(st.notes || "")}" data-act-input="rnNotes" placeholder="اختياري — تظهر على سند دخول المواد المطبوع"></div></div>`;
 }
 Object.assign(ACTIONS, {
   deliver: (el) => {
@@ -236,13 +268,14 @@ Object.assign(ACTIONS, {
   dlQty: (el) => (UI.dl.qty[+el.dataset.i] = parseInt(toLatin(el.value).replace(/\D/g, ""), 10) || 0),
   dlDriver: (el) => (UI.dl.driver = el.value),
   dlRcv: (el) => (UI.dl.receiver = el.value),
+  dlNotes: (el) => (UI.dl.notes = el.value),
   dlTr: (el) => (UI.dl.transport = parseMoney(el.value)),
   dlSave: (el) =>
     runAction(
       el,
       () => {
         const d = UI.dl;
-        const res = deliverRental(d.r, { lines: d.qty.map((q, idx) => ({ idx, qty: q })), driver: d.driver, receiver: d.receiver, transport: d.transport, idemKey: d.key }, ME);
+        const res = deliverRental(d.r, { lines: d.qty.map((q, idx) => ({ idx, qty: q })), driver: d.driver, receiver: d.receiver, notes: d.notes, transport: d.transport, idemKey: d.key }, ME);
         closeModal();
         return res;
       },
@@ -251,8 +284,9 @@ Object.assign(ACTIONS, {
   returnNote: (el) => {
     const r = byId(S.rentals, el.dataset.r);
     UI.rn = null;
-    openModal(`كشف دخول (مرتجع) — ${r.no}`, () => returnModal(r), `<button class="btn primary" data-act="rnSave" data-label="حفظ كشف الدخول">${ic("check")}حفظ كشف الدخول</button><button class="btn" data-act="closeModal">إلغاء</button>`, "wide");
+    openModal(`سند دخول مواد (مرتجع) — ${r.no}`, () => returnModal(r), `<button class="btn primary" data-act="rnSave" data-label="حفظ سند الدخول">${ic("check")}حفظ سند دخول المواد</button><button class="btn" data-act="closeModal">إلغاء</button>`, "wide");
   },
+  rnNotes: (el) => (UI.rn.notes = el.value),
   rnQty: (el) => (UI.rn.rows[+el.dataset.i][el.dataset.k] = parseInt(toLatin(el.value).replace(/\D/g, ""), 10) || 0),
   rnTotal: (el) => {
     const st = UI.rn;
@@ -292,7 +326,7 @@ Object.assign(ACTIONS, {
         const lines = [];
         const map = { good: "GOOD", maint: "MAINTENANCE", damaged: "DAMAGED", lost: "LOST" };
         st.rows.forEach((row) => Object.entries(map).forEach(([k, c]) => row[k] > 0 && lines.push({ idx: row.idx, qty: row[k], cond: c })));
-        const res = returnRental(st.r, { lines, fee: st.fee, transport: st.transport, driver: st.driver, gate: st.gate, counter: ME.name, idemKey: st.key, suggested: st.suggested || undefined }, ME);
+        const res = returnRental(st.r, { lines, fee: st.fee, transport: st.transport, driver: st.driver, gate: st.gate, notes: (st.notes || "").trim(), counter: ME.name, idemKey: st.key, suggested: st.suggested || undefined }, ME);
         closeModal();
         return res;
       },
@@ -414,3 +448,16 @@ Object.assign(ACTIONS, {
       (res) => (res.duplicate ? "الإضافة مسجلة مسبقًا — لم تتكرر" : `أُضيفت ${res.line.qty} ${res.line.name} على العقد — سلّمها من زر «تسليم للعميل»`),
     ),
 });
+
+/* CR-016: بديل «فاتورة إيجارات الفترة» اليدوية — فوترة آلية حتى نهاية الشهر الماضي، آمنة للتكرار */
+ACTIONS.autoBillNow = () => {
+  const until = monthStartDay(Date.now());
+  const due = S.rentals.filter((r) => !["CANCELLED", "CLOSED"].includes(r.status) && rentalUnbilled(r, until).gross > 0);
+  if (!due.length) return toast(`كل العقود مفوترة حتى نهاية الشهر الماضي (آخر تنفيذ آلي: ${S.autoBill?.month || "—"})`);
+  confirmDialog("الفوترة الشهرية للإيجارات", `ستصدر فاتورة إيجار لـ <b class="num">${due.length}</b> عقد عن الأيام حتى <b class="num">${fmtDate(dayStart(until) - 1)}</b>. لا يُفوتر أي يوم مرتين، وتظهر الفواتير في كشف حساب كل عميل. تعمل هذه الفوترة تلقائيًا أول كل شهر عند دخول المالية.`, () => {
+    const out = autoBillRentals(ME);
+    closeModal();
+    toast(`صدرت ${out.length} فاتورة إيجار`);
+    render();
+  }, { danger: false, yes: "إصدار الفواتير" });
+};

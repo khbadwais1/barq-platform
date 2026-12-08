@@ -14,7 +14,7 @@ test("إضافة 5 قطع على عقد فيه نفس الصنف بالموقع�
   await loginAs(page, "sulaiman");
   // عقد نشط فيه بند مسلّم بالموقع ومتوفر من صنفه 5 قطع على الأقل
   const target = await page.evaluate(() => {
-    const ev = (0, eval);
+    const ev = globalThis.eval;
     const st = ev("S") as { rentals: { id: string; status: string; wh: string; lines: { pid: string; delivered: number; returned: number }[] }[] };
     const bal = ev("bal") as (pid: string, wh: string) => { AVAILABLE: number };
     const r = st.rentals.find((x) => !["CLOSED", "CANCELLED"].includes(x.status) && x.lines.some((l) => l.delivered - l.returned > 0 && bal(l.pid, x.wh).AVAILABLE >= 5))!;
@@ -36,7 +36,7 @@ test("إضافة 5 قطع على عقد فيه نفس الصنف بالموقع�
 
   // تسليم الإضافة من منطق النظام نفسه
   await page.evaluate((t) => {
-    const ev = (0, eval);
+    const ev = globalThis.eval;
     (ev("deliverRental") as (id: string, i: object, a: unknown) => unknown)(t.id, { lines: [{ idx: t.lines, qty: 5 }], idemKey: "e2e-add-d" }, ev("ME"));
     (ev("save") as () => void)();
   }, target);
@@ -50,7 +50,7 @@ test("إضافة 5 قطع على عقد فيه نفس الصنف بالموقع�
   await page.locator('[data-act="rnSave"]').click();
   await expect(page.locator(".toast").last()).toContainText("تم حفظ كشف الدخول");
   const result = await page.evaluate((t) => {
-    const ev = (0, eval);
+    const ev = globalThis.eval;
     const st = ev("S") as { rentals: { id: string; lines: { delivered: number; returned: number }[] }[]; audit: { action: string; entityId: string }[] };
     const r = st.rentals.find((x) => x.id === t.id)!;
     return { added: r.lines[t.lines].delivered - r.lines[t.lines].returned, overrides: st.audit.filter((a) => a.action === "RETURN_SPLIT_OVERRIDE" && a.entityId === t.id).length };

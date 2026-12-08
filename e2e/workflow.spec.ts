@@ -50,8 +50,10 @@ test("بيع آجل 3 × 100 = 345 ثم تحصيل 100 نقدًا و245 بنك �
   const project = page.locator('select[data-act-change="posProject"]');
   const projectValue = await project.locator("option", { hasText: "المستودع" }).first().getAttribute("value");
   await project.selectOption(projectValue!);
-  const frame = page.locator('.size[title^="إطار سقالة"]');
-  for (let i = 0; i < 3; i++) await frame.click();
+  // الصنف يُكتب بكوده أو اسمه في نافذة الفاتورة (CR-016) ثم يُعدّل عدد القطع في الجدول
+  await page.locator("#pos-code").fill("إطار سقالة");
+  await page.locator("#pos-code").press("Enter");
+  await page.locator("#pq-0").fill("3");
   const summary = page.locator(".pos-summary.desk");
   await expect(summary.locator(".sum-row.total")).toContainText("345.00");
 
@@ -69,7 +71,7 @@ test("بيع آجل 3 × 100 = 345 ثم تحصيل 100 نقدًا و245 بنك �
   const state1 = await appState(page);
   const frameId = state1.products.find((p: { testTag?: string }) => p.testTag === "TEST_FRAME").id;
   expect(state1.sales.filter((s: { lines: { pid: string }[] }) => s.lines.some((l) => l.pid === frameId))).toHaveLength(1);
-  const available = state1.movements.filter((m: { pid: string; wh: string }) => m.pid === frameId && m.wh === "w1").reduce((a: number, m: { from: string | null; to: string | null; qty: number }) => a + (m.to === "AVAILABLE" ? m.qty : 0) - (m.from === "AVAILABLE" ? m.qty : 0), 0);
+  const available = state1.movements.filter((m: { pid: string; wh: string }) => m.pid === frameId && m.wh === "w3").reduce((a: number, m: { from: string | null; to: string | null; qty: number }) => a + (m.to === "AVAILABLE" ? m.qty : 0) - (m.from === "AVAILABLE" ? m.qty : 0), 0);
   expect(available).toBe(17);
   const invoiceHref = await page.locator('a[href^="#/invoices/"]').first().getAttribute("href");
 
@@ -85,17 +87,22 @@ test("بيع آجل 3 × 100 = 345 ثم تحصيل 100 نقدًا و245 بنك �
   const invId = invoiceHref!.split("/").pop();
   await finance.locator(`#pfa-${invId}`).fill("100");
   await finance.locator('select[data-act-change="pfRep"]').selectOption("r3");
+  // سند القبض صفحة كاملة (CR-016): المبلغ رقمًا ويُكتب تفقيطه آليًا
+  await expect(finance.locator(".rv-words")).toContainText("مائة ريال");
   await finance.locator('[data-act="pfSave"]').click();
-  await expect(finance.getByText(/تم تسجيل التحصيل/)).toBeVisible();
+  await expect(finance.getByText(/تم حفظ سند القبض/)).toBeVisible();
+  await finance.goto("/" + invoiceHref);
   await expect(finance.locator(".page-head .badge")).toContainText("مدفوعة جزئيًا");
 
-  // دفعة 245 تحويل إلى الراجحي
+  // دفعة 245 حوالة بنكية إلى الراجحي
   await finance.locator('.page-head [data-act="pay"]').click();
-  await finance.locator('select[data-act-change="pfMethod"]').selectOption("TRANSFER");
+  await finance.locator('[data-act="pfMethodBtn"][data-k="TRANSFER"]').click();
   await finance.locator('select[data-act-change="pfAcc"]').selectOption("a-rajhi");
   await finance.locator("#pf-ref").fill("TRX-E2E");
   await finance.locator(`#pfa-${invId}`).fill("245");
   await finance.locator('[data-act="pfSave"]').click();
+  await expect(finance.getByText(/تم حفظ سند القبض/)).toBeVisible();
+  await finance.goto("/" + invoiceHref);
   await expect(finance.locator(".page-head .badge")).toContainText("مدفوعة");
   const cashAfter = await finance.evaluate(() => (globalThis as unknown as { accountBalance: (id: string) => number }).accountBalance("a-cash"));
   expect(cashAfter - cashBefore).toBe(10000); // +100.00 ر.س بالهللة

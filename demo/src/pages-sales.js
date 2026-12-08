@@ -33,6 +33,7 @@ function customerPicker(stateObj, prefix) {
 /* ─── نقطة البيع ─── */
 function posState(query) {
   if (!UI.pos) UI.pos = { cart: [], cat: "all", q: "", wh: "w1", term: "CREDIT", docDisc: 0, paid: 0, accountId: "a-cash", method: "CASH", repId: null, notes: "", driver: "", due: isoDay(Date.now() + S.settings.creditDays * DAY), key: newKey("sale") };
+  { const ws = userWarehouses(ME, "sale"); if (ws.length && !ws.some((w) => w.id === UI.pos.wh)) UI.pos.wh = ws[0].id; }
   if (query.customer && UI.pos._qc !== query.customer) {
     UI.pos._qc = query.customer;
     UI.pos.customerId = query.customer;
@@ -47,81 +48,120 @@ function posTotals(P) {
     S.settings.vatRate,
   );
 }
+/* ─── نافذة المستند (CR-016: طلب العميل 2026-12-08 — نفس شكل «فاتورة مبيعات – مباشرة») ─── */
+/** المستودعات التي يراها المستخدم ويختار منها (purpose: sale | rent) */
+function whOptions(sel, purpose) {
+  return userWarehouses(ME, purpose).map((w) => `<option value="${w.id}" ${sel === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("");
+}
+const winF = (label, control, cls = "") => `<div class="wf ${cls}"><label>${label}</label><div class="wf-c">${control}</div></div>`;
+const winRO = (v) => `<span class="input ro">${v}</span>`;
+function custCompact(st, prefix) {
+  if (st.customerId) {
+    const c = byId(S.customers, st.customerId);
+    return `<div class="row" style="gap:6px"><span class="input ro grow"><b>${esc(c.name)}</b> <span class="xs muted">${c.code} · <span class="num">${c.mobile}</span></span></span><button class="btn sm" data-act="${prefix}ClearCustomer">تغيير</button></div>`;
+  }
+  const q = st.cq || "";
+  const res = q.trim().length >= 2 ? searchCustomers(q).slice(0, 8) : [];
+  return `<div class="win-drop"><input class="input" id="${prefix}-cq" placeholder="ابحث بالاسم أو الجوال أو الهوية أو السجل…" value="${esc(q)}" data-act-input="${prefix}Cq" autocomplete="off">
+    ${res.length ? `<div class="win-list">${res.map(({ customer: c, key }) => { const full = canSeeCustomer(ME, c); return `<button data-act="${prefix}PickCustomer" data-c="${c.id}"><b>${esc(full ? c.name : c.name.split(" ")[0] + " •••")}</b><span class="xs muted">${c.code}${full ? ` · <span class="num">${c.mobile}</span>` : ""} · ${key}</span></button>`; }).join("")}</div>` : q.trim().length >= 2 ? `<div class="win-list"><div class="small muted" style="padding:8px">لا يوجد عميل مطابق — <button class="btn sm primary" data-act="quick" data-h="@customer">${ic("plus")}عميل جديد</button></div></div>` : ""}</div>`;
+}
+function custAlerts(st) {
+  if (!st.customerId) return "";
+  const bl = blacklistState(st.customerId);
+  const cs = customerSummary(st.customerId);
+  return `${bl ? `<div class="alert danger" style="margin-top:10px">${ic("ban")}<div><b>العميل في القائمة السوداء ${bl.scope === "CREDIT" ? "(للآجل فقط)" : "(كل العمليات)"}</b> — ${esc(bl.reason)}. ${bl.scope === "CREDIT" ? "المسموح: بيع نقدي فقط." : "لن يقبل النظام عملية جديدة."}</div></div>` : ""}${cs.overdue.length ? `<div class="alert warn" style="margin-top:10px">${ic("alert")}<div>على العميل ${cs.overdue.length} فاتورة متأخرة بمبلغ ${nf2.format(cs.overdueAmount / 100)} ر.س</div></div>` : ""}`;
+}
+function projField(st, prefix) {
+  if (!st.customerId) return winRO('<span class="faint">اختر العميل أولًا</span>');
+  const projects = S.projects.filter((p) => p.customerId === st.customerId);
+  return `<div class="row" style="gap:6px"><select class="select grow" data-act-change="${prefix}Project"><option value="">اختر المشروع…</option>${projects.map((p) => `<option value="${p.id}" ${st.projectId === p.id ? "selected" : ""}>${esc(p.name)} — ${esc(p.location || "")}</option>`).join("")}</select><button class="btn sm" data-act="newProject" data-c="${st.customerId}" data-for="${prefix}" title="مشروع جديد">${ic("plus")}</button></div>`;
+}
+/** سطر إدخال الصنف بالكود أو الاسم (Enter يختار أول نتيجة) */
+function codeEntry(st, prefix, priceOf) {
+  const q = normText(st.code || "");
+  const res = q ? S.products.filter((p) => p.status === "ACTIVE" && normText(p.sku + " " + p.name).includes(q)).slice(0, 8) : [];
+  return `<div class="win-drop"><input class="input" id="${prefix}-code" placeholder="اكتب كود الصنف أو اسمه…" value="${esc(st.code || "")}" data-act-input="${prefix}Code" autocomplete="off">
+    ${res.length ? `<div class="win-list">${res.map((p) => { const av = bal(p.id, st.wh).AVAILABLE; return `<button data-act="${prefix}Add" data-p="${p.id}"><span><span class="num">${p.sku}</span> — <b>${esc(p.name)}</b></span><span class="xs ${av ? "muted" : ""}" ${av ? "" : 'style="color:var(--red)"'}>${money(priceOf(p))} · متاح ${nf0.format(av)}</span></button>`; }).join("")}</div>` : q ? `<div class="win-list"><div class="small muted" style="padding:8px">لا صنف بهذا الكود أو الاسم</div></div>` : ""}</div>`;
+}
+if (typeof document !== "undefined" && document.addEventListener)
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" || !ev.target || !/-code$/.test(ev.target.id || "")) return;
+    const first = ev.target.parentElement?.querySelector(".win-list button");
+    if (first) (ev.preventDefault(), first.click());
+  });
+
 route("/sales/new", ["sales.create"], (_, query) => {
   const P = posState(query);
   const t = posTotals(P);
   const limit = ME.role === "OWNER" ? 100 : ME.maxDisc ?? S.settings.sellerMaxDiscountPct;
   const overLimit = t.discPct > limit + 1e-9;
-  const cats = [["all", "الكل"], ...S.categories.map((c) => [c.id, c.name])];
-  const q = normText(P.q);
-  const prods = S.products.filter((p) => p.status === "ACTIVE" && (P.cat === "all" || p.cat === P.cat) && (!q || normText(p.name + " " + p.sku).includes(q)));
-  const fams = [];
-  for (const p of prods) {
-    let f = fams.find((x) => x.name === p.family);
-    if (!f) fams.push((f = { name: p.family, items: [] }));
-    f.items.push(p);
-  }
-  const inCart = (pid) => P.cart.filter((l) => l.pid === pid).reduce((a, l) => a + l.count, 0);
-  const grid = fams
-    .map(
-      (f) => `<div class="fam"><div class="fam-h"><span class="t">${esc(f.name)}</span><span class="xs muted">${f.items[0].pricing === "METER" ? "السعر بالمتر الطولي" : "السعر بالقطعة"}</span></div><div class="sizes">${f.items
-        .map((p) => {
-          const av = bal(p.id, P.wh).AVAILABLE;
-          const n = inCart(p.id);
-          return `<div class="size ${n ? "in" : ""}" data-act="posAdd" data-p="${p.id}" title="${esc(p.name)} — ${p.sku}">${n ? `<span class="q">${n}</span>` : ""}<div class="s">${p.len ? (p.len < 1 ? Math.round(p.len * 100) + " سم" : p.len.toFixed(2) + " م") : esc(p.name)}</div><div class="p">${money(p.price)} ${p.pricing === "METER" ? "/م" : ""}</div><div class="st ${av === 0 ? "out" : av <= p.min ? "low" : ""}">متاح ${nf0.format(av)}</div></div>`;
-        })
-        .join("")}</div></div>`,
-    )
+  const rate = S.settings.vatRate;
+  const rows = P.cart
+    .map((l, i) => {
+      const p = byId(S.products, l.pid);
+      const c = t.calc[i];
+      const av = bal(p.id, P.wh).AVAILABLE;
+      const pct = c.gross ? Math.round((c.disc / c.gross) * 10000) / 100 : 0;
+      const lv = vatOf(c.net, rate);
+      return `<tr>
+        <td class="num">${p.sku}</td>
+        <td><b class="small">${esc(p.name)}</b>${l.count > av ? `<div class="xs" style="color:var(--red)">يتجاوز المتاح (${av})</div>` : ""}</td>
+        <td class="small">${p.pricing === "METER" ? `متر طولي<div class="xs muted num">${nf2.format(c.meters)} م</div>` : esc(p.unit || "قطعة")}</td>
+        <td><input class="input cell" id="pq-${i}" value="${l.count}" inputmode="numeric" data-act-input="posQtyIn" data-i="${i}"></td>
+        <td><input class="input cell" id="pp-${i}" value="${(l.price / 100).toFixed(2)}" ${ME.role === "OWNER" ? "" : 'readonly title="تعديل السعر للمالك — استخدم الخصم"'} data-act-input="posPrice" data-i="${i}" inputmode="decimal"></td>
+        <td class="num">${money(c.gross)}</td>
+        <td><input class="input cell sm" id="pr-${i}" value="${pct || ""}" placeholder="%" data-act-input="posPct" data-i="${i}" inputmode="decimal"></td>
+        <td><input class="input cell" id="pd-${i}" value="${l.disc ? (l.disc / 100).toFixed(2) : ""}" placeholder="0.00" data-act-input="posDisc" data-i="${i}" inputmode="decimal"></td>
+        <td class="num">${money(c.net)}</td>
+        <td class="num small">${rate}%</td>
+        <td class="num">${money(lv)}</td>
+        <td class="num"><b>${money(c.net + lv)}</b></td>
+        <td><button class="btn sm ghost danger" data-act="posDel" data-i="${i}" title="حذف السطر">${ic("x")}</button></td></tr>`;
+    })
     .join("");
-  const cart = P.cart.length
-    ? P.cart
-        .map((l, i) => {
-          const p = byId(S.products, l.pid);
-          const c = t.calc[i];
-          const av = bal(p.id, P.wh).AVAILABLE;
-          return `<div class="cart-line"><div class="col" style="gap:2px"><b class="small">${esc(p.name)}</b><span class="xs muted">${p.sku}${c.meters ? ` · الكمية ${nf2.format(c.meters)} م` : ""}${inCart(p.id) > av ? ` · <span style="color:var(--red)">يتجاوز المتاح (${av})</span>` : ""}</span>
-            <div class="row" style="margin-top:4px;flex-wrap:wrap"><span class="qty"><button data-act="posQty" data-i="${i}" data-d="-1">−</button><input id="pq-${i}" value="${l.count}" inputmode="numeric" data-act-input="posQtyIn" data-i="${i}"><button data-act="posQty" data-i="${i}" data-d="1">+</button></span>
-            <span class="xs muted">×</span><input class="input" style="width:84px;height:30px" id="pp-${i}" value="${(l.price / 100).toFixed(2)}" ${ME.role === "OWNER" ? "" : 'readonly title="تعديل السعر يحتاج صلاحية — استخدم الخصم"'} data-act-input="posPrice" data-i="${i}" inputmode="decimal">
-            <span class="xs muted">خصم</span><input class="input" style="width:70px;height:30px" id="pd-${i}" value="${l.disc ? (l.disc / 100).toFixed(2) : ""}" placeholder="0" data-act-input="posDisc" data-i="${i}" inputmode="decimal"></div></div>
-            <div class="col" style="align-items:flex-end;gap:4px"><b>${money(c.net)}</b><button class="btn sm ghost danger" data-act="posDel" data-i="${i}" title="حذف">${ic("x")}</button></div></div>`;
-        })
-        .join("")
-    : emptyBox("اختر الأصناف من القائمة — كل ضغطة تضيف قطعة", "cart");
-  const accounts = S.accounts;
-  const summary = (cls) => `<div class="card pos-summary ${cls}"><div class="card-h"><h3>ملخص العملية</h3><span class="chip">${P.cart.length} بند · ${nf0.format(P.cart.reduce((a, l) => a + l.count, 0))} قطعة</span></div><div class="card-b">
-    <div style="max-height:330px;overflow:auto;margin:-6px 0 8px">${cart}</div>
+  const paidNow = P.term === "CASH" ? t.total : P.term === "PARTIAL" ? Math.min(P.paid, t.total) : 0;
+  const totals = `<div class="card pos-summary desk win-sum"><div class="card-b">
     <div class="sum-row"><span class="muted">الإجمالي قبل الخصم</span><span>${money(t.gross)}</span></div>
     <div class="sum-row"><span class="muted">خصم البنود</span><span>${money(t.itemsDisc)}</span></div>
-    <div class="sum-row"><span class="muted">خصم المستند</span><input class="input" style="width:110px;height:30px" id="pdoc" value="${P.docDisc ? (P.docDisc / 100).toFixed(2) : ""}" placeholder="0.00" data-act-input="posDoc" inputmode="decimal"></div>
-    <div class="sum-row"><span class="muted">الوعاء الضريبي</span><span>${money(t.taxable)}</span></div>
-    <div class="sum-row"><span class="muted">ضريبة القيمة المضافة ${S.settings.vatRate}%</span><span>${money(t.vat)}</span></div>
+    <div class="sum-row"><span class="muted">خصم على الفاتورة</span><input class="input" style="width:110px;height:30px" id="pdoc" value="${P.docDisc ? (P.docDisc / 100).toFixed(2) : ""}" placeholder="0.00" data-act-input="posDoc" inputmode="decimal"></div>
+    <div class="sum-row"><span class="muted">صافي المبلغ (الوعاء الضريبي)</span><span>${money(t.taxable)}</span></div>
+    <div class="sum-row"><span class="muted">ضريبة القيمة المضافة ${rate}%</span><span>${money(t.vat)}</span></div>
     <div class="sum-row total"><span>الإجمالي</span><span>${sar(t.total)}</span></div>
-    ${t.totalDisc ? `<div class="alert ${overLimit ? "warn" : "info"}" style="margin-top:8px">${ic(overLimit ? "alert" : "info")}<div>الخصم ${t.discPct.toFixed(1)}% — حدك ${limit}%. ${overLimit ? "<b>سيُرسل البيع لموافقة المالك قبل التأكيد ولن يُخصم المخزون حتى الاعتماد.</b>" : "ضمن صلاحيتك."}</div></div>` : ""}
-    <div class="field" style="margin-top:12px"><label>أجل السداد</label><div class="seg">${["CASH", "PARTIAL", "CREDIT"].map((k) => `<button class="${P.term === k ? "on" : ""}" data-act="posTerm" data-k="${k}">${TERM[k]}</button>`).join("")}</div></div>
-    ${P.term !== "CREDIT" ? `<div class="form-grid" style="margin-top:10px">
-      ${P.term === "PARTIAL" ? `<div class="field"><label>المدفوع الآن</label><input class="input" id="ppaid" value="${P.paid ? (P.paid / 100).toFixed(2) : ""}" data-act-input="posPaid" inputmode="decimal" placeholder="0.00"></div>` : ""}
-      <div class="field"><label>وسيلة القبض</label><select class="select" data-act-change="posMethod">${Object.entries(METHOD).map(([k, v]) => `<option value="${k}" ${P.method === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
-      <div class="field"><label>حساب القبض</label><select class="select" data-act-change="posAccount">${accounts.map((a) => `<option value="${a.id}" ${P.accountId === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div></div>` : ""}
-    ${P.term !== "CASH" ? `<div class="field" style="margin-top:10px"><label>تاريخ الاستحقاق</label><input type="date" class="input" value="${P.due}" data-act-change="posDue"></div>` : ""}
-    <div class="sum-row" style="margin-top:8px"><span class="muted">المدفوع</span><span>${money(P.term === "CASH" ? t.total : P.term === "PARTIAL" ? P.paid : 0)}</span></div>
-    <div class="sum-row"><span class="bold">المتبقي (ذمة)</span><b>${money(t.total - (P.term === "CASH" ? t.total : P.term === "PARTIAL" ? Math.min(P.paid, t.total) : 0))}</b></div>
-    <button class="btn primary lg" style="width:100%;margin-top:12px" data-act="posConfirm" data-label="تأكيد البيع">${ic("check")}تأكيد البيع</button>
-    <div class="xs faint" style="margin-top:8px;text-align:center">عند التأكيد يُنشأ: البيع + سند استلام المواد + حركة خروج المخزون + الفاتورة الضريبية${P.term !== "CREDIT" ? " + سند القبض" : ""} — في عملية واحدة.</div>
-  </div></div>`;
-  return `${pageHead("بيع جديد", "اختر العميل والمشروع ثم الأصناف — الحساب لحظي ويُعاد التحقق منه عند الحفظ", `<button class="btn" data-act="posReset">${ic("refresh")}بدء من جديد</button>`)}
-  <div class="pos"><div class="col" style="gap:14px">
-    ${customerPicker(P, "pos")}
-    <div class="card card-b"><div class="form-grid">
-      <div class="field"><label>المستودع</label><select class="select" data-act-change="posWh">${S.warehouses.map((w) => `<option value="${w.id}" ${P.wh === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></div>
-      <div class="field"><label>المندوب</label><select class="select" data-act-change="posRep"><option value="">مندوب العميل الافتراضي</option>${S.reps.map((r) => `<option value="${r.id}" ${P.repId === r.id ? "selected" : ""}>${esc(r.name)} (${r.code})</option>`).join("")}</select></div>
-      <div class="field"><label>اسم السائق</label><input class="input" id="pdrv" value="${esc(P.driver)}" data-act-input="posDriver" placeholder="اختياري"></div>
-      <div class="field"><label>ملاحظات / الموقع</label><input class="input" id="pnotes" value="${esc(P.notes)}" data-act-input="posNotes" placeholder="اختياري"></div>
-    </div></div>
-    <div class="card card-b"><div class="row wrap" style="margin-bottom:10px"><div class="search" style="max-width:280px;flex:1"><input class="input" id="pq" placeholder="ابحث عن صنف أو كود…" value="${esc(P.q)}" data-act-input="posQ">${ic("search")}</div></div>
-      <div class="cats" style="margin-bottom:12px">${cats.map(([k, l]) => `<button class="${P.cat === k ? "on" : ""}" data-act="posCat" data-k="${k}">${l}</button>`).join("")}</div>
-      ${grid || emptyBox("لا أصناف مطابقة")}</div>
-  </div>${summary("desk")}</div>
-  <div class="mobile-bar"><div class="col grow" style="gap:0"><span class="xs muted">${P.cart.length} بند</span><b style="font-size:17px">${sar(t.total)}</b></div><button class="btn" data-act="posSheet">الملخص</button><button class="btn primary" data-act="posConfirm" data-label="تأكيد">${ic("check")}تأكيد</button></div>`;
+    <div class="sum-row"><span class="muted">المدفوع</span><span>${money(paidNow)}</span></div>
+    <div class="sum-row"><span class="bold">المتبقي (ذمة)</span><b>${money(t.total - paidNow)}</b></div>
+    ${t.totalDisc ? `<div class="alert ${overLimit ? "warn" : "info"}" style="margin-top:8px">${ic(overLimit ? "alert" : "info")}<div>الخصم ${t.discPct.toFixed(1)}% — حدك ${limit}%. ${overLimit ? "<b>سيُرسل البيع لموافقة المالك قبل التأكيد.</b>" : "ضمن صلاحيتك."}</div></div>` : ""}
+    <button class="btn primary lg" style="width:100%;margin-top:12px" data-act="posConfirm" data-label="تفعيل العملية">${ic("check")}تفعيل العملية</button>
+    <div class="xs faint" style="margin-top:8px;text-align:center">يُنشأ معها: سند استلام المواد + خروج المخزون + الفاتورة الضريبية${P.term !== "CREDIT" ? " + سند القبض" : ""}.</div></div></div>`;
+  return `${pageHead("فاتورة مبيعات — مباشرة", "عبّئ رأس الفاتورة ثم اكتب كود الصنف في الجدول", `<button class="btn" data-act="posReset">${ic("refresh")}بدء من جديد</button>`)}
+  <div class="win"><div class="win-head">
+    <div class="win-colm">
+      ${winF("تاريخ الفاتورة", winRO(`<span class="num">${fmtDT(Date.now())}</span>`))}
+      ${winF("رقم الفاتورة", winRO('<span class="num">AUTO</span>'))}
+      ${winF("المستودع", `<select class="select" data-act-change="posWh">${whOptions(P.wh, "sale")}</select>`)}
+      ${winF("نوع الحركة", winRO("بيع مباشر"))}
+      ${winF("العميل *", custCompact(P, "pos"))}
+      ${winF("الموقع / المشروع *", projField(P, "pos"))}
+    </div>
+    <div class="win-colm">
+      ${winF("نوع الاستحقاق", `<select class="select" data-act-change="posTermSel">${["CASH", "PARTIAL", "CREDIT"].map((k) => `<option value="${k}" ${P.term === k ? "selected" : ""}>${TERM[k]}</option>`).join("")}</select>`)}
+      ${P.term !== "CASH" ? winF("تاريخ الاستحقاق", `<input type="date" class="input" value="${P.due}" data-act-change="posDue">`) : ""}
+      ${P.term === "PARTIAL" ? winF("المدفوع الآن", `<input class="input" id="ppaid" value="${P.paid ? (P.paid / 100).toFixed(2) : ""}" data-act-input="posPaid" inputmode="decimal" placeholder="0.00">`) : ""}
+      ${P.term !== "CREDIT" ? winF("شرط الدفع", `<div class="row" style="gap:6px"><select class="select" data-act-change="posMethod">${Object.entries(METHOD).map(([k, v]) => `<option value="${k}" ${P.method === k ? "selected" : ""}>${v}</option>`).join("")}</select><select class="select" data-act-change="posAccount">${S.accounts.map((a) => `<option value="${a.id}" ${P.accountId === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div>`) : ""}
+      ${winF("نوع السعر", winRO("السعر غير شامل الضريبة"))}
+      ${winF("رقم المرجع", `<div class="row" style="gap:6px"><input class="input" id="pref" value="${esc(P.ref || "")}" data-act-input="posRef" placeholder="اختياري"><input type="date" class="input" value="${P.refDate || ""}" data-act-change="posRefDate" title="تاريخ المرجع"></div>`)}
+      ${winF("المندوب", `<select class="select" data-act-change="posRep"><option value="">مندوب العميل الافتراضي</option>${S.reps.map((r) => `<option value="${r.id}" ${P.repId === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>`)}
+      ${winF("السائق", `<input class="input" id="pdrv" value="${esc(P.driver)}" data-act-input="posDriver" placeholder="اختياري">`)}
+      ${winF("ملاحظات", `<input class="input" id="pnotes" value="${esc(P.notes)}" data-act-input="posNotes" placeholder="اختياري">`)}
+    </div>
+  </div>${custAlerts(P)}</div>
+  <div class="win" style="margin-top:14px"><div class="win-tw"><table class="win-t"><thead>
+    <tr><th rowspan="2">كود الصنف</th><th rowspan="2">اسم الصنف</th><th rowspan="2">وحدة القياس</th><th rowspan="2">عدد القطع</th><th rowspan="2">السعر</th><th rowspan="2">تكلفة الكمية</th><th colspan="2">الخصم</th><th rowspan="2">صافي المبلغ</th><th colspan="2">ضريبة القيمة المضافة</th><th rowspan="2">الإجمالي</th><th rowspan="2"></th></tr>
+    <tr><th>المعدل</th><th>القيمة</th><th>المعدل</th><th>القيمة</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="13" class="faint small" style="text-align:center;padding:14px">اكتب كود الصنف أو اسمه في الخانة تحت الجدول</td></tr>`}</tbody>
+    <tfoot><tr><td colspan="3">${P.cart.length} سطر</td><td class="num">${nf0.format(P.cart.reduce((a, l) => a + l.count, 0))}</td><td></td><td class="num">${money(t.gross)}</td><td></td><td class="num">${money(t.itemsDisc)}</td><td class="num">${money(t.gross - t.itemsDisc)}</td><td></td><td class="num">${money(t.vat)}</td><td class="num">${money(t.total)}</td><td></td></tr></tfoot>
+  </table></div><div class="win-entry"><label class="small bold">إضافة صنف</label>${codeEntry(P, "pos", (p) => p.price)}</div></div>
+  <div class="win-foot">${totals}</div>
+  <div class="mobile-bar"><div class="col grow" style="gap:0"><span class="xs muted">${P.cart.length} سطر</span><b style="font-size:17px">${sar(t.total)}</b></div><button class="btn" data-act="posSheet">الملخص</button><button class="btn primary" data-act="posConfirm" data-label="تفعيل">${ic("check")}تفعيل</button></div>`;
 });
 const parseMoney = (v) => Math.round(parseFloat(toLatin(String(v)).replace(/[^0-9.]/g, "") || "0") * 100);
 Object.assign(ACTIONS, {
@@ -147,8 +187,23 @@ Object.assign(ACTIONS, {
     const l = UI.pos.cart.find((x) => x.pid === p.id);
     if (l) l.count++;
     else UI.pos.cart.push({ pid: p.id, count: 1, price: p.price, disc: 0 });
+    UI.pos.code = "";
+    UI.pos._focus = "pq-" + UI.pos.cart.findIndex((x) => x.pid === p.id);
+    render();
+    const f = document.getElementById(UI.pos._focus);
+    if (f && f.select) (f.focus(), f.select());
+  },
+  posCode: (el) => ((UI.pos.code = el.value), render()),
+  posPct: (el) => {
+    const l = UI.pos.cart[+el.dataset.i];
+    const c = lineCalc(byId(S.products, l.pid), l);
+    const pct = Math.min(100, Math.max(0, parseFloat(toLatin(el.value).replace(/[^0-9.]/g, "")) || 0));
+    l.disc = Math.round((c.gross * pct) / 100);
     render();
   },
+  posTermSel: (el) => ((UI.pos.term = el.value), render()),
+  posRef: (el) => (UI.pos.ref = el.value),
+  posRefDate: (el) => (UI.pos.refDate = el.value),
   posQty: (el) => {
     const l = UI.pos.cart[+el.dataset.i];
     l.count = Math.max(1, l.count + +el.dataset.d);
@@ -194,6 +249,8 @@ Object.assign(ACTIONS, {
             repId: P.repId,
             notes: P.notes,
             driver: P.driver,
+            ref: (P.ref || "").trim(),
+            refDate: P.refDate || "",
             idemKey: P.key,
           },
           ME,
@@ -300,4 +357,35 @@ route("/sales/:id", ["sales.viewAll", "sales.create"], ({ id }) => {
     <div class="card"><div class="card-h"><h3>حركات المخزون المرتبطة</h3></div><div class="card-b">${mvs.length ? mvs.map((m) => `<div class="row between small" style="padding:4px 0"><span>${esc(prodName(m.pid))}</span><span>خروج <b class="num">${m.qty}</b> من ${esc(whName(m.wh))}</span></div>`).join("") + (dn ? `<a class="link small" href="#/print/dn/${dn.id}">سند استلام المواد ${dn.no} (مصنّف «بيع»)</a>` : "") : emptyBox("لا حركات — البيع غير مؤكد")}</div></div>
     <div class="card span3"><div class="card-h"><h3>الخط الزمني وسجل التدقيق</h3></div><div class="card-b">${timelineFor([s.id, ...pays.map((p) => p.id), ap?.entityId].filter(Boolean))}</div></div>
   </div>`;
+});
+
+/* ─── سندات استلام المواد: المبيعات والإيجارات في مكان واحد (CR-016 — طلب العميل 2026-12-08) ─── */
+route("/deliveries", [], (_, query) => {
+  const u = ME;
+  const k = ["SALE", "RENTAL"].includes(query.k) ? query.k : "all";
+  const visible = (d) => (d.kind === "SALE" ? canSeeSale(u, byId(S.sales, d.refId) || {}) : canSeeRental(u, byId(S.rentals, d.refId) || {}));
+  const all = S.deliveries.filter(visible);
+  const rows = all.filter((d) => k === "all" || d.kind === k).map((d) => ({ ...d, _m: dnMoney(d), _ref: d.kind === "SALE" ? byId(S.sales, d.refId) : byId(S.rentals, d.refId) }));
+  const tab = (key, label) => `<a class="${k === key ? "on" : ""}" href="#/deliveries${key === "all" ? "" : "?k=" + key}">${label} <span class="chip">${all.filter((d) => key === "all" || d.kind === key).length}</span></a>`;
+  const actions = `${can(u, "sales.create") ? `<a class="btn primary" href="#/sales/new">${ic("plus")}بيع جديد</a>` : ""}${can(u, "rentals.create") ? `<a class="btn primary" href="#/rentals/new">${ic("plus")}إيجار جديد</a>` : ""}`;
+  return `${pageHead("سندات استلام المواد", "كل ما خرج للعملاء — المبيعات والإيجارات — مع المدفوع والمتبقي", actions)}
+  <div class="tabs-line">${tab("all", "الكل")}${tab("SALE", "المبيعات")}${tab("RENTAL", "الإيجارات")}<span class="grow"></span>${u.role !== "WAREHOUSE" ? `<a class="btn sm" href="#/sales">${ic("receipt")}عمليات البيع</a>` : ""}<a class="btn sm" href="#/rentals">${ic("repeat")}عقود الإيجار</a></div>
+  ${table(
+    "deliveries-" + k,
+    [
+      { key: "no", label: "رقم السند", text: (d) => d.no, render: (d) => `<a class="link num" href="#/print/dn/${d.id}">${d.no}</a>` },
+      { key: "at", label: "التاريخ", value: (d) => d.at, text: (d) => fmtDate(d.at), render: (d) => dateNum(d.at) },
+      { key: "kind", label: "النوع", text: (d) => (d.kind === "SALE" ? "بيع" : "إيجار"), render: (d) => `<span class="badge ${d.kind === "SALE" ? "b-blue" : "b-amber"}">${d.kind === "SALE" ? "بيع" : "إيجار"}</span>${d._ref?.status === "CANCELLED" ? ' <span class="badge b-red">ملغى</span>' : ""}` },
+      { key: "ref", label: "المرجع", text: (d) => d._ref?.no || "", render: (d) => `<a class="link num" href="#/${d.kind === "SALE" ? "sales" : "rentals"}/${d.refId}">${d._ref?.no || ""}</a>` },
+      { key: "c", label: "العميل", text: (d) => custName(d.customerId) },
+      { key: "p", label: "المشروع", text: (d) => projName(d.projectId) },
+      { key: "qty", label: "القطع", value: (d) => d.lines.reduce((a, l) => a + l.count, 0), render: (d) => int(d.lines.reduce((a, l) => a + l.count, 0)) },
+      { key: "total", label: "المستحق", value: (d) => d._m.total, render: (d) => sar(d._m.total) },
+      { key: "paid", label: "المدفوع", value: (d) => d._m.paid, render: (d) => sar(d._m.paid) },
+      { key: "rem", label: "المتبقي", value: (d) => d._m.rem, render: (d) => (d._m.rem > 0 ? `<b>${sar(d._m.rem)}</b>` : sar(0)) },
+      { key: "notes", label: "ملاحظات", text: (d) => d.notes || "", render: (d) => `<span class="small muted">${esc(d.notes || "—")}</span>` },
+    ],
+    rows,
+    { sort: "at", rowLink: (d) => "/print/dn/" + d.id, filters: [{ key: "rem", label: "السداد", options: [["OPEN", "عليه متبقي"], ["PAID", "مسدد"]], match: (d, v) => (v === "OPEN" ? d._m.rem > 0 : d._m.rem <= 0) }] },
+  )}`;
 });

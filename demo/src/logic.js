@@ -84,6 +84,91 @@ function move(mv) {
   S.movements.push({ id: uid("mv"), at: Date.now(), ...mv });
 }
 
+/* ─── المستودعات (CR-016، BR-058) ─── */
+const WH_ADMINS = ["OWNER", "FINANCE"];
+/** هل يرى المستخدم المستودع؟ المالك والمالية والمستودع يرون الكل؛ البائع يرى ما خُصّص له + الرئيسية للإيجار */
+function whVisible(u, w) {
+  if (!u || !w) return false;
+  if (["OWNER", "FINANCE", "WAREHOUSE"].includes(u.role)) return true;
+  if ((w.access || []).includes(u.id)) return true;
+  return w.kind === "MAIN" || !w.kind;
+}
+/** صرف المواد: الصيانة والإهلاك لا يُصرف منهما؛ الإيجار من الرئيسي فقط؛ البائع يبيع من مستودع مبيعات مخصّص له (عند تفعيل القاعدة) */
+function assertWhUse(whId, purpose, actor) {
+  const w = byId(S.warehouses, whId);
+  if (!w) throw new DomainError("المستودع غير موجود");
+  if (w.active === false) throw new DomainError(`المستودع «${w.name}» موقوف`);
+  const kind = w.kind || "MAIN";
+  if (kind === "MAINT" || kind === "SCRAP") throw new DomainError(`لا يُصرف من «${w.name}» — انقل المواد أولًا إلى مستودع رئيسي أو مبيعات`);
+  if (purpose === "rental" && kind !== "MAIN") throw new DomainError(`الإيجار يُصرف من مستودع رئيسي فقط — «${w.name}» مستودع ${WH_KIND[kind]}`);
+  if (purpose === "sale" && actor?.role === "SELLER" && S.settings.whRule) {
+    if (kind !== "SALES") throw new DomainError(`موظف المبيعات يبيع من مستودع المبيعات فقط — «${w.name}» مستودع ${WH_KIND[kind]}`);
+    if (!(w.access || []).includes(actor.id)) throw new DomainError(`المستودع «${w.name}» غير مخصّص لك — راجع المالية`);
+  }
+  return w;
+}
+/** سند تحويل مخزني: حركتان مترابطتان (خروج من مستودع/حالة ودخول إلى مستودع/حالة) — الكمية الكلية لا تتغير فلا قيد محاسبي */
+function transferStock(input, actor) {
+  const hit = idem(input.idemKey);
+  if (hit) return { ...hit, duplicate: true };
+  if (!["OWNER", "FINANCE", "WAREHOUSE"].includes(actor.role)) throw new DomainError("التحويل بين المستودعات للمالية والمستودع والمالك");
+  const p = byId(S.products, input.pid);
+  if (!p) throw new DomainError("اختر الصنف");
+  const fw = byId(S.warehouses, input.fromWh), tw = byId(S.warehouses, input.toWh);
+  if (!fw || !tw) throw new DomainError("اختر المستودعين");
+  const fs = input.fromState || "AVAILABLE", ts = input.toState || (tw.kind === "MAINT" ? "MAINTENANCE" : tw.kind === "SCRAP" ? "DAMAGED" : "AVAILABLE");
+  const movable = ["AVAILABLE", "DAMAGED", "MAINTENANCE"];
+  if (!movable.includes(fs) || !movable.includes(ts)) throw new DomainError("يُحوَّل المتاح أو التالف أو تحت الصيانة فقط");
+  if (fw.id === tw.id && fs === ts) throw new DomainError("اختر مستودعًا أو حالة مختلفة");
+  if (tw.active === false) throw new DomainError(`المستودع «${tw.name}» موقوف`);
+  const q = Number(input.qty);
+  if (!Number.isInteger(q) || q <= 0) throw new DomainError("الكمية غير صالحة");
+  const have = bal(p.id, fw.id)[fs];
+  if (q > have) throw new DomainError(`الكمية أكبر من الرصيد — ${STATE_LABEL[fs]} في ${fw.name}: ${have}`);
+  const no = nextNo("TR", input.at || Date.now());
+  const at = input.at || Date.now();
+  const base = { type: "TRANSFER", pid: p.id, qty: q, at, by: actor.id, trNo: no, reason: input.notes || "تحويل مخزني" };
+  move({ ...base, wh: fw.id, from: fs, to: null });
+  move({ ...base, wh: tw.id, from: null, to: ts });
+  const tr = { id: uid("tr"), no, pid: p.id, qty: q, fromWh: fw.id, toWh: tw.id, fromState: fs, toState: ts, notes: input.notes || "", at, by: actor.id };
+  (S.transfers ||= []).push(tr);
+  audit(actor, "STOCK_TRANSFER", "Transfer", tr.id, null, tr);
+  touch();
+  const res = { transfer: tr };
+  remember(input.idemKey, res);
+  return res;
+}
+/** إنشاء/تعديل مستودع وتخصيص موظفيه — للمالية والمالك */
+function saveWarehouse(input, actor) {
+  if (!WH_ADMINS.includes(actor.role)) throw new DomainError("إنشاء المستودعات وتخصيصها للمالية والمالك");
+  const name = String(input.name || "").trim();
+  if (!name) throw new DomainError("اسم المستودع مطلوب");
+  if (!WH_KIND[input.kind]) throw new DomainError("اختر نوع المستودع");
+  if (S.warehouses.some((w) => w.id !== input.id && w.name === name)) throw new DomainError("يوجد مستودع بنفس الاسم");
+  const access = (input.access || []).filter((id) => S.users.some((u) => u.id === id));
+  if (input.id) {
+    const w = byId(S.warehouses, input.id);
+    if (!w) throw new DomainError("المستودع غير موجود");
+    if (input.active === false && w.active !== false) {
+      const left = S.products.some((p) => { const b = bal(p.id, w.id); return b.AVAILABLE + b.RESERVED + b.RENTED + b.MAINTENANCE + b.DAMAGED > 0; });
+      if (left) throw new DomainError("لا يُوقف مستودع فيه رصيد — حوّل المواد أولًا");
+    }
+    if (input.kind !== w.kind && S.products.some((p) => bal(p.id, w.id).RENTED + bal(p.id, w.id).RESERVED > 0)) throw new DomainError("لا يتغير نوع مستودع عليه عقود إيجار قائمة");
+    const before = { ...w, access: [...(w.access || [])] };
+    Object.assign(w, { name, kind: input.kind, access, active: input.active !== false });
+    audit(actor, "WAREHOUSE_UPDATE", "Warehouse", w.id, before, { ...w });
+    touch();
+    return w;
+  }
+  let n = S.warehouses.length + 1;
+  while (S.warehouses.some((w) => w.id === "w" + n)) n++;
+  const w = { id: "w" + n, name, kind: input.kind, access, active: true };
+  S.warehouses.push(w);
+  audit(actor, "WAREHOUSE_CREATE", "Warehouse", w.id, null, { ...w });
+  touch();
+  return w;
+}
+
 /* ─── حسابات البيع ─── */
 function lineCalc(p, l) {
   const meters = p.len ? Math.round(p.len * l.count * 100) / 100 : null;
@@ -108,7 +193,7 @@ function saleTotals(lines, docDisc, rate) {
 function allocIndex() {
   return cached("alloc", () => {
     const m = {};
-    for (const p of S.payments) if (p.status !== "VOID") for (const a of p.allocations) m[a.invoiceId] = (m[a.invoiceId] || 0) + a.amount;
+    for (const p of S.payments) if (payLive(p)) for (const a of p.allocations) m[a.invoiceId] = (m[a.invoiceId] || 0) + a.amount;
     return m;
   });
 }
@@ -159,7 +244,7 @@ function transactions() {
   return cached("txs", () => {
     const t = [];
     for (const p of S.payments)
-      if (p.status !== "VOID") t.push({ id: "tx-" + p.id, at: p.at, accountId: p.accountId, dir: "IN", amount: p.amount, src: "PAYMENT", ref: p.id, desc: `سند قبض ${p.no}`, customerId: p.customerId });
+      if (payLive(p)) t.push({ id: "tx-" + p.id, at: p.at, accountId: p.accountId, dir: "IN", amount: p.amount, src: "PAYMENT", ref: p.id, desc: `سند قبض ${p.no}`, customerId: p.customerId });
     for (const e of S.expenses)
       if (e.status === "APPROVED") t.push({ id: "tx-" + e.id, at: e.postedAt || e.at, accountId: e.accountId, dir: "OUT", amount: e.amount, src: "EXPENSE", ref: e.id, desc: `مصروف ${e.no} - ${e.cat}` });
     for (const d of S.deposits.filter((x) => x.kind !== "FORFEITED"))
@@ -196,10 +281,56 @@ function blacklistState(cid) {
   const last = ev[ev.length - 1];
   return last && last.action === "BLACKLIST" ? last : null;
 }
+/* ─── القائمة السوداء (BR-056 — CR-016، طلب العميل 2026-12-08) ───
+   المالية أو المالك يضيفون/يرفعون مباشرة. البائع يرفع «طلبًا» بسبب، والقرار للمالية أو المالك. كل حدث يُحفظ ولا يُحذف. */
+const BL_DECIDERS = ["OWNER", "FINANCE"];
+function setBlacklist(input, actor) {
+  if (!BL_DECIDERS.includes(actor.role)) throw new DomainError("قرار القائمة السوداء للمالية أو المالك — ارفع طلبًا");
+  const c = byId(S.customers, input.customerId);
+  if (!c) throw new DomainError("اختر العميل");
+  const reason = (input.reason || "").trim();
+  if (!reason) throw new DomainError("اكتب سبب القرار");
+  const cur = blacklistState(c.id);
+  const action = input.action || (cur ? "UNBLACKLIST" : "BLACKLIST");
+  if (action === "BLACKLIST" && cur && cur.scope === input.scope) throw new DomainError("العميل في القائمة السوداء بنفس النطاق");
+  if (action === "UNBLACKLIST" && !cur) throw new DomainError("العميل ليس في القائمة السوداء");
+  const ev = { id: uid("bl"), customerId: c.id, action, scope: action === "BLACKLIST" ? (input.scope === "ALL" ? "ALL" : "CREDIT") : cur.scope, reason, by: actor.id, at: input.at || Date.now(), requestId: input.requestId || null };
+  S.blacklist.push(ev);
+  audit(actor, action, "Customer", c.id, null, { scope: ev.scope, reason });
+  touch();
+  return ev;
+}
+function requestBlacklist(input, actor) {
+  S.blRequests ||= [];
+  const c = byId(S.customers, input.customerId);
+  if (!c) throw new DomainError("اختر العميل");
+  const reason = (input.reason || "").trim();
+  if (!reason) throw new DomainError("اكتب سبب الطلب");
+  if (blacklistState(c.id)?.scope === "ALL") throw new DomainError("العميل في القائمة السوداء أصلًا");
+  if (S.blRequests.some((r) => r.customerId === c.id && r.status === "PENDING")) throw new DomainError("يوجد طلب معلّق لهذا العميل");
+  const r = { id: uid("blr"), customerId: c.id, scope: input.scope === "ALL" ? "ALL" : "CREDIT", reason, by: actor.id, at: Date.now(), status: "PENDING" };
+  S.blRequests.push(r);
+  audit(actor, "BLACKLIST_REQUEST", "Customer", c.id, null, { scope: r.scope, reason });
+  touch();
+  return r;
+}
+function decideBlacklistRequest(id, decision, note, actor) {
+  if (!BL_DECIDERS.includes(actor.role)) throw new DomainError("القرار للمالية أو المالك");
+  const r = (S.blRequests || []).find((x) => x.id === id);
+  if (!r || r.status !== "PENDING") throw new DomainError("الطلب غير موجود أو تم البت فيه");
+  r.status = decision === "APPROVED" ? "APPROVED" : "REJECTED";
+  r.decidedBy = actor.id;
+  r.decidedAt = Date.now();
+  r.note = (note || "").trim();
+  if (r.status === "APPROVED") setBlacklist({ customerId: r.customerId, action: "BLACKLIST", scope: r.scope, reason: r.reason + (r.note ? " — " + r.note : ""), requestId: r.id }, actor);
+  audit(actor, "BLACKLIST_REQUEST_" + r.status, "Customer", r.customerId, null, { note: r.note });
+  touch();
+  return r;
+}
 function assertCanTransact(cid, term) {
   const bl = blacklistState(cid);
   if (!bl) return;
-  if (bl.scope === "ALL") throw new DomainError(`العميل في القائمة السوداء (${bl.reason}). العمليات الجديدة موقوفة بقرار المالك.`);
+  if (bl.scope === "ALL") throw new DomainError(`العميل في القائمة السوداء (${bl.reason}). العمليات الجديدة موقوفة بقرار الإدارة.`);
   if (bl.scope === "CREDIT" && term !== "CASH") throw new DomainError(`العميل في القائمة السوداء للبيع الآجل (${bl.reason}). المسموح نقدي فقط.`);
 }
 function assertProject(cid, pid) {
@@ -218,6 +349,7 @@ function createSale(input, actor) {
   if (!input.projectId) throw new DomainError("اختر المشروع");
   assertProject(cust.id, input.projectId);
   assertCanTransact(cust.id, input.term);
+  assertWhUse(input.wh, "sale", actor);
   if (!input.lines?.length) throw new DomainError("أضف صنفًا واحدًا على الأقل");
   const rate = S.settings.vatRate;
   const lines = input.lines.map((l) => {
@@ -243,7 +375,7 @@ function createSale(input, actor) {
     const avail = bal(pid, input.wh).AVAILABLE;
     if (need[pid] > avail) {
       const p = byId(S.products, pid);
-      const other = S.warehouses.filter((w) => w.id !== input.wh && bal(pid, w.id).AVAILABLE >= need[pid]);
+      const other = S.warehouses.filter((w) => w.id !== input.wh && whVisible(actor, w) && !["MAINT", "SCRAP"].includes(w.kind) && bal(pid, w.id).AVAILABLE >= need[pid]);
       throw new DomainError(`الكمية غير متوفرة: ${p.name} — المتاح ${avail} في ${byId(S.warehouses, input.wh).name}${other.length ? ` (متوفر في ${other[0].name})` : ""}`);
     }
   }
@@ -280,6 +412,8 @@ function createSale(input, actor) {
     status: needsApproval ? "PENDING_APPROVAL" : "CONFIRMED",
     notes: input.notes || "",
     location: input.location || "",
+    ref: (input.ref || "").trim(),
+    refDate: input.refDate || "",
     pendingPayment: needsApproval && paidNow > 0 ? { amount: paidNow, accountId: input.accountId, method: input.method } : null,
   };
   S.sales.push(sale);
@@ -313,6 +447,7 @@ function confirmSale(sale, actor, { paidNow = 0, accountId, method, at, driver }
     wh: sale.wh,
     at,
     driver: driver || "",
+    notes: sale.notes || "",
     repName: byId(S.reps, sale.repId)?.name || "",
     lines: sale.lines.map((l) => ({ pid: l.pid, name: l.name, count: l.count, meters: lineCalc(byId(S.products, l.pid), l).meters, price: l.price })),
     createdBy: actor.id,
@@ -345,6 +480,8 @@ function confirmSale(sale, actor, { paidNow = 0, accountId, method, at, driver }
 }
 
 /* ─── التحصيل ─── */
+/** سند القبض يدخل الدفاتر فقط بعد الترحيل؛ «بانتظار المالية» و«مرفوض» و«ملغى» لا تؤثر (BR-057) */
+const payLive = (p) => !p.status || p.status === "POSTED";
 function recordPayment(input, actor) {
   const dup = idem(input.idemKey);
   if (dup) return { ...dup, duplicate: true };
@@ -368,10 +505,23 @@ function recordPaymentRaw(input, actor) {
     total += a.amount;
   }
   if (input.method === "CHEQUE" && !input.ref) throw new DomainError("أدخل رقم الشيك");
+  const acc = byId(S.accounts, input.accountId);
+  if (!acc) throw new DomainError("اختر الحساب");
+  if (input.method === "CASH" && acc.type !== "CASH") throw new DomainError("القبض النقدي يدخل الصندوق — اختر الصندوق");
+  if (input.method && input.method !== "CASH" && acc.type !== "BANK") throw new DomainError("الشيك والحوالة ومدى تدخل البنك — اختر البنك");
+  const pending = input.pending === true;
+  if (pending) {
+    // الطلبات المعلّقة الأخرى على نفس الفاتورة لا تتجاوز المتبقي مجتمعة
+    for (const a of input.allocations) {
+      const held = S.payments.filter((p) => p.status === "PENDING" && p.id !== input.replaces).reduce((s, p) => s + p.allocations.filter((x) => x.invoiceId === a.invoiceId).reduce((q, x) => q + x.amount, 0), 0);
+      const inv = byId(S.invoices, a.invoiceId);
+      if (held + a.amount > invRemaining(inv)) throw new DomainError(`على الفاتورة ${inv.no} سند آخر بانتظار المالية — المتاح ${((invRemaining(inv) - held) / 100).toFixed(2)}`);
+    }
+  }
   const rep = byId(S.reps, input.repId);
   const pay = {
     id: uid("pay"),
-    no: nextNo("RV", at),
+    no: input.dryRun ? null : nextNo(pending ? "RQ" : "RV", at),
     at,
     customerId: input.customerId,
     projectId: input.projectId || byId(S.invoices, input.allocations[0].invoiceId).projectId,
@@ -384,12 +534,102 @@ function recordPaymentRaw(input, actor) {
     recordedBy: actor.id,
     allocations: input.allocations.map((a) => ({ ...a })),
     notes: input.notes || "",
-    status: "POSTED",
+    purpose: input.purpose === "RENT" ? "RENT" : "INV",
+    attachment: input.attachment || null,
+    status: pending ? "PENDING" : "POSTED",
+    receivedAt: at,
   };
+  if (input.dryRun) return pay;
   S.payments.push(pay);
   audit(actor, "PAYMENT_CREATE", "Payment", pay.id, null, { no: pay.no, amount: pay.amount, account: pay.accountId }, at);
   VER++;
   return pay;
+}
+
+/** «دفعة من الإيجارات»: توزيع المبلغ على فواتير الإيجار المفتوحة للعميل (والمشروع إن حُدد) الأقدم أولًا */
+function rentAllocations(customerId, projectId, amount) {
+  const open = S.invoices.filter((i) => i.customerId === customerId && i.kind === "RENTAL" && i.status !== "CANCELLED" && invRemaining(i) > 0 && (!projectId || i.projectId === projectId)).sort((a, b) => a.due - b.due || a.at - b.at);
+  const avail = open.reduce((s, i) => s + invRemaining(i), 0);
+  if (amount > avail) throw new DomainError(`المبلغ أكبر من مستحق فواتير الإيجار (${(avail / 100).toFixed(2)} ر.س)`);
+  const out = [];
+  let left = amount;
+  for (const i of open) {
+    if (left <= 0) break;
+    const a = Math.min(left, invRemaining(i));
+    out.push({ invoiceId: i.id, amount: a });
+    left -= a;
+  }
+  return out;
+}
+/** سند القبض من المندوب/البائع (CR-016): يُحفظ «بانتظار المالية» ولا يدخل الصندوق أو البنك حتى تؤكد المالية الاستلام */
+function submitReceipt(input, actor) {
+  const dup = idem(input.idemKey);
+  if (dup) return { ...dup, duplicate: true };
+  const p = recordPaymentRaw({ ...input, pending: actor.role === "SELLER" }, actor);
+  if (p.status === "PENDING") audit(actor, "RECEIPT_SUBMIT", "Payment", p.id, null, { no: p.no, amount: p.amount }, p.at);
+  remember(input.idemKey, p);
+  touch();
+  return p;
+}
+function confirmReceipt(id, actor) {
+  if (!["OWNER", "FINANCE"].includes(actor.role)) throw new DomainError("تأكيد الاستلام للمالية");
+  const p = byId(S.payments, id);
+  if (!p || p.status !== "PENDING") throw new DomainError("السند ليس بانتظار المالية");
+  const at = Date.now();
+  assertOpenPeriod(at);
+  for (const a of p.allocations) {
+    const inv = byId(S.invoices, a.invoiceId);
+    if (a.amount > invRemaining(inv)) throw new DomainError(`تغيّر المتبقي على الفاتورة ${inv.no} — عدّل السند أولًا`);
+  }
+  p.reqNo = p.no;
+  p.no = nextNo("RV", at);
+  p.at = at;
+  p.status = "POSTED";
+  p.confirmedBy = actor.id;
+  p.confirmedAt = at;
+  audit(actor, "RECEIPT_CONFIRM", "Payment", p.id, { status: "PENDING", no: p.reqNo }, { status: "POSTED", no: p.no }, at);
+  touch();
+  return p;
+}
+function rejectReceipt(id, reason, actor) {
+  if (!["OWNER", "FINANCE"].includes(actor.role)) throw new DomainError("القرار للمالية");
+  const p = byId(S.payments, id);
+  if (!p || p.status !== "PENDING") throw new DomainError("السند ليس بانتظار المالية");
+  if (!(reason || "").trim()) throw new DomainError("اكتب سبب الرفض");
+  p.status = "REJECTED";
+  p.rejectReason = reason.trim();
+  p.decidedBy = actor.id;
+  audit(actor, "RECEIPT_REJECT", "Payment", p.id, { status: "PENDING" }, { status: "REJECTED", reason: p.rejectReason });
+  touch();
+  return p;
+}
+/** التعديل من داخل السند: المعلّق يُعدّل كاملًا (صاحبه أو المالية)، والمرحّل تُعدّل بياناته الوصفية فقط (المالية) — المبلغ المرحّل لا يتغير */
+function updateReceipt(id, input, actor) {
+  const p = byId(S.payments, id);
+  if (!p) throw new DomainError("السند غير موجود");
+  const fin = ["OWNER", "FINANCE"].includes(actor.role);
+  const before = { notes: p.notes, ref: p.ref, repId: p.repId, attachment: p.attachment?.name || null };
+  if (p.status === "PENDING") {
+    if (!fin && p.recordedBy !== actor.id) throw new DomainError("السند لموظف آخر");
+    const fresh = recordPaymentRaw({ ...input, customerId: p.customerId, pending: true, replaces: p.id, at: p.receivedAt, dryRun: true }, actor);
+    Object.assign(p, { ...fresh, id: p.id, no: p.no, recordedBy: p.recordedBy });
+  } else if (p.status === "POSTED") {
+    if (!fin) throw new DomainError("تعديل السند المرحّل للمالية");
+    if (input.notes !== undefined) p.notes = input.notes;
+    if (input.ref !== undefined) {
+      if (p.method === "CHEQUE" && !input.ref) throw new DomainError("أدخل رقم الشيك");
+      p.ref = input.ref;
+    }
+    if (input.repId !== undefined) {
+      const rep = byId(S.reps, input.repId);
+      p.repId = rep?.id || null;
+      p.repName = rep?.name || "";
+    }
+    if (input.attachment !== undefined) p.attachment = input.attachment;
+  } else throw new DomainError("السند مغلق — لا يُعدّل");
+  audit(actor, "RECEIPT_EDIT", "Payment", p.id, before, { notes: p.notes, ref: p.ref, repId: p.repId, attachment: p.attachment?.name || null, amount: p.amount });
+  touch();
+  return p;
 }
 
 /* ─── الإيجار ─── */
@@ -417,6 +657,7 @@ function createRental(input, actor) {
   if (!input.projectId) throw new DomainError("اختر المشروع");
   assertProject(cust.id, input.projectId);
   assertCanTransact(cust.id, "CREDIT");
+  assertWhUse(input.wh, "rental", actor);
   if (!input.lines?.length) throw new DomainError("أضف صنفًا واحدًا على الأقل");
   const periods = Math.round(input.periods);
   if (!(periods > 0)) throw new DomainError("المدة يجب أن تكون أكبر من صفر");
@@ -653,6 +894,7 @@ function deliverRental(rentalId, input, actor) {
     at,
     driver: input.driver || "",
     receiver: input.receiver || "",
+    notes: (input.notes || "").trim(),
     repName: byId(S.reps, r.repId)?.name || "",
     lines: lines.map((x) => {
       const l = r.lines[x.idx];
@@ -942,6 +1184,99 @@ function addProject(input, actor, silent) {
   return p;
 }
 
+/* ─── CR-016 (BR-059): تعديل كرت العميل والمشروع من المالية/المالك — كل تعديل في سجل التدقيق قبل/بعد ─── */
+const CARD_EDITORS = ["OWNER", "FINANCE"];
+function updateCustomer(cid, input, actor) {
+  if (!CARD_EDITORS.includes(actor.role)) throw new DomainError("تعديل كرت العميل للمالية والمالك");
+  const c = byId(S.customers, cid);
+  if (!c) throw new DomainError("العميل غير موجود");
+  if (!input.name?.trim()) throw new DomainError("اسم العميل مطلوب");
+  const mobile = normalizeMobile(input.mobile);
+  if (!/^05\d{8}$/.test(mobile)) throw new DomainError("رقم الجوال غير صحيح (05XXXXXXXX)");
+  const next = {
+    name: input.name.trim(),
+    tradeName: c.type === "COMPANY" ? input.tradeName?.trim() || null : null,
+    nationalId: c.type === "INDIVIDUAL" ? normalizeId(input.nationalId) : null,
+    iqama: c.type === "INDIVIDUAL" ? normalizeId(input.iqama) : null,
+    cr: c.type === "COMPANY" ? normalizeId(input.cr) : null,
+    vat: c.type === "COMPANY" ? normalizeId(input.vat) : null,
+    mobile,
+    city: (input.city || "").trim() || c.city,
+    fileNo: (input.fileNo || "").trim(),
+    repId: input.repId || null,
+    creditLimit: input.creditLimit ? Math.max(0, Math.round(input.creditLimit)) : 0,
+  };
+  if (c.type === "INDIVIDUAL" && !next.nationalId && !next.iqama) throw new DomainError("أدخل رقم الهوية الوطنية أو الإقامة");
+  if (c.type === "COMPANY" && !next.cr) throw new DomainError("أدخل رقم السجل التجاري");
+  if (next.vat && next.vat !== c.vat && !/^3\d{13}3$/.test(next.vat)) throw new DomainError("الرقم الضريبي 15 رقمًا يبدأ وينتهي بـ 3");
+  if (next.repId && !byId(S.reps, next.repId)) throw new DomainError("المندوب غير موجود");
+  const dup = S.customers.find((x) => x.id !== c.id && ((next.nationalId && x.nationalId === next.nationalId) || (next.iqama && x.iqama === next.iqama) || (next.cr && x.cr === next.cr)));
+  if (dup) throw new DomainError(`يوجد عميل مسجل بنفس رقم التعريف: ${dup.code}`);
+  const before = {};
+  for (const k in next) before[k] = c[k] ?? null;
+  const changed = Object.keys(next).filter((k) => (before[k] ?? null) !== (next[k] ?? null));
+  if (!changed.length) throw new DomainError("لا تغيير");
+  Object.assign(c, next);
+  audit(actor, "CUSTOMER_UPDATE", "Customer", c.id, Object.fromEntries(changed.map((k) => [k, before[k]])), Object.fromEntries(changed.map((k) => [k, next[k]])));
+  touch();
+  return c;
+}
+function updateProject(projectId, input, actor) {
+  if (!CARD_EDITORS.includes(actor.role)) throw new DomainError("تعديل المشروع للمالية والمالك");
+  const p = byId(S.projects, projectId);
+  if (!p) throw new DomainError("المشروع غير موجود");
+  if (!input.name?.trim()) throw new DomainError("اسم المشروع مطلوب");
+  if (S.projects.some((x) => x.id !== p.id && x.customerId === p.customerId && x.name === input.name.trim())) throw new DomainError("للعميل مشروع بنفس الاسم");
+  const before = { name: p.name, location: p.location, details: p.details || "", contact: p.contact || "", contactMobile: p.contactMobile || "" };
+  const mob = input.contactMobile ? normalizeMobile(input.contactMobile) : "";
+  if (mob && !/^05\d{8}$/.test(mob)) throw new DomainError("جوال مسؤول الموقع غير صحيح");
+  Object.assign(p, { name: input.name.trim(), location: (input.location || "").trim(), details: (input.details || "").trim(), contact: (input.contact || "").trim(), contactMobile: mob });
+  audit(actor, "PROJECT_UPDATE", "Project", p.id, before, { name: p.name, location: p.location, details: p.details, contact: p.contact, contactMobile: p.contactMobile });
+  touch();
+  return p;
+}
+/** الإيجار المستحق من كشف الحساب (CR-016): المتبقي على فواتير الإيجار الظاهرة في الكشف — وما لم يُفوتر يظهر منفصلًا ويُفوتر آليًا */
+function rentDueFromStatement(cid, pid) {
+  return S.invoices.filter((i) => i.customerId === cid && (!pid || i.projectId === pid) && i.kind === "RENTAL" && i.status !== "CANCELLED").reduce((a, i) => a + invRemaining(i), 0);
+}
+/** بداية الشهر الحالي (رقم اليوم) بتوقيت الرياض */
+function monthStartDay(at) {
+  const d = new Date(at + RIYADH);
+  return dayNo(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - RIYADH);
+}
+/** الفوترة الشهرية الآلية (CR-016 — بديل «فاتورة إيجارات الفترة» اليدوية): كل عقد قائم يُفوتر حتى نهاية الشهر الماضي مرة واحدة.
+ *  آمنة للتكرار: لا تُفوتر يومًا مرتين (billedThrough)، وتُسجّل الشهر المنفَّذ. */
+function autoBillRentals(actor, at = Date.now()) {
+  const untilDay = monthStartDay(at);
+  const key = isoDay(dayStart(untilDay)).slice(0, 7);
+  const out = [];
+  for (const r of S.rentals) {
+    if (["CANCELLED", "CLOSED"].includes(r.status) || r.status === "PENDING_APPROVAL") continue;
+    if (rentalUnbilled(r, untilDay).gross <= 0) continue;
+    try {
+      out.push(billRental(r.id, actor, untilDay, at));
+    } catch (e) {
+      if (!(e instanceof DomainError)) throw e;
+    }
+  }
+  S.autoBill = { month: key, at, by: actor.id, count: out.length };
+  if (out.length) audit(actor, "RENTAL_AUTO_BILL", "Rental", null, null, { month: key, invoices: out.map((i) => i.no) }, at);
+  touch();
+  return out;
+}
+
+/** تُستدعى عند دخول المالية/المالك: تنفّذ فوترة الشهر المنتهي مرة واحدة فقط */
+function maybeAutoBill(actor, at = Date.now()) {
+  if (S.settings.autoBill === false || !CARD_EDITORS.includes(actor?.role)) return [];
+  const key = isoDay(dayStart(monthStartDay(at))).slice(0, 7);
+  if (S.autoBill?.month === key) return [];
+  return autoBillRentals(actor, at);
+}
+/** رصيد المعدات في الكرت = مجموع عمود القطع في كشف الحساب (تسليم + / رد −) */
+function cardPieces(cid, pid) {
+  return statementRows(cid, pid).reduce((a, r) => a + (r.pieces || 0), 0);
+}
+
 /** الكفيل الغارم (اختياري): إن أُدخل أي حقل فالاسم مطلوب، والجوال والهوية بصيغة صحيحة */
 function guarantorFields(input) {
   const name = (input.guarantor || "").trim();
@@ -1013,7 +1348,7 @@ function customerSummary(cid, pid) {
     const invs = S.invoices.filter((i) => inP(i) && i.status !== "CANCELLED");
     const sales = S.sales.filter((s) => inP(s) && s.status !== "CANCELLED");
     const rentals = S.rentals.filter((r) => inP(r) && r.status !== "CANCELLED");
-    const pays = S.payments.filter((p) => p.customerId === cid && p.status !== "VOID");
+    const pays = S.payments.filter((p) => p.customerId === cid && payLive(p));
     const invoiced = invs.reduce((a, i) => a + i.total, 0);
     const paid = invs.reduce((a, i) => a + invPaid(i), 0);
     const salesTotal = invs.filter((i) => i.kind === "SALE").reduce((a, i) => a + i.total, 0);

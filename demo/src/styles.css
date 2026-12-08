@@ -663,7 +663,9 @@ html[data-skin="ledger"]:not([data-theme="dark"]) .tbl td,html[data-skin="ledger
 .rv-line>label{font-weight:600;color:var(--text-2);font-size:13px}
 .rv-words{font-weight:700;color:var(--brand);line-height:1.6}
 .rv-sub{padding:10px 0 10px;margin-inline-start:162px}
-.back-btn{margin-inline-end:4px}
+.back-btn{margin-inline-end:4px;height:40px;font-weight:700;border:2px solid var(--brand);color:var(--brand);background:var(--surface)}
+.back-btn:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+@media (max-width:640px){.back-btn span{display:none}}
 @media (max-width:980px){.rv-line{grid-template-columns:1fr;gap:4px}.rv-sub{margin-inline-start:0}}
 
 /* CR-016: المستودعات */
@@ -676,12 +678,44 @@ html[data-skin="ledger"]:not([data-theme="dark"]) .tbl td,html[data-skin="ledger
 .header{box-shadow:inset 0 -3px 0 var(--accent)}
 .btn.primary{box-shadow:inset 0 -3px 0 var(--accent)}
 :focus-visible{outline-color:var(--accent)}
-.login-art{background:#2b2727 linear-gradient(135deg,transparent 60%,rgba(254,184,8,.18))}
-.login-art::after{content:"";position:absolute;left:0;right:0;bottom:0;height:8px;background:var(--accent)}
-.login-logo{background:#fff;border-radius:14px;padding:14px;width:150px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
-.login-logo img{width:100%;display:block}
 .ps-logo.img{border:0;width:auto;height:84px}
 .ps-logo.img img{height:84px;width:auto;display:block}
 .ps-watermark.img img{width:46%;opacity:.035!important;filter:grayscale(.3)}
 .ps-head{border-bottom-color:var(--accent)!important}
 .logo.img,.login-brand-m .logo.img{background:#fff!important;color:inherit}
+
+/* ═══ صفحة الدخول — من هوية البرق: لوح الموقع الأصفر وهيكل السقالة وشريط السلامة ═══ */
+.lg{grid-template-columns:minmax(0,1fr) minmax(420px,520px);background:#f6f3ee}
+.lg-site{position:relative;overflow:hidden;background:#feb808;color:#2b2727;display:grid;place-items:center;padding:56px 40px 90px}
+.lg-frame{position:absolute;inset:0;width:100%;height:100%;color:#2b2727;opacity:.82}
+.lg-plate{position:relative;background:#fff;border:4px solid #2b2727;padding:26px 30px 20px;width:min(340px,80%);text-align:center;box-shadow:10px 10px 0 #2b2727}
+.lg-plate::before,.lg-plate::after{content:"";position:absolute;top:-4px;width:14px;height:14px;background:#2b2727;border-radius:50%;transform:translateY(-50%)}
+.lg-plate::before{right:24px}.lg-plate::after{left:24px}
+.lg-plate img{width:150px;display:block;margin:0 auto 12px}
+.lg-name{font-size:22px;font-weight:800;letter-spacing:-.2px}
+.lg-tag{font-size:13px;color:#5b5454;margin-top:2px}
+.lg-meta{display:flex;justify-content:space-between;gap:10px;border-top:2px dashed #2b2727;margin-top:14px;padding-top:10px;font-size:12px;font-weight:600}
+.lg-hazard{position:absolute;left:0;right:0;bottom:0;height:30px;background:repeating-linear-gradient(-45deg,#2b2727 0 22px,#feb808 22px 44px);border-top:4px solid #2b2727}
+.lg-form{background:#f6f3ee;border-inline-start:6px solid #2b2727}
+.lg .login-box{max-width:400px}
+.lg-kicker{display:inline-block;background:#2b2727;color:#feb808;font-size:12px;font-weight:700;padding:4px 10px;margin-bottom:10px;letter-spacing:.3px}
+.lg-title{font-size:30px;font-weight:800;margin:0 0 22px;color:#2b2727}
+.lg .field label{font-weight:700;color:#2b2727}
+.lg-in{background:#fff;border:2px solid #d8d1c6;border-radius:4px;height:46px}
+.lg-in:focus{border-color:#2b2727;box-shadow:0 0 0 3px rgba(254,184,8,.55);outline:0}
+.lg-btn{width:100%;border-radius:4px!important;height:50px;font-size:16px;font-weight:800;background:#2b2727;border-color:#2b2727;box-shadow:inset 0 -5px 0 #feb808}
+.lg-btn:hover{background:#feb808;color:#2b2727;box-shadow:inset 0 -5px 0 #2b2727}
+.lg-roster{margin-top:28px;border:2px solid #2b2727;background:#fff}
+.lg-roster-h{display:flex;justify-content:space-between;align-items:center;background:#2b2727;color:#fff;padding:7px 12px;font-size:13px;font-weight:700}
+.lg-roster-h b{color:#feb808}
+.lg .demo-users{grid-template-columns:1fr;gap:0;margin:0}
+.lg .demo-users button{display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid #eee8df;border-radius:0;background:#fff;padding:9px 12px}
+.lg .demo-users button:last-child{border-bottom:0}
+.lg .demo-users button:hover{background:#fff4d4}
+.lg-av{width:30px;height:30px;display:grid;place-items:center;background:#feb808;color:#2b2727;font-weight:800;flex-shrink:0}
+.lg-un{margin-inline-start:auto;color:#857c72}
+.lg-foot{margin-top:18px;font-size:11px;color:#857c72;line-height:1.7}
+@media (max-width:980px){.lg{grid-template-columns:1fr}.lg-site{display:none}.lg-form{border:0;border-top:8px solid #feb808}}
+:root[data-theme="dark"] .lg,:root[data-theme="dark"] .lg-form{background:var(--bg)}
+:root[data-theme="dark"] .lg-title,:root[data-theme="dark"] .lg .field label{color:var(--text)}
+:root[data-theme="dark"] .lg-roster,:root[data-theme="dark"] .lg .demo-users button{background:var(--surface);border-color:var(--border)}

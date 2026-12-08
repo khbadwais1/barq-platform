@@ -359,7 +359,7 @@ function layout(content, path, enter) {
     <div class="main">
       <header class="header">
         <button class="icon-btn menu-btn" data-act="mnav">${ic("menu")}</button>
-        <button class="icon-btn back-btn" data-act="goBack" title="رجوع للصفحة السابقة">${ic("undo")}</button>
+        <button class="btn back-btn" data-act="goBack" title="رجوع للصفحة السابقة">${ic("chevl")}<span>رجوع</span></button>
         <div class="search"><input id="gsearch" placeholder="ابحث: عميل، جوال، هوية، سجل، فاتورة، بيع، إيجار، مشروع، صنف…" value="${esc(UI.search)}" data-act-input="gsearch" autocomplete="off">${ic("search")}${UI.search.trim().length >= 2 ? globalResults(UI.search) : ""}</div>
         <span class="grow"></span>
         ${headerClock()}

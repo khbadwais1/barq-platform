@@ -1,28 +1,44 @@
 /* ═══════════ الصفحات: الدخول، اللوحات ═══════════ */
 "use strict";
 
+/** هيكل سقالة (أعمدة، أفقيات، دعامات متقاطعة، وصلات) — مأخوذ من شبكة الشعار */
+function scaffoldSvg() {
+  const xs = [40, 170, 300, 430, 560], ys = [60, 230, 400, 570, 740];
+  const L = (x1, y1, x2, y2, w = 5) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="${w}"/>`;
+  let g = xs.map((x) => L(x, 0, x, 800)).join("") + ys.map((y) => L(0, y, 600, y)).join("");
+  // دعامات متقاطعة في بعض الخانات كما في الشعار
+  [[1, 0], [1, 2], [3, 1], [2, 3], [0, 3]].forEach(([c, r]) => (g += L(xs[c], ys[r], xs[c + 1], ys[r + 1], 3) + L(xs[c + 1], ys[r], xs[c], ys[r + 1], 3)));
+  const dots = xs.flatMap((x) => ys.map((y) => `<circle cx="${x}" cy="${y}" r="8"/>`)).join("");
+  return `<svg class="lg-frame" viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g stroke="currentColor" stroke-linecap="square">${g}</g><g fill="currentColor">${dots}</g></svg>`;
+}
 function loginPage() {
   const err = UI.loginErr || "";
   const expired = UI.sessionExpired;
   UI.sessionExpired = false;
-  return `<div class="login">
-    <div class="login-art">
-      <div class="row" style="position:relative;gap:18px"><div class="login-logo"><img src="${LOGO}" alt="شعار البرق"></div><div><b style="font-size:20px">سقالات البرق</b><div class="small" style="color:#f5d27a">${COMPANY.tagline}</div></div></div>
-      <div style="position:relative;max-width:520px"><h2>من البائع إلى الفاتورة والتحصيل ولوحة المالك — في نظام واحد مترابط.</h2>
-      <p style="color:#e7e0d6;font-size:15px">كل عملية بيع أو إيجار تولّد مستنداتها، وتحدّث المخزون وعهدة كل مشروع، وتظهر فورًا للمالية والمالك.</p>
-      <div class="row wrap" style="gap:10px;margin-top:22px">${["عهدة كل مشروع بالقطعة", "فاتورة ضريبية 15%", "سند قبض باسم المندوب", "يومية الصندوق تلقائيًا"].map((t) => `<span class="chip" style="background:rgba(254,184,8,.16);color:#ffe3a1">${ic("check")}${t}</span>`).join("")}</div></div>
-      <div class="small" style="color:#b5aca0;position:relative">${COMPANY.address}</div>
-    </div>
-    <div class="login-form"><form class="login-box" onsubmit="event.preventDefault();ACTIONS.login()">
-      <div class="login-brand-m"><div class="logo img" style="width:48px;height:48px"><img src="${LOGO_MARK}" alt="شعار البرق"></div><div><b>سقالات البرق</b><div class="xs muted">${COMPANY.tagline}</div></div></div><h1 style="font-size:24px;margin:0 0 4px">تسجيل الدخول</h1><div class="muted" style="margin-bottom:22px">أدخل اسم المستخدم وكلمة المرور</div>
+  return `<div class="login lg">
+    <section class="lg-site">
+      ${scaffoldSvg()}
+      <div class="lg-plate">
+        <img src="${LOGO}" alt="شعار سقالات البرق">
+        <div class="lg-name">${COMPANY.name}</div>
+        <div class="lg-tag">${COMPANY.tagline}</div>
+        <div class="lg-meta"><span>المدينة المنورة</span><span class="num">${COMPANY.phones.split(" - ")[0]}</span></div>
+      </div>
+      <div class="lg-hazard" aria-hidden="true"></div>
+    </section>
+    <section class="login-form lg-form"><form class="login-box" onsubmit="event.preventDefault();ACTIONS.login()">
+      <div class="login-brand-m"><div class="logo img" style="width:52px;height:52px"><img src="${LOGO_MARK}" alt="شعار البرق"></div><div><b>${COMPANY.name}</b><div class="xs muted">${COMPANY.tagline}</div></div></div>
+      <div class="lg-kicker">نظام البيع والتأجير</div>
+      <h1 class="lg-title">دخول الموظفين</h1>
       ${expired ? `<div class="alert warn" style="margin-bottom:12px">${ic("clock")}<div>انتهت الجلسة بسبب عدم النشاط. سجّل الدخول مرة أخرى.</div></div>` : ""}
       ${err ? `<div class="alert danger" style="margin-bottom:12px">${ic("alert")}<div>${esc(err)}</div></div>` : ""}
-      <div class="field" style="margin-bottom:12px"><label>اسم المستخدم</label><input class="input" id="lu" autocomplete="username" dir="ltr" style="text-align:right" value="${esc(UI.loginUser || "")}"></div>
-      <div class="field" style="margin-bottom:18px"><label>كلمة المرور</label><input class="input" id="lp" type="password" autocomplete="current-password" dir="ltr" style="text-align:right"></div>
-      <button class="btn primary lg" style="width:100%" type="submit">دخول</button>
-      <div class="section-title" style="margin-top:26px">حسابات العرض (كلمة المرور 2026)</div>
-      <div class="demo-users">${S.users.map((u) => `<button type="button" data-act="demoLogin" data-u="${u.username}"><b class="small">${esc(u.name)}</b><div class="xs muted">${ROLE_LABEL[u.role]} · <span class="num">${u.username}</span></div></button>`).join("")}</div>
-    </form></div></div>`;
+      <div class="field" style="margin-bottom:14px"><label>اسم المستخدم</label><input class="input lg-in" id="lu" autocomplete="username" dir="ltr" style="text-align:right" value="${esc(UI.loginUser || "")}"></div>
+      <div class="field" style="margin-bottom:20px"><label>كلمة المرور</label><input class="input lg-in" id="lp" type="password" autocomplete="current-password" dir="ltr" style="text-align:right"></div>
+      <button class="btn primary lg lg-btn" type="submit">دخول</button>
+      <div class="lg-roster"><div class="lg-roster-h"><span>حسابات العرض</span><span class="xs">كلمة المرور <b class="num">2026</b></span></div>
+      <div class="demo-users">${S.users.map((u) => `<button type="button" data-act="demoLogin" data-u="${u.username}"><span class="lg-av">${esc(u.name.replace(/^ال/, "")[0])}</span><span class="col" style="gap:0"><b class="small">${esc(u.name)}</b><span class="xs muted">${ROLE_LABEL[u.role]}</span></span><span class="xs num lg-un">${u.username}</span></button>`).join("")}</div></div>
+      <div class="lg-foot">س.ت <span class="num">${COMPANY.cr}</span> · ${COMPANY.address}</div>
+    </form></section></div>`;
 }
 Object.assign(ACTIONS, {
   noop: () => {},

@@ -7,14 +7,14 @@ function loginPage() {
   UI.sessionExpired = false;
   return `<div class="login">
     <div class="login-art">
-      <div class="row" style="position:relative"><div class="logo" style="width:46px;height:46px;font-size:26px">B</div><div><b style="font-size:18px">سقالات البرق</b><div class="small" style="color:#a9b8ee">${COMPANY.tagline}</div></div></div>
+      <div class="row" style="position:relative;gap:18px"><div class="login-logo"><img src="${LOGO}" alt="شعار البرق"></div><div><b style="font-size:20px">سقالات البرق</b><div class="small" style="color:#f5d27a">${COMPANY.tagline}</div></div></div>
       <div style="position:relative;max-width:520px"><h2>من البائع إلى الفاتورة والتحصيل ولوحة المالك — في نظام واحد مترابط.</h2>
-      <p style="color:#c7d2fe;font-size:15px">كل عملية بيع أو إيجار تولّد مستنداتها، وتحدّث المخزون وعهدة كل مشروع، وتظهر فورًا للمالية والمالك.</p>
-      <div class="row wrap" style="gap:10px;margin-top:22px">${["عهدة كل مشروع بالقطعة", "فاتورة ضريبية 15%", "سند قبض باسم المندوب", "يومية الصندوق تلقائيًا"].map((t) => `<span class="chip" style="background:rgba(255,255,255,.1);color:#e0e7ff">${ic("check")}${t}</span>`).join("")}</div></div>
-      <div class="small" style="color:#8ea0dd;position:relative">${COMPANY.address}</div>
+      <p style="color:#e7e0d6;font-size:15px">كل عملية بيع أو إيجار تولّد مستنداتها، وتحدّث المخزون وعهدة كل مشروع، وتظهر فورًا للمالية والمالك.</p>
+      <div class="row wrap" style="gap:10px;margin-top:22px">${["عهدة كل مشروع بالقطعة", "فاتورة ضريبية 15%", "سند قبض باسم المندوب", "يومية الصندوق تلقائيًا"].map((t) => `<span class="chip" style="background:rgba(254,184,8,.16);color:#ffe3a1">${ic("check")}${t}</span>`).join("")}</div></div>
+      <div class="small" style="color:#b5aca0;position:relative">${COMPANY.address}</div>
     </div>
     <div class="login-form"><form class="login-box" onsubmit="event.preventDefault();ACTIONS.login()">
-      <div class="login-brand-m"><div class="logo">B</div><div><b>سقالات البرق</b><div class="xs muted">${COMPANY.tagline}</div></div></div><h1 style="font-size:24px;margin:0 0 4px">تسجيل الدخول</h1><div class="muted" style="margin-bottom:22px">أدخل اسم المستخدم وكلمة المرور</div>
+      <div class="login-brand-m"><div class="logo img" style="width:48px;height:48px"><img src="${LOGO_MARK}" alt="شعار البرق"></div><div><b>سقالات البرق</b><div class="xs muted">${COMPANY.tagline}</div></div></div><h1 style="font-size:24px;margin:0 0 4px">تسجيل الدخول</h1><div class="muted" style="margin-bottom:22px">أدخل اسم المستخدم وكلمة المرور</div>
       ${expired ? `<div class="alert warn" style="margin-bottom:12px">${ic("clock")}<div>انتهت الجلسة بسبب عدم النشاط. سجّل الدخول مرة أخرى.</div></div>` : ""}
       ${err ? `<div class="alert danger" style="margin-bottom:12px">${ic("alert")}<div>${esc(err)}</div></div>` : ""}
       <div class="field" style="margin-bottom:12px"><label>اسم المستخدم</label><input class="input" id="lu" autocomplete="username" dir="ltr" style="text-align:right" value="${esc(UI.loginUser || "")}"></div>

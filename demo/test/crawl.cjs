@@ -54,7 +54,7 @@ for (const u of S.users) {
     pages++;
     if (res.err) { problems.push(`[${u.username}] ${p} → ${res.err}`); continue; }
     if (res.forbidden) continue;
-    const h = res.html;
+    const h = res.html.replace(/data:image\/[a-z+]+;base64,[A-Za-z0-9+/=]+/g, "data:image"); // الصور المضمّنة (الشعار) ليست نصًا
     if (/الصفحة غير موجودة|غير موجود"|undefined|NaN|\[object Object\]/.test(h.replace(/<script[\s\S]*?<\/script>/g, ""))) {
       const m = h.match(/.{0,60}(الصفحة غير موجودة|undefined|NaN|\[object Object\]).{0,60}/);
       problems.push(`[${u.username}] ${p} → contains "${m ? m[0].replace(/<[^>]+>/g, " ") : "?"}"`);

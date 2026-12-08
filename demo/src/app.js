@@ -352,7 +352,7 @@ function layout(content, path, enter) {
   return `<button class="skip" data-act="skip">تخطَّ إلى المحتوى</button><div class="demo-banner"><span>${ic("info", "")} نسخة عرض للمراجعة — بيانات تجريبية محفوظة في هذا المتصفح فقط، وكل العمليات تعمل وتُحدّث الأرقام.</span>${skinPicker()}<button data-act="reset">إعادة البيانات للبداية</button></div>
   <div class="app ${UI.collapsed ? "collapsed" : ""} ${UI.mnav ? "mnav" : ""}">
     <aside class="sidebar">
-      <div class="brand"><div class="logo">B</div><div class="txt"><div class="t">سقالات البرق</div><div class="s">نظام البيع والتأجير</div></div></div>
+      <div class="brand"><div class="logo img"><img src="${LOGO_MARK}" alt="شعار البرق"></div><div class="txt"><div class="t">سقالات البرق</div><div class="s">نظام البيع والتأجير</div></div></div>
       <nav class="nav">${currentSkin() === "site" ? topNav(items, path) : nav}</nav>
       <div class="side-foot"><button class="collapse-btn" data-act="collapse">${ic("collapse")}<span class="lbl">${UI.collapsed ? "" : "طي القائمة"}</span></button></div>
     </aside>

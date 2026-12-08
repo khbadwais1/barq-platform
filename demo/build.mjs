@@ -17,6 +17,9 @@ try {
   gates = [...md.matchAll(/^\| (G\d+) \| ([^|]+) \| ([^|]+) \| (.*) \|$/gm)].map((m) => ({ id: m[1], name: m[2].trim(), status: m[3].trim(), evidence: m[4].replace(/<br>/g, " ").replace(/(undefined|NaN)/g, "؟").slice(0, 220) }));
   gatesMeta = { date: md.match(/التاريخ: (\S+)/)?.[1] || "", commit: md.match(/الإصدار: (\S+)/)?.[1] || "", tier: md.match(/مستوى الإلزام: \*\*(\w+)/)?.[1] || "T3" };
 } catch {}
+// الشعار (الهوية البصرية — 2026-12-08): مضمّن في الملف
+const LOGO = "data:image/jpeg;base64," + readFileSync("assets/logo.jpg").toString("base64");
+const LOGO_MARK = "data:image/jpeg;base64," + readFileSync("assets/logo-mark.jpg").toString("base64");
 const css = fontCss + readFileSync("src/styles.css", "utf8");
 const html = `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -26,12 +29,12 @@ const html = `<!doctype html>
 <title>سقالات البرق — نسخة العرض</title>
 <meta name="description" content="نظام بيع وتأجير السقالات لمؤسسة سقالات البرق: البيع والإيجار والمخزون والعهد والفواتير والتحصيل ولوحات المالك والمالية والبائع.">
 <meta name="application-name" content="سقالات البرق">
-<meta name="theme-color" content="#14266b">
+<meta name="theme-color" content="#2b2727">
 <meta name="robots" content="noindex">
 <meta property="og:title" content="سقالات البرق — نظام البيع والتأجير">
 <meta property="og:description" content="نسخة عرض للمراجعة: من البائع إلى الفاتورة والتحصيل ولوحة المالك.">
 <meta property="og:locale" content="ar_SA">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314266b'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='40' fill='%23fff'%3EB%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/jpeg" href="${LOGO_MARK}">
 <style>${css}</style>
 </head>
 <body>
@@ -41,6 +44,7 @@ const html = `<!doctype html>
 <script>${zip.outputFiles[0].text}</script>
 <script>
 const QUALITY = ${JSON.stringify({ gates, meta: gatesMeta })};
+const LOGO = ${JSON.stringify(LOGO)}, LOGO_MARK = ${JSON.stringify(LOGO_MARK)};
 ${js}
 /* ── التشغيل ── */
 load();

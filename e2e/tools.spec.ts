@@ -15,6 +15,12 @@ test("الحاسبة وحاسبة الإيجار من زر الأدوات واخ
   await expect(page.locator(".tools-panel")).toBeVisible();
   await page.locator("#tl-expr").fill("3×100+15%");
   await expect(page.locator(".calc-out")).toContainText("345.00");
+  // أزرار الحاسبة لا تعيد رسم الشاشة: الصفحة والقائمة تبقى نفس العناصر، والمكتوب يتراكم
+  await page.evaluate(() => ((document.querySelector("main") as any).__keep = 1, (document.querySelector(".tools-panel") as any).__keep = 1));
+  await page.locator('[data-act="calcKey"][data-k="C"]').click();
+  for (const k of ["1", "2", "×", "3", "="]) await page.locator(`[data-act="calcKey"][data-k="${k}"]`).click();
+  await expect(page.locator("#tl-expr")).toHaveValue("36");
+  expect(await page.evaluate(() => (document.querySelector("main") as any).__keep === 1 && (document.querySelector(".tools-panel") as any).__keep === 1)).toBe(true);
 
   await page.locator('[data-act="tlTab"][data-k="rent"]').click();
   await page.locator("#tl-rq").fill("125");

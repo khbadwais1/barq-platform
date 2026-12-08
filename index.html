@@ -6963,7 +6963,19 @@ function toolBody(tab) {
 }
 
 /* ─── الإجراءات ─── */
-const keepPanel = () => render();
+// تحديث صندوق الأداة فقط بدل إعادة رسم الشاشة كلها (ملاحظة خالد: الحاسبة كانت تحدّث الشاشة مع كل ضغطة)
+const keepPanel = () => {
+  const box = typeof document !== "undefined" && document.querySelector && document.querySelector(".tools-panel .tools-b");
+  if (!box || typeof box.scrollTop !== "number") return render();
+  const active = document.activeElement;
+  const id = active && box.contains(active) ? active.id : null;
+  const pos = id && "selectionStart" in active ? active.selectionStart : null;
+  const val = id && active.tagName === "INPUT" ? active.value : null;
+  const top = box.scrollTop;
+  box.innerHTML = toolBody(UI.tl.tab);
+  box.scrollTop = top;
+  restoreFocus(id, pos, val);
+};
 Object.assign(ACTIONS, {
   toggleTools: () => ((UI.toolsOpen = !UI.toolsOpen), render()),
   tlTab: (el) => ((UI.tl.tab = el.dataset.k), (UI.toolsOpen = true), render()),

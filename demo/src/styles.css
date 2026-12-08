@@ -719,3 +719,49 @@ html[data-skin="ledger"]:not([data-theme="dark"]) .tbl td,html[data-skin="ledger
 :root[data-theme="dark"] .lg,:root[data-theme="dark"] .lg-form{background:var(--bg)}
 :root[data-theme="dark"] .lg-title,:root[data-theme="dark"] .lg .field label{color:var(--text)}
 :root[data-theme="dark"] .lg-roster,:root[data-theme="dark"] .lg .demo-users button{background:var(--surface);border-color:var(--border)}
+
+/* ─── السند الورقي على الشاشة (CR-016): بشكل دفاتر المؤسسة، والخانات قابلة للتعديل في مكانها ─── */
+.vpaper{position:relative;border:2px solid var(--brand);border-radius:16px;padding:20px 24px 18px;background:#fff;color:var(--brand)}
+.vp-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;border-bottom:3px solid var(--accent);padding-bottom:10px}
+.vp-head .ar{text-align:right}.vp-head .en{text-align:left;direction:ltr}
+.vp-head b{display:block;font-size:24px;font-weight:800;color:var(--brand)}
+.vp-head .en b{font-size:18px}
+.vp-head span{font-size:12px;color:var(--text-2)}
+.vp-logo img{height:76px;width:auto;display:block}
+.vp-title{display:flex;align-items:baseline;justify-content:center;gap:10px;margin:12px 0 4px;flex-wrap:wrap}
+.vp-title b{font-size:22px;font-weight:800;text-decoration:underline;text-underline-offset:7px;text-decoration-color:var(--accent);text-decoration-thickness:3px}
+.vp-title small{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--text-2);direction:ltr}
+.vp-no{color:#c2410c;font-size:22px;font-family:"Courier New",monospace;font-weight:700;margin-inline-start:12px}
+.vp-top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:8px 0 12px;border-bottom:1px dashed var(--border)}
+.vp-date{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.vp-date>div{display:flex;align-items:center;gap:8px}
+.vp-date span{min-width:58px;font-weight:700;color:var(--text-2)}
+.vp-date .input{width:170px;height:34px}
+.vp-amt{display:inline-flex;align-items:stretch;border:2px solid var(--brand);border-radius:10px;overflow:hidden;background:#fff}
+.vp-amt input{border:0;outline:0;width:190px;padding:8px 14px;font-size:24px;font-weight:800;text-align:left;direction:ltr;background:transparent;color:var(--brand)}
+.vp-amt input:focus{background:var(--brand-soft)}
+.vp-amt span{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:0 14px;border-inline-start:2px solid var(--brand);font-weight:800;font-size:14px;background:var(--brand-soft)}
+.vp-amt span small{font-size:10px;font-weight:600}
+.vpaper .rv-line{border-bottom:1px dotted #b9b3a8}
+.vpaper .rv-line>label{display:flex;flex-direction:column;gap:1px;color:var(--brand);font-weight:700}
+.vpaper .rv-line>label small{font-size:10.5px;font-weight:500;color:var(--text-3,#8a8580);direction:ltr;text-align:right}
+.vp-sign{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:16px;margin-top:20px}
+.vp-sign div{text-align:center;font-size:13px}
+.vp-sign span{display:block;font-weight:700}
+.vp-sign small{font-weight:500;color:var(--text-2)}
+.vp-sign b{display:block;border-bottom:1px dotted #64748b;margin-top:8px;min-height:24px;font-weight:600;color:#0f172a}
+.vp-acts{justify-content:flex-end;gap:8px;margin-top:16px;padding-top:14px;border-top:2px solid var(--brand)}
+.vp-view .input:disabled,.vp-view .select:disabled,.vpaper .input:disabled,.vpaper .select:disabled{background:transparent;border-color:transparent;color:#0f172a;opacity:1;font-weight:600;-webkit-text-fill-color:#0f172a;cursor:default}
+.vpaper .select:disabled{background-image:none}
+.vpaper input[type=date]:disabled::-webkit-calendar-picker-indicator{display:none}
+.vp-amt input:disabled{-webkit-text-fill-color:var(--brand);opacity:1}
+.vpaper .seg button:disabled:not(.on){display:none}
+.vpaper .seg button:disabled.on{opacity:1;cursor:default}
+:root[data-theme="dark"] .vpaper{background:var(--surface)}
+@media (max-width:700px){.vp-head{grid-template-columns:1fr auto}.vp-head .en{display:none}.vp-logo img{height:56px}.vp-amt input{width:140px;font-size:20px}}
+/* تعديل بيانات سندات الاستلام والدخول على الورقة نفسها */
+.ps-in{font:inherit;color:#0f172a;border:0;border-bottom:1.5px dashed var(--accent);background:#fffbea;padding:2px 6px;min-width:120px;width:70%;border-radius:4px 4px 0 0}
+.ps-in:focus{outline:2px solid var(--accent);background:#fff}
+.ps-editing{outline:3px dashed var(--accent);outline-offset:6px}
+.vp-new{font-size:14px;font-weight:700;color:#c2410c;border:1.5px dashed #c2410c;border-radius:6px;padding:1px 10px;margin-inline-start:12px}
+.vpaper .select:disabled{appearance:none;-webkit-appearance:none;background:transparent}

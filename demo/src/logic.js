@@ -1095,6 +1095,30 @@ function createExpense(input, actor) {
   return result;
 }
 
+// تعديل بيانات سند استلام المواد وكشف الدخول على الورقة نفسها (CR-016): المستلم/السائق/العدد/البوابة/الملاحظات.
+// الكميات لا تُعدّل هنا لأنها حرّكت المخزون والفوترة — تصحيحها بكشف دخول أو تسليم جديد.
+const DOC_EDITORS = ["OWNER", "FINANCE", "WAREHOUSE"];
+const DOC_FIELDS = { dn: ["receiver", "driver", "notes"], rn: ["counter", "gate", "driver", "notes"] };
+const canEditDoc = (u, d) => DOC_EDITORS.includes(u.role) || d.createdBy === u.id;
+function updateDocInfo(kind, id, input, actor) {
+  const d = byId(kind === "dn" ? S.deliveries : S.returns, id);
+  if (!d || !DOC_FIELDS[kind]) throw new DomainError("السند غير موجود");
+  if (!canEditDoc(actor, d)) throw new DomainError("تعديل السند لمنشئه أو المالية أو المستودع");
+  const before = {},
+    after = {};
+  for (const k of DOC_FIELDS[kind]) {
+    if (input[k] === undefined) continue;
+    const v = String(input[k] || "").trim();
+    if (v.length > 300) throw new DomainError("النص طويل جدًا");
+    before[k] = d[k] || "";
+    d[k] = v;
+    after[k] = v;
+  }
+  audit(actor, kind === "dn" ? "DN_EDIT" : "RN_EDIT", kind === "dn" ? "Delivery" : "Return", d.id, before, after);
+  touch();
+  return d;
+}
+
 // تعديل سند الصرف من داخل السند نفسه (CR-016): المعلّق يُعدّل بالكامل، والمرحّل بيانه فقط
 function updateExpense(id, input, actor) {
   const e = byId(S.expenses, id);

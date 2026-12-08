@@ -159,7 +159,7 @@ function timberReturnSheet(rn, c, r) {
   const ply = (cm) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family.startsWith("بلايود") && Math.round(p.len * 100) === cm; }).reduce((s, l) => s + l.qty, 0);
   const otherT = lines.filter((l) => { const p = byId(S.products, l.pid); return !(p.family === "مرابيع 8×8" && [...SHORT_LENS, ...LONG_LENS].includes(p.len)) && !p.family.startsWith("بلايود"); });
   const fmtM = (v) => nf2.format(v);
-  return `<div class="print-sheet">${sheetHead(rn.no, "كشف دخول اخشاب")}
+  return `<div class="print-sheet${docEditing(rn.id) ? " ps-editing" : ""}">${sheetHead(rn.no, "كشف دخول اخشاب")}
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> هـ</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b></div><div>الموافق: <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b></div><div>شراء ${box(false)} &nbsp; إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>
     <table class="ps-table"><thead><tr><th rowspan="2">المقياس</th><th colspan="3">مرابيع 8×8</th><th rowspan="2" style="width:34%">ملاحظات</th></tr><tr><th>العدد</th><th>الكمية</th><th>الحالة</th></tr></thead>
     <tbody>${SHORT_LENS.map((L, i) => row(fmtM(L), mr(L), L).replace("</tr>", i === 0 ? `<td rowspan="9" style="text-align:right;vertical-align:top;font-size:12px">${otherT.map((l) => `${esc(byId(S.products, l.pid).name)}: ${l.qty} ${l.cond !== "GOOD" ? COND_LABEL[l.cond] : ""}`).join("<br>")}</td></tr>` : "</tr>")).join("")}
@@ -167,9 +167,9 @@ function timberReturnSheet(rn, c, r) {
     <div style="margin-top:10px;font-weight:800;color:#1e3a8a">ملخص إجماليات</div>
     <table class="ps-table" style="margin-top:4px"><thead><tr><th colspan="2">مرابيــــع</th><th colspan="3">بلايود</th></tr><tr><th>ط</th><th>ق</th><th>50 سم</th><th>60 سم</th><th>70 سم</th></tr></thead>
     <tbody><tr><td class="num">${longLs.reduce((s, l) => s + l.qty, 0) || ""}</td><td class="num">${shortLs.reduce((s, l) => s + l.qty, 0) || ""}</td><td class="num">${ply(50) || ""}</td><td class="num">${ply(60) || ""}</td><td class="num">${ply(70) || ""}</td></tr></tbody></table>
-    <div class="ps-line" style="margin-top:10px"><span>ملاحظات :</span><b>${[rn.fee ? `مبلغ الصيانة ${nf2.format(rn.fee / 100)} ريال` : "", esc(rn.notes || "")].filter(Boolean).join(" — ")}</b></div>
+    <div class="ps-line" style="margin-top:10px"><span>ملاحظات :</span><b>${[rn.fee ? `مبلغ الصيانة ${nf2.format(rn.fee / 100)} ريال` : "", docEditing(rn.id) ? dEd(rn, "notes", "ملاحظات") : esc(rn.notes || "")].filter(Boolean).join(" — ")}</b></div>
     ${addedNote(lines) ? `<div class="xs" style="margin-top:6px;color:#475569">${addedNote(lines)}</div>` : ""}
-    <div class="ps-sign"><div>العدد: ${esc(rn.counter || "")}</div><div>البوابة: ${esc(rn.gate || "")}</div><div>اسم السائق: ${esc(rn.driver || "")}</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
+    <div class="ps-sign"><div>العدد: ${dEd(rn, "counter", "مسؤول العدد")}</div><div>البوابة: ${dEd(rn, "gate", "مسؤول البوابة")}</div><div>اسم السائق: ${dEd(rn, "driver", "اسم السائق")}</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
 }
 const nf1 = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 
@@ -186,12 +186,12 @@ function steelReturnSheet(rn, c, r) {
   const lens = [...new Set(steel.map((p) => p.len))].sort((a, b) => a - b);
   const cell = (fam, len) => lines.filter((l) => { const p = byId(S.products, l.pid); return p.family === fam && p.len === len; }).map((l) => `${l.qty}${l.cond !== "GOOD" ? `<sup style="color:#b91c1c">${COND_LABEL[l.cond][0]}</sup>` : ""}`).join("+");
   const singles = lines.filter((l) => !byId(S.products, l.pid).len);
-  return `<div class="print-sheet land">${sheetHead(rn.no, "كشف دخول حديد")}
+  return `<div class="print-sheet land${docEditing(rn.id) ? " ps-editing" : ""}">${sheetHead(rn.no, "كشف دخول حديد")}
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>التاريخ: <b class="num">${fmtHijri(rn.at)}</b> — الموافق <b class="num">${fmtDate(rn.at)}</b> م</div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b>${c.guarantorId ? ` · <span class="num">${c.guarantorId}</span>` : ""}</div><div>اسم المندوب: <b>${esc(byId(S.reps, r.repId)?.name || "")}</b> · شراء ${box(false)} إيجار ${box(true)} — عقد <b class="num">${r.no}</b></div></div>
     <table class="ps-table"><thead><tr><th>صنف / طول</th>${lens.map((l) => `<th class="num">${l.toFixed(2)}</th>`).join("")}<th>ملاحظات</th></tr></thead><tbody>${fams.map((f) => `<tr><td style="font-weight:700;text-align:right">${esc(f)}</td>${lens.map((l) => `<td class="num">${cell(f, l)}</td>`).join("")}<td></td></tr>`).join("")}</tbody></table>
     ${singles.length ? `<table class="ps-table" style="margin-top:8px"><tr>${singles.map((l) => `<th>${esc(l.name)}</th>`).join("")}</tr><tr>${singles.map((l) => `<td class="num">${l.qty} ${l.cond !== "GOOD" ? `(${COND_LABEL[l.cond]})` : ""}</td>`).join("")}</tr></table>` : ""}
-    ${rn.notes ? `<div class="ps-line" style="margin-top:8px"><span>ملاحظات :</span><b>${esc(rn.notes)}</b></div>` : ""}<div class="xs" style="margin-top:6px;color:#475569">الرموز: ي = يحتاج صيانة، ت = تالف، م = مفقود. الإجمالي: ${nf0.format(lines.reduce((a, l) => a + l.qty, 0))} قطعة.${addedNote(lines)}</div>
-    <div class="ps-sign"><div>مسؤول العدد: ${esc(rn.counter || "")}</div><div>مسؤول البوابة: ${esc(rn.gate || "")}</div><div>السائق: ${esc(rn.driver || "")}<br>مبلغ الصيانة: <b class="num">${nf2.format(rn.fee / 100)}</b> ريال</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
+    ${rn.notes || docEditing(rn.id) ? `<div class="ps-line" style="margin-top:8px"><span>ملاحظات :</span><b>${docEditing(rn.id) ? dEd(rn, "notes", "ملاحظات") : esc(rn.notes)}</b></div>` : ""}<div class="xs" style="margin-top:6px;color:#475569">الرموز: ي = يحتاج صيانة، ت = تالف، م = مفقود. الإجمالي: ${nf0.format(lines.reduce((a, l) => a + l.qty, 0))} قطعة.${addedNote(lines)}</div>
+    <div class="ps-sign"><div>مسؤول العدد: ${dEd(rn, "counter", "مسؤول العدد")}</div><div>مسؤول البوابة: ${dEd(rn, "gate", "مسؤول البوابة")}</div><div>السائق: ${dEd(rn, "driver", "اسم السائق")}<br>مبلغ الصيانة: <b class="num">${nf2.format(rn.fee / 100)}</b> ريال</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
 }
 
 route("/print/rn/:id", [], ({ id }) => {
@@ -202,7 +202,7 @@ route("/print/rn/:id", [], ({ id }) => {
   const hasT = rn.lines.some((l) => isTimber(l.pid)),
     hasS = rn.lines.some((l) => !isTimber(l.pid));
   const sheets = `${hasS ? steelReturnSheet(rn, c, r) : ""}${hasT ? timberReturnSheet(rn, c, r) : ""}`;
-  return printWrap(sheets, "#/rentals/" + r.id, hasS && hasT ? "هذا الرد فيه حديد وأخشاب: يُطبع على نموذجين كما في الورق (كشف دخول حديد + كشف دخول اخشاب)" : "");
+  return printWrap(sheets, "#/rentals/" + r.id, docEditing(rn.id) ? "عدّل الخانات المظللة على الكشف نفسه ثم «حفظ التعديل» — الكميات والحالة لا تتغير لأنها حرّكت المخزون" : hasS && hasT ? "هذا الرد فيه حديد وأخشاب: يُطبع على نموذجين كما في الورق (كشف دخول حديد + كشف دخول اخشاب)" : "", docEditActs("rn", rn));
 });
 
 /* ─── سندات دخول المواد (المرتجعات) — كشوف دخول الحديد والأخشاب في العمليات (CR-016 — طلب العميل 2026-12-08) ─── */

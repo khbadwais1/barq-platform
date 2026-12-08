@@ -550,6 +550,20 @@ function runAcceptance() {
     check(G25, "المرحّل: المبلغ لا يتغير، والبيان يُعدّل ويُسجّل في التدقيق", !!expectErr(() => updateExpense(ex1.id, { amount: 100 }, fin)) && updateExpense(ex1.id, { desc: "صيانة رافعة المستودع" }, fin) && ex1.desc === "صيانة رافعة المستودع" && accountBalance("a-cash") === cashX - ex1.amount && S.audit.some((x) => x.action === "EXPENSE_EDIT" && x.entityId === ex1.id));
     check(G25, "السند في قائمة سندات الصرف", paymentVouchers().some((v) => v.id === ex1.id && v.payee === "ورشة البرق"));
 
+    /* 26. سند استلام المواد وكشف الدخول: التعديل على الورقة نفسها */
+    // قواعد الأعمال: BR-061
+    const G26 = "26. سند الاستلام وكشف الدخول: تعديل البيانات على السند نفسه";
+    const dn26 = S.deliveries[S.deliveries.length - 1];
+    const dnLines = JSON.stringify(dn26.lines);
+    updateDocInfo("dn", dn26.id, { receiver: "أبو محمد", driver: "سائق الشاحنة 3", notes: "تسليم على دفعتين", lines: [] }, fin);
+    check(G26, "المالية تعدّل المستلم والسائق والملاحظات، والكميات لا تتغير", dn26.receiver === "أبو محمد" && dn26.driver === "سائق الشاحنة 3" && dn26.notes === "تسليم على دفعتين" && JSON.stringify(dn26.lines) === dnLines);
+    const rn26 = S.returns[S.returns.length - 1];
+    updateDocInfo("rn", rn26.id, { counter: "مسؤول العدد", gate: "البوابة 2", fee: 999999 }, yard);
+    check(G26, "المستودع يعدّل العدد والبوابة في كشف الدخول، ولا يغيّر مبلغ الصيانة", rn26.gate === "البوابة 2" && rn26.fee !== 999999);
+    const dnOther = S.deliveries.find((d) => d.createdBy !== s2.id);
+    check(G26, "البائع لا يعدّل سند غيره", !!expectErr(() => updateDocInfo("dn", dnOther.id, { notes: "x" }, s2)));
+    check(G26, "كل تعديل يُسجّل في التدقيق", S.audit.some((x) => x.action === "DN_EDIT" && x.entityId === dn26.id) && S.audit.some((x) => x.action === "RN_EDIT" && x.entityId === rn26.id));
+
     /* 14. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
     const G14 = "14. النسخ الاحتياطي والاستعادة";

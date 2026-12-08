@@ -57,10 +57,31 @@ function sheetHead(no, title, extra = "") {
 }
 const sheetFoot = () => `<div class="ps-foot">${COMPANY.address} - س.ت / ${COMPANY.cr} — الرقم الضريبي ${COMPANY.vat}<br>جوال: ${COMPANY.phones}</div>`;
 const tplStamp = (at) => `<div class="xs" style="margin-top:22px;color:#94a3b8">نموذج v1 · أُصدر ${fmtDT(at)} · أعيدت طباعته ${fmtDT(Date.now())} — الأرقام مطابقة للأصل</div>`;
-function printWrap(sheet, back, note = "") {
+/* تعديل بيانات السند على الورقة نفسها: الخانة تصير حقلًا في مكانها (CR-016) */
+const docEditing = (id) => UI.de?.id === id;
+const dEd = (d, k, ph = "") => (docEditing(d.id) ? `<input class="ps-in" id="de-${k}" data-act-input="deSet" data-k="${k}" value="${esc(UI.de.v[k] ?? "")}" placeholder="${ph}">` : esc(d[k] || ""));
+function docEditActs(kind, d) {
+  if (docEditing(d.id)) return `<button class="btn success" data-act="deSave" data-label="حفظ">${ic("check")}حفظ التعديل</button><button class="btn" data-act="deCancel">إلغاء</button>`;
+  return canEditDoc(ME, d) ? `<button class="btn" data-act="deEdit" data-k="${kind}" data-id="${d.id}">${ic("doc")}تعديل السند</button>` : "";
+}
+Object.assign(ACTIONS, {
+  deEdit: (el) => {
+    const d = byId(el.dataset.k === "dn" ? S.deliveries : S.returns, el.dataset.id);
+    UI.de = { kind: el.dataset.k, id: d.id, v: Object.fromEntries(DOC_FIELDS[el.dataset.k].map((k) => [k, d[k] || ""])) };
+    render();
+  },
+  deSet: (el) => (UI.de.v[el.dataset.k] = el.value),
+  deCancel: () => ((UI.de = null), render()),
+  deSave: (el) => {
+    const de = UI.de; // نلتقط التعديل لحظة الضغط حتى لو أُلغي قبل انتهاء الحفظ
+    if (!de) return;
+    runAction(el, () => { const d = updateDocInfo(de.kind, de.id, de.v, ME); if (UI.de === de) UI.de = null; return d; }, (d) => `تم حفظ التعديل على السند ${d.no}`);
+  },
+});
+function printWrap(sheet, back, note = "", acts = "") {
   const multi = (sheet.match(/class="print-sheet/g) || []).length > 1;
   if (multi) sheet = `<div id="ps-all">${sheet}</div>`;
-  return `<div class="content" style="max-width:1150px">${pageHead("معاينة الطباعة", note || "قالب RTL مطابق لأوراق المؤسسة الحالية — يُعتمد شكله النهائي بعد مراجعة العميل", `${multi ? pdfBtn("#ps-all") : pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="${back}">رجوع</a>`)}<div class="alert warn" style="margin-bottom:14px">${ic("info")}<div>بند اعتماد: «تعديل وتغير على الورق المرابيع الخ» — هذه نسخة رقمية من النموذج الحالي، والمطلوب من المؤسسة تحديد التعديلات على كل ورقة.</div></div><div class="print-wrap">${sheet}</div></div>`;
+  return `<div class="content" style="max-width:1150px">${pageHead("معاينة الطباعة", note || "قالب RTL مطابق لأوراق المؤسسة الحالية — يُعتمد شكله النهائي بعد مراجعة العميل", `${acts}${multi ? pdfBtn("#ps-all") : pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="${back}">رجوع</a>`)}<div class="alert warn" style="margin-bottom:14px">${ic("info")}<div>بند اعتماد: «تعديل وتغير على الورق المرابيع الخ» — هذه نسخة رقمية من النموذج الحالي، والمطلوب من المؤسسة تحديد التعديلات على كل ورقة.</div></div><div class="print-wrap">${sheet}</div></div>`;
 }
 const box = (on) => `<span style="display:inline-block;width:16px;height:16px;border:1.5px solid #1e3a8a;vertical-align:-3px;text-align:center;line-height:14px;font-weight:800">${on ? "✓" : ""}</span>`;
 
@@ -108,17 +129,19 @@ route("/print/dn/:id", [], ({ id }) => {
   if (d.kind === "SALE" ? !canSeeSale(ME, ref) : !canSeeRental(ME, ref)) throw new DomainError("خارج نطاق صلاحيتك");
   const total = d.lines.reduce((a, l) => a + (l.price || 0) * (d.kind === "SALE" ? (byId(S.products, l.pid).pricing === "METER" ? l.meters : l.count) : l.count), 0);
   return printWrap(
-    `<div class="print-sheet">${sheetHead(d.no, "سنـد إستلام مـواد")}
+    `<div class="print-sheet${docEditing(d.id) ? " ps-editing" : ""}">${sheetHead(d.no, "سنـد إستلام مـواد")}
     <div class="ps-fields"><div>التاريخ: <b class="num">${fmtDate(d.at)}</b> م — <b class="num">${fmtHijri(d.at)}</b></div><div>نوع العملية: بيع ${box(d.kind === "SALE")} &nbsp; إيجار Rent ${box(d.kind === "RENTAL")}</div>
     <div>اسم العميل: <b>${esc(custName(d.customerId))}</b></div><div>اسم المندوب: <b>${esc(d.repName || "—")}</b></div>
     <div>اسم المشروع: <b>${esc(projName(d.projectId))}</b></div><div>المرجع: <b class="num">${ref.no}</b> (${d.kind === "SALE" ? "بيع" : "عقد إيجار"}) · ${esc(whName(d.wh))}</div></div>
     <table class="ps-table"><thead><tr><th>العدد<br><small>QUAT.</small></th><th>الكمية (م)<br><small>Qty</small></th><th>السعر<br><small>Price</small></th><th style="width:50%">البيـــــان<br><small>Description</small></th></tr></thead><tbody>${d.lines.map((l) => `<tr><td class="num">${nf0.format(l.count)}</td><td class="num">${l.meters ? nf2.format(l.meters) : ""}</td><td class="num">${l.price ? nf2.format(l.price / 100) + (d.kind === "RENTAL" ? ` / ${BASIS_UNIT[ref.basis]}` : "") : ""}</td><td style="text-align:right">${esc(l.name)}</td></tr>`).join("")}${Array.from({ length: Math.max(0, 12 - d.lines.length) }, () => "<tr><td></td><td></td><td></td><td></td></tr>").join("")}</tbody></table>
     <div class="ps-line"><span>الإجمالي Total</span><b>${d.kind === "SALE" ? nf2.format(total / 100) + " ر.س (قبل الضريبة)" : `${nf0.format(d.lines.reduce((a, l) => a + l.count, 0))} قطعة`}</b></div>
     ${dnMoneyBox(d, ref)}
-    <div class="ps-line"><span>ملاحظات Notes</span><b>${esc(d.notes || "—")}</b></div>
-    <div class="ps-sign"><div>المستلم: ${esc(d.receiver || "")}</div><div>محرر الفاتورة: ${esc(userName(d.createdBy))}</div><div>اسم السائق: ${esc(d.driver || "")}</div></div>
+    <div class="ps-line"><span>ملاحظات Notes</span><b>${docEditing(d.id) ? dEd(d, "notes", "ملاحظات السند") : esc(d.notes || "—")}</b></div>
+    <div class="ps-sign"><div>المستلم: ${dEd(d, "receiver", "اسم المستلم")}</div><div>محرر الفاتورة: ${esc(userName(d.createdBy))}</div><div>اسم السائق: ${dEd(d, "driver", "اسم السائق")}</div></div>
     <div style="text-align:center;margin-top:16px;font-weight:700">استلمت البضاعة الموضحة أعلاه وبحالة جيدة على سبيل الأمانة</div>${tplStamp(d.at)}${sheetFoot()}</div>`,
     d.kind === "SALE" ? "#/sales/" + d.refId : "#/rentals/" + d.refId,
+    docEditing(d.id) ? "عدّل الخانات المظللة على السند نفسه ثم «حفظ التعديل» — الكميات لا تتغير لأنها حرّكت المخزون" : "",
+    docEditActs("dn", d),
   );
 });
 

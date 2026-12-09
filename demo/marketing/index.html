@@ -44,8 +44,8 @@ nav .links a:hover{opacity:1;color:var(--y)}
 .stage{margin-top:32px;position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:end}
 .stage svg.tower{width:100%;height:auto;display:block}
 .card{background:#fff;color:#15181b;border-radius:14px 14px 0 0;padding:18px 20px 22px;box-shadow:0 -1px 0 #0002;font-size:14.5px}
-.card h3{font-size:17px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.card h3 small{font:500 13px "IBM Plex Sans Arabic",sans-serif;color:#66707a}
+.card .ct{font-size:17px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.card .ct small{font:500 13px "IBM Plex Sans Arabic",sans-serif;color:#66707a}
 .card table{width:100%;border-collapse:collapse;margin-top:12px}
 .card th,.card td{padding:7px 6px;border-bottom:1px solid #e6e8ea;text-align:start}
 .card th{font-size:13px;color:#66707a;font-weight:600}
@@ -136,7 +136,7 @@ footer .in{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
       </g>
     </svg>
     <div class="card" aria-label="مثال كرت عهدة">
-      <h3>كرت عهدة: مشروع برج الواحة <small>العميل: شركة الأفق للمقاولات</small></h3>
+      <div class="ct" style="font:700 17px Readex Pro,sans-serif">كرت عهدة: مشروع برج الواحة <small>العميل: شركة الأفق للمقاولات</small></div>
       <table>
         <thead><tr><th>الصنف</th><th class="n">مُسلّم</th><th class="n">مُرجع</th><th class="n">في الموقع</th></tr></thead>
         <tbody>
@@ -211,7 +211,9 @@ footer .in{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
     <p>النسخة التجريبية فيها مستودع وعملاء ومشاريع جاهزة. ادخل بأي دور وجرّب سند تسليم وفاتورة.</p>
     <div class="ctas" style="justify-content:flex-start;margin-top:22px">
       <a class="btn y" href="https://claude.ai/artifact/PM9avdxhJL9sNi5yYLWYsz">افتح النسخة التجريبية</a>
+      <a class="btn o" href="https://wa.me/966596344464">واتساب: 0596344464</a>
     </div>
+    <p style="margin-top:18px">للعروض والأسعار: <b style="color:#fff">خالد بادويس</b>، جوال <a href="tel:+966596344464" dir="ltr" style="color:var(--y);white-space:nowrap">0596344464</a></p>
   </div>
   <ul>
     <li>تشغيل على اسم شركتك وشعارها وبياناتها الضريبية</li>
@@ -223,7 +225,7 @@ footer .in{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 
 <footer><div class="in">
   <span>عُهدة: منصة إدارة التأجير</span>
-  <span>للتواصل وعروض الأسعار: راسلنا عبر الرابط اللي وصلك منه هذا العرض</span>
+  <span>للتواصل: خالد بادويس، <span dir="ltr">0596344464</span></span>
 </div></footer>
 
 <script>

@@ -661,6 +661,33 @@ function runAcceptance() {
       check(G29, "تعديل الكشف يحفظ نفس الرقم ويُسجّل في التدقيق", byId(S.manualStatements, ms.id).no === ms.no && msClosing(byId(S.manualStatements, ms.id)) === 130000 && S.audit.some((a) => a.action === "MANUAL_STATEMENT_EDIT"));
       const auto = acctAutoRows(cust.id, null, dayStart(today - 30), dayStart(today + 1));
       check(G29, "التعبئة التلقائية: نفس حركات كشف النظام للفترة", Array.isArray(auto.rows) && auto.rows.every((r) => r.at >= dayStart(today - 30)));
+      // قواعد الأعمال: BR-066 — الاستهلاك الفعلي يكتبه المحاسب وتصدر منه الفاتورة (خالد 2026-12-09)
+      const cand = S.rentals
+        .filter((r) => !["CANCELLED", "CLOSED", "PENDING_APPROVAL"].includes(r.status))
+        .map((r) => {
+          const ls = r.lines.map((l, i) => ({ l, ev: lineEvents(r.id, i) })).filter((x) => x.ev.length);
+          const F = Math.max(...ls.map((x) => x.l.billedThrough ?? Math.min(...x.ev.map((e) => e.day))));
+          return { r, F, sug: ls.length && F <= today - 2 ? msConsumptionSuggest(r.customerId, r.projectId, F, today - 1).filter((x) => x.rentalId === r.id) : [] };
+        })
+        .find((x) => x.sug.length);
+      check(G29, "تعبئة الاستهلاك من النظام تقترح قطعة×يوم لكل صنف بعد آخر فوترة", !!cand, cand ? `${cand.r.no} · ${cand.sug.length} صنف` : "لا عقد");
+      if (cand) {
+        const { r, F } = cand;
+        const cons = cand.sug.map((x) => ({ ...x }));
+        cons[0].qty = Math.max(1, cons[0].qty - 1); // المحاسب يعدّل بالفعلي
+        cons[0].amount = cons[0].qty * cons[0].price;
+        const gross = cons.reduce((a, l) => a + l.amount, 0);
+        check(G29, "استهلاك بلا عقد أو بلا مبلغ يُرفض", !!expectErr(() => saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, rows: [{ day: today, desc: "x", debit: 100 }], consumption: [{ rentalId: "", desc: "x", amount: 100 }] }, fin)) && !!expectErr(() => saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, rows: [{ day: today, desc: "x", debit: 100 }], consumption: [{ rentalId: r.id, desc: "x", amount: 0, qty: 3 }] }, fin)));
+        const k = saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, opening: 0, rows: [{ day: today - 1, desc: "رصيد", no: "", debit: 1000, credit: 0 }], consumption: cons }, fin);
+        check(G29, "البائع لا يُصدر الفاتورة من الكشف اليدوي", !!expectErr(() => billManualStatement(k.id, s1)));
+        const nInv = S.invoices.length;
+        const out = billManualStatement(k.id, fin);
+        const inv = out[0];
+        check(G29, "الفاتورة تصدر بمبالغ المحاسب نفسها + الضريبة، وفترتها فترة الكشف", out.length === 1 && S.invoices.length === nInv + 1 && inv.kind === "RENTAL" && inv.gross === gross && inv.total === gross + Math.round((gross * S.settings.vatRate) / 100) && inv.periodFrom === dayStart(F) && inv.periodTo === dayStart(today), `${(inv.total / 100).toFixed(2)}`);
+        check(G29, "سطر الفاتورة يُضاف للكشف مدينًا، والاستهلاك يُقفل", k.rows.some((x) => x.no === inv.no && x.debit === inv.total) && k.invoiceIds[0] === inv.id && saveManualStatement({ id: k.id, customerId: k.customerId, projectId: k.projectId, from: k.from, to: k.to, opening: 0, rows: k.rows, consumption: [] }, fin).consumption.length === cons.length);
+        check(G29, "الفترة تُعلَّم مفوترة: لا يُفوترها النظام ولا كشف آخر مرة ثانية", rentalUnbilled(r, today).gross === 0 && !!expectErr(() => billManualStatement(k.id, fin)) && !!expectErr(() => billManualStatement(saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, rows: [{ day: today, desc: "x", debit: 100 }], consumption: [{ rentalId: r.id, desc: "x", qty: 1, price: 100, amount: 100 }] }, fin).id, fin)));
+        check(G29, "الدفاتر متطابقة بعد فاتورة الكشف", ledgerReconcile().length === 0, ledgerReconcile().join(" · "));
+      }
     }
 
     /* 14. النسخ الاحتياطي والاستعادة */

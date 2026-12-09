@@ -1567,7 +1567,12 @@ function saveManualStatement(input, actor) {
   S.manualStatements ||= [];
   let ms = input.id ? byId(S.manualStatements, input.id) : null;
   if (input.id && !ms) throw new DomainError("الكشف غير موجود");
-  const data = { customerId: c.id, projectId: input.projectId || null, from: input.from, to: input.to, opening, rows: clean, notes: (input.notes || "").trim() };
+  if (!(input.from <= input.to)) throw new DomainError("تاريخ بداية الكشف بعد نهايته");
+  // الاستهلاك الفعلي (خالد 2026-12-09): بعد إصدار الفاتورة منه يُقفل ولا يتغير هو ولا الفترة
+  const billed = !!ms?.invoiceIds?.length;
+  if (billed && (input.from !== ms.from || input.to !== ms.to || (input.projectId || null) !== ms.projectId)) throw new DomainError("صدرت فاتورة من هذا الكشف — لا تتغير فترته ولا مشروعه");
+  const consumption = billed ? ms.consumption : msConsumptionClean(input.consumption, c.id, input.projectId || null);
+  const data = { customerId: c.id, projectId: input.projectId || null, from: input.from, to: input.to, opening, rows: clean, notes: (input.notes || "").trim(), consumption };
   if (ms) {
     const before = { opening: ms.opening, rows: ms.rows.length, closing: msClosing(ms) };
     Object.assign(ms, data, { updatedAt: at, updatedBy: actor.id });
@@ -1581,6 +1586,92 @@ function saveManualStatement(input, actor) {
   return ms;
 }
 const msClosing = (ms) => ms.rows.reduce((b, r) => b + r.debit - r.credit, ms.opening);
+/** أسطر «الاستهلاك الفعلي»: العقد، الصنف، قطعة×يوم، سعر اليوم، المبلغ — يكتبها المحاسب وتصدر منها فاتورة الإيجار */
+function msConsumptionClean(lines, cid, pid) {
+  const out = (lines || []).filter((l) => l.rentalId || (l.desc || "").trim() || l.qty || l.amount);
+  return out.map((l, i) => {
+    const r = byId(S.rentals, l.rentalId);
+    if (!r || r.customerId !== cid || (pid && r.projectId !== pid)) throw new DomainError(`الاستهلاك — السطر ${i + 1}: اختر عقد الإيجار`);
+    if (!(l.desc || "").trim()) throw new DomainError(`الاستهلاك — السطر ${i + 1}: اكتب الصنف`);
+    for (const k of ["qty", "price", "amount"]) if (!Number.isInteger(l[k] || 0) || (l[k] || 0) < 0) throw new DomainError(`الاستهلاك — السطر ${i + 1}: رقم غير صالح`);
+    if (!(l.amount > 0)) throw new DomainError(`الاستهلاك — السطر ${i + 1}: اكتب المبلغ`);
+    return { rentalId: r.id, desc: l.desc.trim(), qty: l.qty || 0, price: l.price || 0, amount: l.amount };
+  });
+}
+const msConsTotal = (ms) => (ms.consumption || []).reduce((a, l) => a + l.amount, 0);
+/** الاستهلاك المقترح من النظام لفترة الكشف (المحاسب يعدّله بالفعلي): قطعة×يوم لكل صنف في كل عقد، بعد آخر فوترة */
+function msConsumptionSuggest(cid, pid, from, to) {
+  const out = [];
+  for (const r of S.rentals.filter((r) => r.customerId === cid && (!pid || r.projectId === pid) && !["CANCELLED", "PENDING_APPROVAL"].includes(r.status)))
+    r.lines.forEach((l, i) => {
+      const ev = lineEvents(r.id, i);
+      if (!ev.length) return;
+      const pd = pieceDays(ev, Math.max(from, l.billedThrough ?? Math.min(...ev.map((e) => e.day))), to + 1);
+      if (pd <= 0) return;
+      const price = Math.round(l.rate / lineDays(r, l)); // سعر اليوم للقطعة بالهللة، والمبلغ = قطعة×يوم × السعر (سطر الفاتورة الضريبية متسق)
+      out.push({ rentalId: r.id, desc: l.name, qty: pd, price, amount: pd * price });
+    });
+  return out;
+}
+/** إصدار فاتورة الإيجار من الاستهلاك الفعلي في الكشف اليدوي (خالد 2026-12-09: «الكشف يتعبّى من المحاسب بالاستهلاك الفعلي للعميل»).
+ *  فاتورة ضريبية لكل عقد بمبالغ المحاسب، وتُعلَّم أسطر العقد مفوترة حتى نهاية الكشف حتى لا يُفوتر النظام نفس الفترة مرة ثانية. */
+function billManualStatement(msId, actor, at = Date.now()) {
+  if (!CARD_EDITORS.includes(actor.role)) throw new DomainError("إصدار الفاتورة للمالية");
+  const ms = byId(S.manualStatements || [], msId);
+  if (!ms) throw new DomainError("الكشف غير موجود");
+  if (ms.invoiceIds?.length) throw new DomainError("صدرت فاتورة هذا الكشف من قبل");
+  if (!ms.consumption?.length) throw new DomainError("اكتب الاستهلاك الفعلي في الكشف أولًا");
+  if (ms.to > dayNo(at)) throw new DomainError("نهاية الكشف بعد اليوم — لا تُفوتر أيام لم تأتِ");
+  assertOpenPeriod(at);
+  const until = ms.to + 1;
+  const byR = new Map();
+  for (const l of ms.consumption) byR.set(l.rentalId, [...(byR.get(l.rentalId) || []), l]);
+  for (const rid of byR.keys()) {
+    const r = byId(S.rentals, rid);
+    if (!r || ["CANCELLED", "PENDING_APPROVAL"].includes(r.status)) throw new DomainError(`العقد ${r?.no || ""} لا يُفوتر`);
+    const hit = r.lines.find((l) => l.billedThrough && l.billedThrough > ms.from);
+    if (hit) throw new DomainError(`العقد ${r.no} مفوتر حتى ${fmtDate(dayStart(hit.billedThrough - 1))} — يتداخل مع فترة الكشف`);
+  }
+  const invs = [];
+  for (const [rid, lines] of byR) {
+    const r = byId(S.rentals, rid);
+    const gross = lines.reduce((a, l) => a + l.amount, 0);
+    const inv = createInvoice({
+      kind: "RENTAL",
+      refId: r.id,
+      customerId: r.customerId,
+      projectId: r.projectId,
+      sellerId: r.sellerId,
+      at,
+      due: at + 7 * DAY,
+      gross,
+      disc: 0,
+      taxable: gross,
+      rate: S.settings.vatRate,
+      periodFrom: dayStart(ms.from),
+      periodTo: dayStart(until),
+      items: lines.map((l) => ({ desc: `إيجار ${l.desc}${l.qty ? `: ${l.qty} قطعة×يوم` : ""}`, qty: l.qty || 1, price: l.price || l.amount, disc: 0, net: l.amount })),
+      actor,
+      notes: `من كشف الحساب ${ms.no} — الاستهلاك الفعلي`,
+    });
+    r.lines.forEach((l, i) => {
+      if (lineEvents(r.id, i).some((e) => e.day < until)) l.billedThrough = Math.max(l.billedThrough || 0, until);
+    });
+    audit(actor, "RENTAL_BILL", "Rental", r.id, null, { invoice: inv.no, total: inv.total, statement: ms.no }, at);
+    invs.push(inv);
+  }
+  VER++;
+  const seen = new Set();
+  for (const i of invs) if (!seen.has(i.projectId)) (seen.add(i.projectId), applyAdvances(i.customerId, i.projectId, actor, at));
+  ms.invoiceIds = invs.map((i) => i.id);
+  ms.billedAt = at;
+  ms.billedBy = actor.id;
+  for (const i of invs) ms.rows.push({ day: dayNo(at), desc: `فاتورة إيجار — الاستهلاك الفعلي من ${fmtDate(dayStart(ms.from))} إلى ${fmtDate(dayStart(ms.to))}`, no: i.no, debit: i.total, credit: 0 });
+  ms.rows.sort((a, b) => a.day - b.day);
+  audit(actor, "MANUAL_STATEMENT_BILL", "Customer", ms.customerId, null, { no: ms.no, invoices: invs.map((i) => i.no), total: invs.reduce((a, i) => a + i.total, 0) }, at);
+  touch();
+  return invs;
+}
 /** تُستدعى عند دخول المالية/المالك: تنفّذ فوترة الشهر المنتهي مرة واحدة فقط */
 function maybeAutoBill(actor, at = Date.now()) {
   if (S.settings.autoBill === false || !CARD_EDITORS.includes(actor?.role)) return [];

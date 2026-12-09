@@ -432,6 +432,16 @@ function runAcceptance() {
     check(G20, "الموظف عدّل التوزيع المقترح (رد من الأصل بدل الإضافة) ← يُسجّل التعديل باسمه", S.audit.some((a) => a.action === "RETURN_SPLIT_OVERRIDE" && a.entityId === ar0.id && a.userId === fin.id));
     check(G20, "مسؤول العدد لا يضيف على العقود، ولا إضافة أكبر من المتاح", !!expectErr(() => addToRental(ar0.id, { pid: aProd.id, qty: 1, idemKey: "acc-add-x" }, yard)) && !!expectErr(() => addToRental(ar0.id, { pid: aProd.id, qty: 999999, idemKey: "acc-add-y" }, owner)));
     check(G20, "عهدة المشروع = مجموع ما بالموقع من كل البنود (لا قطعة تضيع بين الأصل والإضافات)", custodyRows(aCust.id, aProj).find((x) => x.pid === aProd.id).onSite >= ar0.lines.reduce((a, l) => a + l.delivered - l.returned, 0));
+    // CR-016: الكشف المكتوب على الورقة نفسها — العدد وحالته لكل صنف، والنظام يوزّعه على البنود
+    {
+      const onS = ar0.lines.filter((l) => l.pid === aProd.id).reduce((a, l) => a + l.delivered - l.returned, 0);
+      const multiL = ar0.lines.filter((l) => l.pid === aProd.id && l.delivered - l.returned > 0).length;
+      const g = Math.min(5, onS - 2);
+      const dr = rnLinesFromDraft(ar0, [aProd.id, aProd.id], [g, 2], ["GOOD", "DAMAGED"]);
+      const sum = (c) => dr.lines.filter((x) => x.cond === c).reduce((a, x) => a + x.qty, 0);
+      check(G20, "كشف دخول على الورقة: صنف واحد بحالتين (سليم + تالف) يُوزّع على بنود العقد بنفس المجموع", onS >= 3 && sum("GOOD") === g && sum("DAMAGED") === 2 && dr.lines.every((x) => ar0.lines[x.idx].pid === aProd.id), `${multiL} بند · ${dr.lines.map((x) => x.idx + ":" + x.qty + x.cond[0]).join(" ")}`);
+      check(G20, "كشف على الورقة بكمية أكبر مما بالموقع يُرفض", !!expectErr(() => rnLinesFromDraft(ar0, [aProd.id], [onS + 1], ["GOOD"])));
+    }
     docs.push(["عقد بإضافات", ar0.no]);
 
     /* 21. المستودعات (CR-016) */

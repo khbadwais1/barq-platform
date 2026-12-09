@@ -270,8 +270,8 @@ test("الأزرار التي تعتمد على حالة المستند أو ا�
   expect(reserved.length).toBe(2);
   await page.goto(`/#/rentals/${reserved[0].id}`);
   await hit("deliver", '[data-act="deliver"]');
-  await hit("dlSave", '[data-act="dlSave"]', ".modal ");
-  await page.keyboard.press("Escape");
+  await hit("neSave", '[data-act="neSave"]');
+  await page.waitForURL(/#\/print\/dn\//); // بعد الحفظ يفتح السند المحفوظ
   await page.goto(`/#/rentals/${(reserved[1] || reserved[0]).id}`);
   if (await page.locator('[data-act="cancelRental"]').count()) {
     await hit("cancelRental", '[data-act="cancelRental"]');

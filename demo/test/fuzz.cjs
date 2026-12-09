@@ -200,8 +200,6 @@ const modalErrs = [];
 const fakeEl = (ds) => ({ dataset: ds, value: "", checked: false, tagName: "BUTTON" });
 const openers = [
   ["openCustomerModal", () => X.openCustomerModal()],
-  ["deliver", () => X.ACTIONS.deliver(fakeEl({ r: S.rentals[0].id }))],
-  ["returnNote", () => X.ACTIONS.returnNote(fakeEl({ r: S.rentals[0].id }))],
   ["deposit", () => X.ACTIONS.deposit(fakeEl({ r: S.rentals[0].id, k: "RECEIVED" }))],
   ["rate", () => X.ACTIONS.rate(fakeEl({ c: S.customers[0].id }))],
   ["blacklist", () => X.ACTIONS.blacklist(fakeEl({ c: S.customers[0].id }))],

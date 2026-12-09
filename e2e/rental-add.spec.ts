@@ -44,10 +44,11 @@ test("إضافة 5 قطع على عقد فيه نفس الصنف بالموقع�
   await page.reload();
 
   await page.locator('[data-act="returnNote"]').click();
-  await expect(page.locator(".modal")).toContainText("صنف على أكثر من بند");
-  await page.locator(`#rnt-${target.pid}`).fill("7");
-  await expect(page.locator(`#rn-good-${target.lines}`)).toHaveValue("5");
-  await page.locator('[data-act="rnSave"]').click();
+  // الإدخال على الكشف نفسه: الصنف يُكتب مرة واحدة ويوزّعه النظام على البنود (الإضافات أولًا)
+  await expect(page.locator(".print-sheet").first()).toBeVisible();
+  const qi = await page.evaluate((pid) => ((globalThis.eval("UI") as { de: { pids: string[] } }).de.pids.indexOf(pid)), target.pid);
+  await page.locator(`#deq-${qi}`).fill("7");
+  await page.locator('[data-act="neSave"]').click();
   await expect(page.locator(".toast").last()).toContainText("تم حفظ كشف الدخول");
   const result = await page.evaluate((t) => {
     const ev = globalThis.eval;

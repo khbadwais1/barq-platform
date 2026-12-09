@@ -173,7 +173,7 @@ function timberReturnSheet(rn, c, r) {
     <tbody><tr><td class="num">${longLs.reduce((s, l) => s + l.qty, 0) || ""}</td><td class="num">${shortLs.reduce((s, l) => s + l.qty, 0) || ""}</td><td class="num">${ply(50) || ""}</td><td class="num">${ply(60) || ""}</td><td class="num">${ply(70) || ""}</td></tr></tbody></table>
     <div class="ps-line" style="margin-top:10px"><span>ملاحظات :</span><b>${[rn.fee ? `مبلغ الصيانة ${nf2.format(rn.fee / 100)} ريال` : "", docEditing(rn.id) ? dEd(rn, "notes", "ملاحظات") : esc(rn.notes || "")].filter(Boolean).join(" — ")}</b></div>
     ${addedNote(lines) ? `<div class="xs" style="margin-top:6px;color:#475569">${addedNote(lines)}</div>` : ""}
-    <div class="ps-sign"><div>العدد: ${dEd(rn, "counter", "مسؤول العدد")}</div><div>البوابة: ${dEd(rn, "gate", "مسؤول البوابة")}</div><div>اسم السائق: ${dEd(rn, "driver", "اسم السائق")}</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
+    ${rn.extra || ""}<div class="ps-sign"><div>العدد: ${dEd(rn, "counter", "مسؤول العدد")}</div><div>البوابة: ${dEd(rn, "gate", "مسؤول البوابة")}</div><div>اسم السائق: ${dEd(rn, "driver", "اسم السائق")}</div></div>${rn.isNew ? "" : tplStamp(rn.at)}${sheetFoot()}</div>`;
 }
 const nf1 = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 
@@ -196,7 +196,7 @@ function steelReturnSheet(rn, c, r) {
     <table class="ps-table"><thead><tr><th>صنف / طول</th>${lens.map((l) => `<th class="num">${l.toFixed(2)}</th>`).join("")}<th>ملاحظات</th></tr></thead><tbody>${fams.map((f) => `<tr><td style="font-weight:700;text-align:right">${esc(f)}</td>${lens.map((l) => `<td class="num">${cell(f, l)}</td>`).join("")}<td></td></tr>`).join("")}</tbody></table>
     ${singles.length ? `<table class="ps-table" style="margin-top:8px"><tr>${singles.map((l) => `<th>${esc(l.name)}</th>`).join("")}</tr><tr>${singles.map((l) => `<td class="num">${ed ? qCell(rn, rn.lines.indexOf(l), true) : `${l.qty} ${l.cond !== "GOOD" ? `(${COND_LABEL[l.cond]})` : ""}`}</td>`).join("")}</tr></table>` : ""}
     ${rn.notes || docEditing(rn.id) ? `<div class="ps-line" style="margin-top:8px"><span>ملاحظات :</span><b>${docEditing(rn.id) ? dEd(rn, "notes", "ملاحظات") : esc(rn.notes)}</b></div>` : ""}<div class="xs" style="margin-top:6px;color:#475569">الرموز: ي = يحتاج صيانة، ت = تالف، م = مفقود. الإجمالي: ${nf0.format(lines.reduce((a, l) => a + l.qty, 0))} قطعة.${addedNote(lines)}</div>
-    <div class="ps-sign"><div>مسؤول العدد: ${dEd(rn, "counter", "مسؤول العدد")}</div><div>مسؤول البوابة: ${dEd(rn, "gate", "مسؤول البوابة")}</div><div>السائق: ${dEd(rn, "driver", "اسم السائق")}<br>مبلغ الصيانة: <b class="num">${nf2.format(rn.fee / 100)}</b> ريال</div></div>${tplStamp(rn.at)}${sheetFoot()}</div>`;
+    ${rn.extra || ""}<div class="ps-sign"><div>مسؤول العدد: ${dEd(rn, "counter", "مسؤول العدد")}</div><div>مسؤول البوابة: ${dEd(rn, "gate", "مسؤول البوابة")}</div><div>السائق: ${dEd(rn, "driver", "اسم السائق")}<br>مبلغ الصيانة: <b class="num">${nf2.format(rn.fee / 100)}</b> ريال</div></div>${rn.isNew ? "" : tplStamp(rn.at)}${sheetFoot()}</div>`;
 }
 
 route("/print/rn/:id", [], ({ id }) => {
@@ -278,3 +278,123 @@ function cardsPage(card) {
 route("/cards", [], () => cardsPage("steel"));
 route("/cards/steel", [], () => cardsPage("steel"));
 route("/cards/timber", [], () => cardsPage("timber"));
+
+/* ─── إدخال سند استلام وكشف دخول جديدين على الورقة نفسها (طلب العميل 2026-12-08: «يكون على الورقة نفسها») ───
+   نفس ورقة السند المطبوع، وخاناتها تصير حقولًا. الحالة في UI.de مع isNew حتى تعمل خانات التعديل نفسها. */
+const NEW_DOC = (kind, rid) => `__new_${kind}_${rid}`;
+const neMoneyIn = (k, ph) => `<input class="ps-in" style="width:110px" id="ne-${k}" data-act-input="neMoney" data-k="${k}" value="${UI.de[k] ? (UI.de[k] / 100).toFixed(2) : ""}" placeholder="${ph}" inputmode="decimal">`;
+function newDocCheck(r, kind) {
+  if (!r || !canSeeRental(ME, r)) throw new DomainError("خارج نطاق صلاحيتك");
+  if (["CLOSED", "CANCELLED"].includes(r.status)) throw new DomainError("العقد " + (r.status === "CLOSED" ? "مغلق" : "ملغى"));
+  if (!can(ME, kind === "dn" ? "rentals.deliver" : "rentals.return")) throw new DomainError("ليست لديك صلاحية " + (kind === "dn" ? "التسليم" : "استلام المرتجع"));
+}
+function newDocActs() {
+  return `<button class="btn success" data-act="neSave" data-label="حفظ">${ic("check")}${UI.de.kind === "dn" ? "حفظ سند الاستلام" : "حفظ كشف الدخول"}</button><button class="btn" data-act="neCancel">إلغاء</button>`;
+}
+function newDocWrap(sheet, r, note) {
+  return printWrap(sheet, "#/rentals/" + r.id, note, newDocActs()).replace(/<button class="btn primary" onclick="window.print\(\)">[\s\S]*?<\/button>/, "").replace(/<button[^>]*data-act="pdf[^"]*"[\s\S]*?<\/button>/, "");
+}
+
+route("/rentals/:id/deliver", [], ({ id }) => {
+  const r = byId(S.rentals, id);
+  newDocCheck(r, "dn");
+  const did = NEW_DOC("dn", r.id);
+  const idx = r.lines.map((l, i) => i).filter((i) => r.lines[i].qty - r.lines[i].delivered > 0);
+  if (!idx.length) throw new DomainError("سُلّمت كل كميات العقد");
+  if (UI.de?.id !== did) UI.de = { kind: "dn", id: did, isNew: true, qe: true, r: r.id, idx, v: { receiver: "", driver: "", notes: "" }, q: idx.map((i) => r.lines[i].qty - r.lines[i].delivered), c: idx.map(() => null), transport: 0, key: newKey("dl") };
+  const d = { id: did, isNew: true, no: "جديد", kind: "RENTAL", refId: r.id, at: Date.now(), customerId: r.customerId, projectId: r.projectId, wh: r.wh, repName: byId(S.reps, r.repId)?.name || "", createdBy: ME.id, lines: idx.map((i) => { const l = r.lines[i]; const p = byId(S.products, l.pid); return { pid: l.pid, name: l.name, count: 0, meters: p?.len || 0, price: l.rate, max: l.qty - l.delivered }; }) };
+  const extra = `<div class="ps-line"><span>أجرة النقل (قبل الضريبة)</span><b>${neMoneyIn("transport", "0.00")} ريال <span class="xs" style="font-weight:400;color:#64748b">— تصدر بها فاتورة «نقل» مستقلة</span></b></div>`;
+  const sheet = dnSheet(d, r, extra).replace(/<div class="ps-line"><span>الإجمالي Total<\/span>[\s\S]*?<\/div>/, `<div class="ps-line"><span>المتبقي للتسليم على العقد</span><b>${d.lines.map((l) => `${esc(l.name)}: ${int(l.max)}`).join(" · ")}</b></div>`);
+  return newDocWrap(sheet, r, `سند استلام جديد — عقد ${r.no}: اكتب «العدد» المسلَّم في كل سطر على الورقة نفسها (مملوء بالمتبقي)، ثم احفظ`);
+});
+
+route("/rentals/:id/return", [], ({ id }) => {
+  const r = byId(S.rentals, id);
+  newDocCheck(r, "rn");
+  const did = NEW_DOC("rn", r.id);
+  const pids = [...new Set(r.lines.map((l) => l.pid))].filter((pid) => r.lines.filter((l) => l.pid === pid).reduce((a, l) => a + l.delivered - l.returned, 0) > 0);
+  if (!pids.length) throw new DomainError("لا توجد معدات بالموقع");
+  if (UI.de?.id !== did) UI.de = { kind: "rn", id: did, isNew: true, qe: true, r: r.id, pids: [...pids], v: { counter: ME.name, gate: "", driver: "", notes: "" }, q: pids.map(() => 0), c: pids.map(() => "GOOD"), fee: 0, transport: 0, key: newKey("rn") };
+  const de = UI.de;
+  const onSite = (pid) => r.lines.filter((l) => l.pid === pid).reduce((a, l) => a + l.delivered - l.returned, 0);
+  const rn = { id: did, isNew: true, no: "جديد", at: Date.now(), fee: de.fee, notes: "", lines: de.pids.map((pid) => ({ pid, name: byId(S.products, pid).name, qty: 0, cond: "GOOD", max: onSite(pid) })) };
+  const c = byId(S.customers, r.customerId);
+  const hasT = rn.lines.some((l) => isTimber(l.pid)),
+    hasS = rn.lines.some((l) => !isTimber(l.pid));
+  const extra = `<table class="ps-table" style="margin-top:8px"><tr><td>بالموقع الآن</td><td style="text-align:right;font-size:12px">${pids.map((pid) => `${esc(byId(S.products, pid).name)}: <b class="num">${int(onSite(pid))}</b>`).join(" · ")}</td></tr><tr><td>مبلغ الصيانة/التعويض</td><td style="text-align:right">${neMoneyIn("fee", "0.00")} ريال <span class="xs" style="color:#64748b">— فاتورة رسوم مستقلة</span></td></tr><tr><td>أجرة نقل المرتجع</td><td style="text-align:right">${neMoneyIn("transport", "0.00")} ريال</td></tr></table>`;
+  const strip = (h) => h.replace(/<br>مبلغ الصيانة: <b class="num">[^<]*<\/b> ريال/, "");
+  const sheets = `${hasS ? strip(steelReturnSheet({ ...rn, extra }, c, r)) : ""}${hasT ? timberReturnSheet({ ...rn, extra: hasS ? "" : extra }, c, r) : ""}`;
+  return newDocWrap(sheets, r, `كشف دخول جديد — عقد ${r.no}: اكتب العدد المرتجع وحالته في خانته على الكشف نفسه. «+» تضيف جزءًا من نفس الصنف بحالة أخرى (صيانة/تالف/مفقود)`);
+});
+
+/** كشف الدخول المكتوب على الورقة: صنف × (عدد، حالة) ← بنود العقد. يوزّع النظام كل صنف (الإضافات أولًا — BR-055) ثم الحالات بالترتيب: السليم أولًا */
+function rnLinesFromDraft(r, pids, q, c) {
+  const lines = [];
+  const suggested = {};
+  for (const pid of [...new Set(pids)]) {
+    const parts = pids.map((p, k) => (p === pid ? { qty: q[k], cond: c[k] } : null)).filter((x) => x && x.qty > 0).sort((a, b) => (a.cond === "GOOD" ? 0 : 1) - (b.cond === "GOOD" ? 0 : 1));
+    const total = parts.reduce((a, x) => a + x.qty, 0);
+    if (!total) continue;
+    const split = suggestReturnSplit(r, pid, total);
+    if (split.length > 1 || r.lines.filter((l) => l.pid === pid).length > 1) split.forEach((x) => (suggested[x.idx] = x.qty));
+    let pi = 0, left = parts[0].qty;
+    for (const ch of split) {
+      let need = ch.qty;
+      while (need > 0) {
+        const take = Math.min(need, left);
+        const prev = lines.find((x) => x.idx === ch.idx && x.cond === parts[pi].cond);
+        if (prev) prev.qty += take;
+        else lines.push({ idx: ch.idx, qty: take, cond: parts[pi].cond });
+        need -= take;
+        left -= take;
+        if (left === 0 && pi < parts.length - 1) left = parts[++pi].qty;
+      }
+    }
+  }
+  return { lines, suggested };
+}
+Object.assign(ACTIONS, {
+  neMoney: (el) => (UI.de[el.dataset.k] = parseMoney(el.value)),
+  neSplit: (el) => {
+    const de = UI.de;
+    const i = +el.dataset.i;
+    de.pids.splice(i + 1, 0, de.pids[i]);
+    de.q.splice(i + 1, 0, 0);
+    de.c.splice(i + 1, 0, "MAINTENANCE");
+    render();
+  },
+  neCancel: () => {
+    const rid = UI.de?.r;
+    UI.de = null;
+    go(rid ? "/rentals/" + rid : "/rentals");
+  },
+  neSave: (el) => {
+    const de = UI.de;
+    if (!de?.isNew) return;
+    const bad = de.q.find((q) => !Number.isInteger(q) || q < 0);
+    if (bad !== undefined) return toast("الكمية يجب أن تكون رقمًا صحيحًا موجبًا", "error");
+    runAction(
+      el,
+      () => {
+        const r = byId(S.rentals, de.r);
+        let res;
+        if (de.kind === "dn") {
+          const lines = de.idx.map((idx, k) => ({ idx, qty: de.q[k] })).filter((x) => x.qty > 0);
+          if (!lines.length) throw new DomainError("اكتب العدد المسلَّم في سطر واحد على الأقل");
+          res = deliverRental(r.id, { lines, driver: de.v.driver, receiver: de.v.receiver, notes: (de.v.notes || "").trim(), transport: de.transport, idemKey: de.key }, ME);
+        } else {
+          const { lines, suggested } = rnLinesFromDraft(r, de.pids, de.q, de.c);
+          if (!lines.length) throw new DomainError("اكتب العدد المرتجع في خانة واحدة على الأقل");
+          res = returnRental(r.id, { lines, fee: de.fee, transport: de.transport, driver: de.v.driver, gate: de.v.gate, notes: (de.v.notes || "").trim(), counter: de.v.counter || ME.name, idemKey: de.key, suggested: Object.keys(suggested).length ? suggested : undefined }, ME);
+        }
+        if (UI.de === de) UI.de = null;
+        return res;
+      },
+      (res) => {
+        const doc = res.dn || res.rn;
+        if (doc) setTimeout(() => go("/print/" + (res.dn ? "dn/" : "rn/") + doc.id));
+        return res.duplicate ? "السند مسجل مسبقًا — لم يتكرر" : res.dn ? `تم حفظ سند الاستلام ${res.dn.no}${res.dn.transport ? " وفاتورة النقل" : ""}` : `تم حفظ كشف الدخول ${res.rn.no}${res.feeInvoice ? " وإصدار فاتورة الصيانة" : ""}`;
+      },
+    );
+  },
+});

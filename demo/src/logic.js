@@ -1545,7 +1545,12 @@ function billFromStatement(cid, pid, toDay, actor) {
   return list.map((x) => billRental(x.r.id, actor, until));
 }
 /** كشف حساب يدوي (خالد 2026-12-09: «تعبئة تلقائية أو تعبئة يدوية»): مستند تُعدّه المالية سطرًا سطرًا ويُطبع بشكل كشف «ك».
- *  لا يغيّر أي رصيد في النظام — الأرصدة تتحرك من الفواتير والسندات فقط. */
+ *  BR-068 (خالد: «اكيد تغير»): السطر الجديد يُرحّل عند الحفظ — المدين فاتورة رسوم على العميل (المبلغ شامل الضريبة)،
+ *  والدائن سند قبض في الصندوق/البنك يُخصص للفواتير الأقدم (والباقي رصيد للعميل). السطر الذي رقمه مستند موجود في النظام للعرض فقط،
+ *  والسطر المُرحّل يُقفل (لا يتغير مبلغه ولا يُحذف — التصحيح من المستند نفسه). «رصيد الكشف السابق» للعرض فقط. */
+const msRefDoc = (cid, no) => !!no && (S.invoices.some((i) => i.customerId === cid && i.no === no) || S.payments.some((p) => p.customerId === cid && p.no === no));
+/** الأسطر التي ستُرحّل عند الحفظ (للتنبيه قبل الحفظ) */
+const msToPost = (cid, rows) => (rows || []).filter((r) => !r.docId && !msRefDoc(cid, (r.no || "").trim()) && (r.debit || r.credit));
 function saveManualStatement(input, actor) {
   if (!CARD_EDITORS.includes(actor.role)) throw new DomainError("كشف الحساب تُعدّه المالية");
   const c = byId(S.customers, input.customerId);
@@ -1562,17 +1567,38 @@ function saveManualStatement(input, actor) {
     if (!r.debit && !r.credit) throw new DomainError(`اكتب مدين أو دائن في السطر ${i + 1}`);
     if (r.debit && r.credit) throw new DomainError(`السطر ${i + 1}: مدين أو دائن — ليس الاثنين`);
   });
-  const clean = rows.map((r) => ({ day: r.day, desc: r.desc.trim(), no: (r.no || "").trim(), debit: r.debit || 0, credit: r.credit || 0 })).sort((a, b) => a.day - b.day);
   const at = Date.now();
   S.manualStatements ||= [];
   let ms = input.id ? byId(S.manualStatements, input.id) : null;
   if (input.id && !ms) throw new DomainError("الكشف غير موجود");
+  // الأسطر المُرحّلة تبقى كما حُفظت (مقفلة)، ولا تُحذف
+  const postedOld = (ms?.rows || []).filter((r) => r.docId);
+  const keep = rows.filter((r) => !r.docId);
+  const clean = [...postedOld.map((r) => ({ ...r })), ...keep.map((r) => ({ day: r.day, desc: r.desc.trim(), no: (r.no || "").trim(), debit: r.debit || 0, credit: r.credit || 0, accountId: r.accountId || null }))].sort((a, b) => a.day - b.day || (b.debit ? 1 : 0) - (a.debit ? 1 : 0));
+  const pend = msToPost(c.id, clean);
+  const pid = input.projectId || null;
+  const projOf = () => pid || ((ps) => (ps.length === 1 ? ps[0].id : null))(S.projects.filter((p) => p.customerId === c.id));
+  if (pend.some((r) => r.debit) && !projOf()) throw new DomainError("اختر مشروع الكشف — السطر المدين يُرحّل فاتورة على مشروع محدد");
+  for (const r of pend) {
+    if (r.credit) {
+      const acc = byId(S.accounts, r.accountId || S.accounts.find((a) => a.type === "CASH").id);
+      if (!acc || !["CASH", "BANK"].includes(acc.type)) throw new DomainError(`اختر الصندوق أو البنك للسطر «${r.desc}»`);
+    }
+    assertOpenPeriod(dayStart(r.day) + 12 * 3600000);
+  }
+  // فحص قبل أي ترحيل (حتى لا يُرحّل جزء ويفشل الباقي): الدائن الزائد عن المستحق يحتاج مشروعًا يُسجَّل عليه رصيدًا للعميل
+  if (!projOf()) {
+    let open = S.invoices.filter((i) => i.customerId === c.id && i.status !== "CANCELLED").reduce((a, i) => a + invRemaining(i), 0);
+    for (const r of pend) if ((open += r.debit - r.credit) < 0) throw new DomainError(`السطر «${r.desc}» أكبر من المستحق على العميل — اختر مشروع الكشف ليُسجَّل الباقي رصيدًا للعميل`);
+  }
   if (!(input.from <= input.to)) throw new DomainError("تاريخ بداية الكشف بعد نهايته");
   // الاستهلاك الفعلي (خالد 2026-12-09): بعد إصدار الفاتورة منه يُقفل ولا يتغير هو ولا الفترة
   const billed = !!ms?.invoiceIds?.length;
   if (billed && (input.from !== ms.from || input.to !== ms.to || (input.projectId || null) !== ms.projectId)) throw new DomainError("صدرت فاتورة من هذا الكشف — لا تتغير فترته ولا مشروعه");
   const consumption = billed ? ms.consumption : msConsumptionClean(input.consumption, c.id, input.projectId || null, input.from, input.to);
   const data = { customerId: c.id, projectId: input.projectId || null, from: input.from, to: input.to, opening, rows: clean, notes: (input.notes || "").trim(), consumption };
+  const posted = msPostRows(c, pid, projOf, pend, actor);
+  data.posted = (ms?.posted || 0) + posted.length;
   if (ms) {
     const before = { opening: ms.opening, rows: ms.rows.length, closing: msClosing(ms) };
     Object.assign(ms, data, { updatedAt: at, updatedBy: actor.id });
@@ -1582,8 +1608,41 @@ function saveManualStatement(input, actor) {
     S.manualStatements.push(ms);
     audit(actor, "MANUAL_STATEMENT_CREATE", "Customer", c.id, null, { no: ms.no, opening, rows: clean.length, closing: msClosing(ms) }, at);
   }
+  if (posted.length) audit(actor, "MANUAL_STATEMENT_POST", "Customer", c.id, null, { no: ms.no, docs: posted.map((d) => d.no) }, at);
   touch();
-  return ms;
+  return Object.assign(ms, { lastPosted: posted.map((d) => d.no) });
+}
+/** ترحيل أسطر الكشف اليدوي الجديدة: المدين فاتورة رسوم، والدائن سند قبض — بالترتيب حتى تُسدَّد الفاتورة من الدفعة التي بعدها */
+function msPostRows(c, pid, projOf, pend, actor) {
+  const out = [];
+  for (const r of pend) {
+    const at = dayStart(r.day) + 12 * 3600000;
+    const ref = r.no;
+    if (r.debit) {
+      const rate = S.settings.vatRate;
+      const taxable = Math.round((r.debit * 100) / (100 + rate));
+      const inv = createInvoice({ kind: "FEES", refId: null, customerId: c.id, projectId: projOf(), sellerId: null, at, due: at + 7 * DAY, gross: taxable, disc: 0, taxable, rate, items: [{ desc: r.desc, qty: 1, price: taxable, disc: 0, net: taxable }], actor, notes: `من كشف الحساب اليدوي${ref ? " — مرجع " + ref : ""}` });
+      Object.assign(r, { debit: inv.total, no: inv.no, docId: inv.id, ref });
+      out.push(inv);
+    } else {
+      const acc = byId(S.accounts, r.accountId || S.accounts.find((a) => a.type === "CASH").id);
+      let left = r.credit;
+      const allocations = [];
+      for (const i of S.invoices.filter((i) => i.customerId === c.id && (!pid || i.projectId === pid) && i.status !== "CANCELLED" && invRemaining(i) > 0).sort((a, b) => a.due - b.due || a.at - b.at)) {
+        if (left <= 0) break;
+        const a = Math.min(left, invRemaining(i));
+        allocations.push({ invoiceId: i.id, amount: a });
+        left -= a;
+      }
+      const proj = pid || (allocations.length ? null : projOf());
+      if (left > 0 && !(pid || projOf())) throw new DomainError(`السطر «${r.desc}» أكبر من المستحق على العميل — اختر مشروع الكشف ليُسجَّل الباقي رصيدًا للعميل`);
+      const p = recordPaymentRaw({ customerId: c.id, projectId: left > 0 ? pid || projOf() : proj, allocations, advance: left, purpose: left > 0 ? "RENT" : "INV", method: acc.type === "CASH" ? "CASH" : "TRANSFER", accountId: acc.id, ref: ref || "", repId: c.repId, notes: `من كشف الحساب اليدوي — ${r.desc}`, at }, actor);
+      Object.assign(r, { no: p.no, docId: p.id, ref, accountId: acc.id });
+      out.push(p);
+    }
+  }
+  if (out.length) VER++;
+  return out;
 }
 const msClosing = (ms) => ms.rows.reduce((b, r) => b + r.debit - r.credit, ms.opening);
 /** أسطر «الاستهلاك الفعلي» بنفس أعمدة «فاتورة الحساب» في شيت المؤسسة:

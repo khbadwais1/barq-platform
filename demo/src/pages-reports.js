@@ -176,9 +176,13 @@ function manualStatementPage(c, pid, from, to, query) {
   const body = m.rows
     .map((r, i) => {
       bal += (r.debit || 0) - (r.credit || 0);
+      const st = r.docId ? `<span class="badge b-green no-print" title="مُرحّل — يُصحّح من المستند نفسه">${ic("check")}مُرحّل</span>` : msRefDoc(m.cid, (r.no || "").trim()) ? `<span class="badge no-print" title="مستند موجود في النظام — للعرض فقط">من النظام</span>` : r.debit || r.credit ? `<span class="badge b-amber no-print" title="يُرحّل عند الحفظ">${r.debit ? "فاتورة" : "سند قبض"} عند الحفظ</span>` : "";
+      const accSel = !r.docId && r.credit && !msRefDoc(m.cid, (r.no || "").trim()) ? `<select class="ps-in no-print" style="width:100%;min-width:0;font-size:11px;margin-top:2px" data-act-change="msAcc" data-i="${i}">${S.accounts.filter((a) => ["CASH", "BANK"].includes(a.type)).map((a) => `<option value="${a.id}"${(r.accountId || S.accounts.find((x) => x.type === "CASH").id) === a.id ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select>` : "";
+      if (ed && r.docId)
+        return `<tr><td class="num">${fmtDate(dayStart(r.day))}</td><td style="text-align:right">${esc(r.desc)} ${st}</td><td class="num"><a class="link" href="#/${r.debit ? "invoices" : "payments"}/${r.docId}">${esc(r.no)}</a></td><td class="num">${money(r.debit)}</td><td class="num">${money(r.credit)}</td><td class="num">${nf2.format(bal / 100)}</td><td class="no-print" title="مُرحّل — مقفل">${ic("check")}</td></tr>`;
       return ed
-        ? `<tr><td><input type="date" class="ps-in" style="width:132px;min-width:0" value="${dayToISO(r.day)}" data-act-change="msDay" data-i="${i}"></td><td><input class="ps-in" style="width:100%" id="ms-desc-${i}" value="${esc(r.desc)}" placeholder="البيان" data-act-input="msTxt" data-i="${i}" data-k="desc"></td><td><input class="ps-in num" style="width:100%;min-width:80px" value="${esc(r.no)}" placeholder="رقم المستند" data-act-input="msTxt" data-i="${i}" data-k="no"></td><td>${mIn(i, "debit", r.debit)}</td><td>${mIn(i, "credit", r.credit)}</td><td class="num">${nf2.format(bal / 100)}</td><td class="no-print"><button class="btn sm ghost danger" data-act="msDel" data-i="${i}" title="حذف السطر">${ic("x")}</button></td></tr>`
-        : `<tr><td class="num">${fmtDate(dayStart(r.day))}</td><td style="text-align:right">${esc(r.desc)}</td><td class="num">${esc(r.no)}</td><td class="num">${money(r.debit)}</td><td class="num">${money(r.credit)}</td><td class="num">${nf2.format(bal / 100)}</td></tr>`;
+        ? `<tr><td><input type="date" class="ps-in" style="width:132px;min-width:0" value="${dayToISO(r.day)}" data-act-change="msDay" data-i="${i}"></td><td><input class="ps-in" style="width:100%" id="ms-desc-${i}" value="${esc(r.desc)}" placeholder="البيان" data-act-input="msTxt" data-i="${i}" data-k="desc">${st}</td><td><input class="ps-in num" style="width:100%;min-width:80px" value="${esc(r.no)}" placeholder="رقم المستند" data-act-change="msNo" data-i="${i}"></td><td>${mIn(i, "debit", r.debit)}</td><td>${mIn(i, "credit", r.credit)}${accSel}</td><td class="num">${nf2.format(bal / 100)}</td><td class="no-print"><button class="btn sm ghost danger" data-act="msDel" data-i="${i}" title="حذف السطر">${ic("x")}</button></td></tr>`
+        : `<tr><td class="num">${fmtDate(dayStart(r.day))}</td><td style="text-align:right">${esc(r.desc)} ${r.docId ? st : ""}</td><td class="num">${esc(r.no)}</td><td class="num">${money(r.debit)}</td><td class="num">${money(r.credit)}</td><td class="num">${nf2.format(bal / 100)}</td></tr>`;
     })
     .join("");
   const dSum = m.rows.reduce((a, r) => a + (r.debit || 0), 0),
@@ -192,7 +196,7 @@ function manualStatementPage(c, pid, from, to, query) {
     ? `كشف حساب الفترة من <input type="date" class="ps-in" style="width:175px;min-width:0;font-size:16px" value="${dayToISO(m.from)}" data-act-change="msFrom"> إلى <input type="date" class="ps-in" style="width:175px;min-width:0;font-size:16px" value="${dayToISO(m.to)}" data-act-change="msTo">`
     : `كشف حساب الفترة من ${fmtDate(dayStart(m.from))} إلى ${fmtDate(dayStart(m.to))}`;
   const sheet = `<div class="print-sheet${ed ? " ps-editing" : ""}">${sheetHead(saved ? saved.no : "جديد", periodTxt)}
-    <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>المشروع: <b>${m.pid ? esc(projName(m.pid)) : "كل المشاريع"}</b></div></div>
+    <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>المشروع: <b>${ed && !saved?.invoiceIds?.length ? `<select class="ps-in" style="width:auto;min-width:160px" data-act-change="msProj"><option value="">كل المشاريع</option>${S.projects.filter((p) => p.customerId === c.id).map((p) => `<option value="${p.id}"${m.pid === p.id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : m.pid ? esc(projName(m.pid)) : "كل المشاريع"}</b></div></div>
     <table class="ps-table"><thead><tr><th>التاريخ</th><th style="width:36%">البيان</th><th>رقم المستند</th><th>مدين</th><th>دائن</th><th>الرصيد</th>${ed ? '<th class="no-print"></th>' : ""}</tr></thead>
     <tbody><tr><td></td><td style="text-align:right"><b>رصيد الكشف السابق</b></td><td></td><td></td><td></td><td class="num">${ed ? `<input class="ps-in num" style="width:110px;min-width:0;text-align:center" id="ms-opening" value="${m.opening ? (m.opening / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-change="msOpen">` : `<b>${nf2.format(m.opening / 100)}</b>`}</td>${ed ? "<td class=\"no-print\"></td>" : ""}</tr>${body}
     ${ed ? `<tr class="no-print"><td colspan="7" style="text-align:right"><button class="btn sm" data-act="msAdd">${ic("plus")}إضافة سطر</button></td></tr>` : ""}</tbody>
@@ -206,7 +210,7 @@ function manualStatementPage(c, pid, from, to, query) {
     ? `<button class="btn" data-act="msFill" title="يملأ الأسطر من حركات النظام للفترة ثم تعدّلها">${ic("refresh")}تعبئة من النظام</button><button class="btn success" data-act="msSave" data-label="حفظ الكشف">${ic("check")}حفظ الكشف</button>${saved ? `<button class="btn" data-act="msCancel">إلغاء</button>` : ""}`
     : `${saved && msConsTotal(saved) > 0 && !saved.invoiceIds?.length ? `<button class="btn primary" data-act="msBill" data-id="${saved.id}" data-label="إصدار فاتورة الإيجار">${ic("file")}إصدار فاتورة الإيجار من الكشف (${nf2.format(msVat(msConsTotal(saved)).total / 100)})</button>` : ""}<button class="btn" data-act="msEdit">${ic("edit")}تعديل الكشف</button><button class="btn" data-go="${msUrl(c.id, m.pid)}" data-act="msReset">${ic("plus")}كشف يدوي جديد</button>${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button>`;
   return `<div class="content" style="max-width:1150px">${pageHead("كشف حساب العميل — تعبئة يدوية", `${esc(c.name)} — المالية تكتب الأسطر على الكشف نفسه، والرصيد يُحسب تلقائيًا`, `${acctModeSeg(c.id, m.pid, m.from, m.to, "manual")}${acts}<a class="btn" href="#/customers/${c.id}${m.pid ? "?project=" + m.pid : ""}">رجوع</a>`)}
-  <div class="alert info" style="margin-bottom:14px">${ic("info")}<div><b>كشف يدوي:</b> تكتبه المالية سطرًا سطرًا ويُحفظ ويُطبع بشكل كشف «ك». <b>لا يغيّر أي رصيد في النظام</b> — الأرصدة تتحرك من الفواتير والسندات فقط.${ed ? " «تعبئة من النظام» تملأ الأسطر من حركات الفترة ثم تعدّلها." : ""}<br><b>الاستهلاك الفعلي:</b> يكتبه المحاسب في «فاتورة الحساب» أسفل الكشف بنفس شيت المؤسسة (أو يعبّيها من النظام ويعدّلها)، وبعد الحفظ يضغط «إصدار فاتورة الإيجار من الكشف» فتصدر فاتورة ضريبية بنفس المبالغ ويُضاف سطرها للكشف.</div></div>
+  <div class="alert info" style="margin-bottom:14px">${ic("info")}<div><b>كشف يدوي:</b> تكتبه المالية سطرًا سطرًا ويُحفظ ويُطبع بشكل كشف «ك». <b>السطر الجديد يُرحّل عند الحفظ ويغيّر رصيد العميل:</b> المدين فاتورة رسوم (شامل الضريبة)، والدائن سند قبض في الصندوق/البنك. السطر الذي رقمه مستند موجود في النظام للعرض فقط، و«رصيد الكشف السابق» للعرض فقط.${ed ? " «تعبئة من النظام» تملأ الأسطر من حركات الفترة ثم تعدّلها." : ""}<br><b>الاستهلاك الفعلي:</b> يكتبه المحاسب في «فاتورة الحساب» أسفل الكشف بنفس شيت المؤسسة (أو يعبّيها من النظام ويعدّلها)، وبعد الحفظ يضغط «إصدار فاتورة الإيجار من الكشف» فتصدر فاتورة ضريبية بنفس المبالغ ويُضاف سطرها للكشف.</div></div>
   ${(ed && !saved?.invoiceIds?.length) || (saved && msConsTotal(saved) > 0 && !saved.invoiceIds?.length) ? balWarn(`«فاتورة الحساب» في هذا الكشف تصدر منها فاتورة ضريبية تزيد المستحق على العميل${m.cons.length ? ` بمبلغ <b>${sar(msVat(m.cons.reduce((a, l) => a + msLineAmount(l), 0)).total)}</b>` : ""} عند الضغط على «إصدار فاتورة الإيجار من الكشف».`) : ""}
   ${saved?.invoiceIds?.length ? `<div class="alert ok" style="margin-bottom:14px">${ic("check")}<div>صدرت من هذا الكشف: ${saved.invoiceIds.map((iid) => { const i = byId(S.invoices, iid); return i ? `<a class="link" href="#/invoices/${i.id}">${i.no}</a> (${sar(i.total)})` : ""; }).join("، ")} — الاستهلاك مقفل.</div></div>` : ""}
   ${diff ? `<div class="alert warn" style="margin-bottom:14px">${ic("alert")}<div>رصيد هذا الكشف <b>${sar(bal)}</b> يختلف عن رصيد النظام لنفس الفترة <b>${sar(sysBal)}</b> — الفرق <b>${sar(diff)}</b>.</div></div>` : ""}
@@ -291,6 +295,9 @@ Object.assign(ACTIONS, {
 Object.assign(ACTIONS, {
   msReset: (el) => ((UI.ms = null), el.dataset.go && go(el.dataset.go)),
   msTxt: (el) => (UI.ms.rows[+el.dataset.i][el.dataset.k] = el.value),
+  msNo: (el) => ((UI.ms.rows[+el.dataset.i].no = el.value), render()),
+  msProj: (el) => ((UI.ms.pid = el.value || null), (UI.ms.cons = UI.ms.cons.filter((l) => !UI.ms.pid || byId(S.rentals, l.rentalId)?.projectId === UI.ms.pid)), go(msUrl(UI.ms.cid, UI.ms.pid))),
+  msAcc: (el) => (UI.ms.rows[+el.dataset.i].accountId = el.value),
   msNotes: (el) => (UI.ms.notes = el.value),
   msNum: (el) => {
     const r = UI.ms.rows[+el.dataset.i];
@@ -303,7 +310,7 @@ Object.assign(ACTIONS, {
   msFrom: (el) => el.value && ((UI.ms.from = isoToDay(el.value)), render()),
   msTo: (el) => el.value && ((UI.ms.to = isoToDay(el.value)), render()),
   msAdd: () => (UI.ms.rows.push(msBlank()), render()),
-  msDel: (el) => (UI.ms.rows.splice(+el.dataset.i, 1), UI.ms.rows.length || UI.ms.rows.push(msBlank()), render()),
+  msDel: (el) => (UI.ms.rows[+el.dataset.i]?.docId ? toast("السطر مُرحّل — لا يُحذف؛ صحّحه من المستند نفسه", "warn") : (UI.ms.rows.splice(+el.dataset.i, 1), UI.ms.rows.length || UI.ms.rows.push(msBlank()), render())),
   msEdit: () => ((UI.ms.editing = true), render()),
   msCancel: () => ((UI.ms = null), render()),
   msFill: () => {
@@ -322,13 +329,23 @@ Object.assign(ACTIONS, {
   },
   msSave: (el) => {
     const m = UI.ms;
+    const pend = msToPost(m.cid, m.rows.filter((r) => (r.desc || "").trim()));
+    if (pend.length && !el.dataset.ok) {
+      const d = pend.filter((r) => r.debit), cr = pend.filter((r) => r.credit);
+      return confirmDialog(
+        "حفظ الكشف وترحيل أسطره",
+        `<b>سيتغيّر رصيد العميل:</b><br>${d.length ? `• ${d.length} سطر مدين ← فاتورة رسوم على العميل بمجموع <b>${sar(d.reduce((a, r) => a + r.debit, 0))}</b> شامل الضريبة.<br>` : ""}${cr.length ? `• ${cr.length} سطر دائن ← سند قبض يدخل الصندوق/البنك بمجموع <b>${sar(cr.reduce((a, r) => a + r.credit, 0))}</b> ويُخصم من المستحق.<br>` : ""}الأسطر التي رقمها مستند موجود في النظام لا تُرحّل مرة ثانية. بعد الترحيل يُقفل السطر.`,
+        () => (closeModal(), (el.dataset.ok = "1"), ACTIONS.msSave(el), delete el.dataset.ok),
+        { danger: true, yes: "حفظ وترحيل" },
+      );
+    }
     runAction(
       el,
       () => saveManualStatement({ id: m.id, customerId: m.cid, projectId: m.pid, from: m.from, to: m.to, opening: m.opening, rows: m.rows, notes: m.notes, consumption: m.cons }, ME),
       (ms) => {
         UI.ms = null;
         setTimeout(() => go(msUrl(ms.customerId, ms.projectId, ms.id)));
-        return `تم حفظ الكشف اليدوي ${ms.no}`;
+        return `تم حفظ الكشف اليدوي ${ms.no}${ms.lastPosted?.length ? ` — رُحّل: ${ms.lastPosted.join("، ")}` : ""}`;
       },
     );
   },

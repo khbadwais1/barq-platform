@@ -649,16 +649,28 @@ function runAcceptance() {
     // قواعد الأعمال: BR-065
     const G29 = "29. كشف الحساب اليدوي تُعدّه المالية";
     {
-      const snapB = () => JSON.stringify([S.accounts.map((a) => accountBalance(a.id)), S.invoices.map((i) => invRemaining(i)), customerSummary(cust.id).balance]);
-      const b0 = snapB();
+      // قواعد الأعمال: BR-068 — أسطر الكشف اليدوي الجديدة تُرحّل وتغيّر الرصيد (خالد: «اكيد تغير»)
       const today = dayNo(Date.now());
-      const ms = saveManualStatement({ customerId: cust.id, projectId: null, from: today - 30, to: today, opening: 150000, rows: [{ day: today - 3, desc: "رصيد مرحّل", no: "ق-1", debit: 230000, credit: 0 }, { day: today - 1, desc: "دفعة", no: "", debit: 0, credit: 100000 }] }, fin);
-      check(G29, "المالية تحفظ كشفًا يدويًا برقم KS والرصيد يُحسب من الأسطر", /^KS-/.test(ms.no) && msClosing(ms) === 280000, ms.no);
-      check(G29, "الكشف اليدوي لا يغيّر أي رصيد في النظام", snapB() === b0);
+      const bal0 = customerSummary(cust.id).balance;
+      const nI = S.invoices.length,
+        nP = S.payments.length;
+      const ms = saveManualStatement({ customerId: cust.id, projectId: pA.id, from: today - 30, to: today, opening: 150000, rows: [{ day: today - 3, desc: "رسوم تركيب", no: "ق-1", debit: 230000, credit: 0 }, { day: today - 1, desc: "دفعة نقدًا", no: "", debit: 0, credit: 100000 }] }, fin);
+      const fee = byId(S.invoices, ms.rows.find((r) => r.debit).docId),
+        pay = byId(S.payments, ms.rows.find((r) => r.credit).docId);
+      check(G29, "المالية تحفظ كشفًا يدويًا برقم KS والرصيد يُحسب من الأسطر", /^KS-/.test(ms.no) && msClosing(ms) === 150000 + fee.total - 100000, ms.no);
+      check(G29, "السطر المدين يُرحّل فاتورة رسوم شاملة الضريبة، والدائن سند قبض في الصندوق", fee?.kind === "FEES" && Math.abs(fee.total - 230000) <= 1 && pay?.amount === 100000 && pay.accountId === S.accounts.find((a) => a.type === "CASH").id && S.invoices.length === nI + 1 && S.payments.length === nP + 1);
+      check(G29, "رصيد العميل تغيّر بصافي الأسطر بالضبط، والدفاتر متطابقة", customerSummary(cust.id).balance === bal0 + fee.total - 100000 && ledgerReconcile().length === 0, ledgerReconcile().join(" · "));
       check(G29, "البائع لا يُعدّ كشفًا يدويًا", !!expectErr(() => saveManualStatement({ customerId: cust.id, from: today, to: today, rows: [{ day: today, desc: "x", debit: 100 }] }, s1)));
       check(G29, "سطر بلا بيان، أو مدين ودائن معًا، أو بلا مبلغ يُرفض", !!expectErr(() => saveManualStatement({ customerId: cust.id, from: today, to: today, rows: [{ day: today, desc: "", debit: 100 }] }, fin)) && !!expectErr(() => saveManualStatement({ customerId: cust.id, from: today, to: today, rows: [{ day: today, desc: "x", debit: 100, credit: 100 }] }, fin)) && !!expectErr(() => saveManualStatement({ customerId: cust.id, from: today, to: today, rows: [{ day: today, desc: "x" }] }, fin)));
-      saveManualStatement({ id: ms.id, customerId: cust.id, from: ms.from, to: ms.to, opening: 0, rows: ms.rows }, fin);
-      check(G29, "تعديل الكشف يحفظ نفس الرقم ويُسجّل في التدقيق", byId(S.manualStatements, ms.id).no === ms.no && msClosing(byId(S.manualStatements, ms.id)) === 130000 && S.audit.some((a) => a.action === "MANUAL_STATEMENT_EDIT"));
+      const n2 = S.invoices.length + S.payments.length;
+      saveManualStatement({ id: ms.id, customerId: cust.id, projectId: pA.id, from: ms.from, to: ms.to, opening: 0, rows: [] .concat(ms.rows.map((r) => ({ ...r, debit: r.debit ? 1 : 0 }))) }, fin);
+      const ms2 = byId(S.manualStatements, ms.id);
+      check(G29, "تعديل الكشف: نفس الرقم، والأسطر المُرحّلة مقفلة لا يتغير مبلغها ولا تُرحّل مرة ثانية", ms2.no === ms.no && msClosing(ms2) === fee.total - 100000 && S.invoices.length + S.payments.length === n2 && S.audit.some((a) => a.action === "MANUAL_STATEMENT_EDIT"));
+      const oldInv = S.invoices.find((i) => i.customerId === cust.id && i.status !== "CANCELLED");
+      const n3 = S.invoices.length + S.payments.length;
+      saveManualStatement({ customerId: cust.id, projectId: pA.id, from: today - 30, to: today, rows: [{ day: today, desc: "فاتورة سابقة", no: oldInv.no, debit: oldInv.total }] }, fin);
+      check(G29, "السطر الذي رقمه مستند موجود في النظام لا يُرحّل مرة ثانية", S.invoices.length + S.payments.length === n3);
+      check(G29, "السطر المدين بلا مشروع (والعميل له أكثر من مشروع) يُرفض قبل أي ترحيل", S.projects.filter((p) => p.customerId === cust.id).length < 2 || (!!expectErr(() => saveManualStatement({ customerId: cust.id, from: today, to: today, rows: [{ day: today, desc: "x", debit: 500 }] }, fin)) && S.invoices.length + S.payments.length === n3));
       const auto = acctAutoRows(cust.id, null, dayStart(today - 30), dayStart(today + 1));
       check(G29, "التعبئة التلقائية: نفس حركات كشف النظام للفترة", Array.isArray(auto.rows) && auto.rows.every((r) => r.at >= dayStart(today - 30)));
       // قواعد الأعمال: BR-066 — الاستهلاك الفعلي يكتبه المحاسب وتصدر منه الفاتورة (خالد 2026-12-09)

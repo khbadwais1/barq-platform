@@ -1571,7 +1571,7 @@ function saveManualStatement(input, actor) {
   // الاستهلاك الفعلي (خالد 2026-12-09): بعد إصدار الفاتورة منه يُقفل ولا يتغير هو ولا الفترة
   const billed = !!ms?.invoiceIds?.length;
   if (billed && (input.from !== ms.from || input.to !== ms.to || (input.projectId || null) !== ms.projectId)) throw new DomainError("صدرت فاتورة من هذا الكشف — لا تتغير فترته ولا مشروعه");
-  const consumption = billed ? ms.consumption : msConsumptionClean(input.consumption, c.id, input.projectId || null);
+  const consumption = billed ? ms.consumption : msConsumptionClean(input.consumption, c.id, input.projectId || null, input.from, input.to);
   const data = { customerId: c.id, projectId: input.projectId || null, from: input.from, to: input.to, opening, rows: clean, notes: (input.notes || "").trim(), consumption };
   if (ms) {
     const before = { opening: ms.opening, rows: ms.rows.length, closing: msClosing(ms) };
@@ -1586,32 +1586,31 @@ function saveManualStatement(input, actor) {
   return ms;
 }
 const msClosing = (ms) => ms.rows.reduce((b, r) => b + r.debit - r.credit, ms.opening);
-/** أسطر «الاستهلاك الفعلي»: العقد، الصنف، قطعة×يوم، سعر اليوم، المبلغ — يكتبها المحاسب وتصدر منها فاتورة الإيجار */
-function msConsumptionClean(lines, cid, pid) {
-  const out = (lines || []).filter((l) => l.rentalId || (l.desc || "").trim() || l.qty || l.amount);
+/** أسطر «الاستهلاك الفعلي» بنفس أعمدة «فاتورة الحساب» في شيت المؤسسة:
+ *  البيان، العدد، من، إلى، الأيام، الإيجار الشهري، المبلغ = العدد × الشهري ÷ 30 × الأيام، ملاحظات — ولكل سطر عقده */
+const msLineAmount = (l) => Math.round(((l.qty || 0) * (l.monthly || 0) * (l.days || 0)) / 30);
+function msConsumptionClean(lines, cid, pid, from, to) {
+  const out = (lines || []).filter((l) => l.rentalId || (l.desc || "").trim() || l.qty || l.monthly);
   return out.map((l, i) => {
+    const n = `فاتورة الحساب — السطر ${i + 1}`;
     const r = byId(S.rentals, l.rentalId);
-    if (!r || r.customerId !== cid || (pid && r.projectId !== pid)) throw new DomainError(`الاستهلاك — السطر ${i + 1}: اختر عقد الإيجار`);
-    if (!(l.desc || "").trim()) throw new DomainError(`الاستهلاك — السطر ${i + 1}: اكتب الصنف`);
-    for (const k of ["qty", "price", "amount"]) if (!Number.isInteger(l[k] || 0) || (l[k] || 0) < 0) throw new DomainError(`الاستهلاك — السطر ${i + 1}: رقم غير صالح`);
-    if (!(l.amount > 0)) throw new DomainError(`الاستهلاك — السطر ${i + 1}: اكتب المبلغ`);
-    return { rentalId: r.id, desc: l.desc.trim(), qty: l.qty || 0, price: l.price || 0, amount: l.amount };
+    if (!r || r.customerId !== cid || (pid && r.projectId !== pid)) throw new DomainError(`${n}: اختر عقد الإيجار`);
+    if (!(l.desc || "").trim()) throw new DomainError(`${n}: اكتب البيان (الصنف)`);
+    for (const k of ["qty", "days", "monthly"]) if (!Number.isInteger(l[k] || 0) || (l[k] || 0) < 0) throw new DomainError(`${n}: رقم غير صالح`);
+    if (!(l.qty > 0)) throw new DomainError(`${n}: اكتب العدد`);
+    if (!(l.days > 0)) throw new DomainError(`${n}: اكتب الأيام`);
+    if (!(l.fromDay <= l.toDay)) throw new DomainError(`${n}: تاريخ «من» بعد «إلى»`);
+    if (l.fromDay < from || l.toDay > to) throw new DomainError(`${n}: التاريخ خارج فترة الكشف`);
+    const x = { rentalId: r.id, desc: l.desc.trim(), qty: l.qty, fromDay: l.fromDay, toDay: l.toDay, days: l.days, monthly: l.monthly || 0, note: (l.note || "").trim() };
+    return { ...x, amount: msLineAmount(x) };
   });
 }
 const msConsTotal = (ms) => (ms.consumption || []).reduce((a, l) => a + l.amount, 0);
-/** الاستهلاك المقترح من النظام لفترة الكشف (المحاسب يعدّله بالفعلي): قطعة×يوم لكل صنف في كل عقد، بعد آخر فوترة */
+/** الاستهلاك المقترح من النظام لفترة الكشف = أسطر «فاتورة إيجارات الفترة» (بعد آخر فوترة)، والمحاسب يعدّلها بالفعلي */
 function msConsumptionSuggest(cid, pid, from, to) {
-  const out = [];
-  for (const r of S.rentals.filter((r) => r.customerId === cid && (!pid || r.projectId === pid) && !["CANCELLED", "PENDING_APPROVAL"].includes(r.status)))
-    r.lines.forEach((l, i) => {
-      const ev = lineEvents(r.id, i);
-      if (!ev.length) return;
-      const pd = pieceDays(ev, Math.max(from, l.billedThrough ?? Math.min(...ev.map((e) => e.day))), to + 1);
-      if (pd <= 0) return;
-      const price = Math.round(l.rate / lineDays(r, l)); // سعر اليوم للقطعة بالهللة، والمبلغ = قطعة×يوم × السعر (سطر الفاتورة الضريبية متسق)
-      out.push({ rentalId: r.id, desc: l.name, qty: pd, price, amount: pd * price });
-    });
-  return out;
+  return rentalPeriodRows(cid, pid, from, to)
+    .filter((x) => !["CANCELLED", "PENDING_APPROVAL"].includes(byId(S.rentals, x.rentalId)?.status))
+    .map((x) => ({ rentalId: x.rentalId, desc: x.name, qty: x.qty, fromDay: x.fromDay, toDay: x.toDay, days: x.days, monthly: x.monthly, amount: msLineAmount(x), note: x.ref ? "س رقم " + x.ref : "" }));
 }
 /** إصدار فاتورة الإيجار من الاستهلاك الفعلي في الكشف اليدوي (خالد 2026-12-09: «الكشف يتعبّى من المحاسب بالاستهلاك الفعلي للعميل»).
  *  فاتورة ضريبية لكل عقد بمبالغ المحاسب، وتُعلَّم أسطر العقد مفوترة حتى نهاية الكشف حتى لا يُفوتر النظام نفس الفترة مرة ثانية. */
@@ -1620,7 +1619,7 @@ function billManualStatement(msId, actor, at = Date.now()) {
   const ms = byId(S.manualStatements || [], msId);
   if (!ms) throw new DomainError("الكشف غير موجود");
   if (ms.invoiceIds?.length) throw new DomainError("صدرت فاتورة هذا الكشف من قبل");
-  if (!ms.consumption?.length) throw new DomainError("اكتب الاستهلاك الفعلي في الكشف أولًا");
+  if (!msConsTotal(ms)) throw new DomainError("اكتب الاستهلاك الفعلي (فاتورة الحساب) في الكشف أولًا");
   if (ms.to > dayNo(at)) throw new DomainError("نهاية الكشف بعد اليوم — لا تُفوتر أيام لم تأتِ");
   assertOpenPeriod(at);
   const until = ms.to + 1;
@@ -1636,6 +1635,7 @@ function billManualStatement(msId, actor, at = Date.now()) {
   for (const [rid, lines] of byR) {
     const r = byId(S.rentals, rid);
     const gross = lines.reduce((a, l) => a + l.amount, 0);
+    if (!gross) continue; // عقد كل أصنافه بسعر صفر (للمطابقة الكمية فقط) لا تصدر له فاتورة
     const inv = createInvoice({
       kind: "RENTAL",
       refId: r.id,
@@ -1650,7 +1650,7 @@ function billManualStatement(msId, actor, at = Date.now()) {
       rate: S.settings.vatRate,
       periodFrom: dayStart(ms.from),
       periodTo: dayStart(until),
-      items: lines.map((l) => ({ desc: `إيجار ${l.desc}${l.qty ? `: ${l.qty} قطعة×يوم` : ""}`, qty: l.qty || 1, price: l.price || l.amount, disc: 0, net: l.amount })),
+      items: lines.map((l) => ({ desc: `إيجار ${l.desc}: ${l.qty} × ${l.days} يوم (${fmtDate(dayStart(l.fromDay))} — ${fmtDate(dayStart(l.toDay))}) بإيجار شهري ${(l.monthly / 100).toFixed(2)}`, qty: l.qty, price: Math.round((l.monthly * l.days) / 30), disc: 0, net: l.amount })),
       actor,
       notes: `من كشف الحساب ${ms.no} — الاستهلاك الفعلي`,
     });
@@ -1666,7 +1666,7 @@ function billManualStatement(msId, actor, at = Date.now()) {
   ms.invoiceIds = invs.map((i) => i.id);
   ms.billedAt = at;
   ms.billedBy = actor.id;
-  for (const i of invs) ms.rows.push({ day: dayNo(at), desc: `فاتورة إيجار — الاستهلاك الفعلي من ${fmtDate(dayStart(ms.from))} إلى ${fmtDate(dayStart(ms.to))}`, no: i.no, debit: i.total, credit: 0 });
+  for (const i of invs) ms.rows.push({ day: dayNo(at), desc: `إيجارات الفترة من ${fmtDate(dayStart(ms.from))} إلى ${fmtDate(dayStart(ms.to))}`, no: i.no, debit: i.total, credit: 0 });
   ms.rows.sort((a, b) => a.day - b.day);
   audit(actor, "MANUAL_STATEMENT_BILL", "Customer", ms.customerId, null, { no: ms.no, invoices: invs.map((i) => i.no), total: invs.reduce((a, i) => a + i.total, 0) }, at);
   touch();

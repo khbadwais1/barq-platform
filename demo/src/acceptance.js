@@ -674,10 +674,12 @@ function runAcceptance() {
       if (cand) {
         const { r, F } = cand;
         const cons = cand.sug.map((x) => ({ ...x }));
-        cons[0].qty = Math.max(1, cons[0].qty - 1); // المحاسب يعدّل بالفعلي
-        cons[0].amount = cons[0].qty * cons[0].price;
-        const gross = cons.reduce((a, l) => a + l.amount, 0);
-        check(G29, "استهلاك بلا عقد أو بلا مبلغ يُرفض", !!expectErr(() => saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, rows: [{ day: today, desc: "x", debit: 100 }], consumption: [{ rentalId: "", desc: "x", amount: 100 }] }, fin)) && !!expectErr(() => saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, rows: [{ day: today, desc: "x", debit: 100 }], consumption: [{ rentalId: r.id, desc: "x", amount: 0, qty: 3 }] }, fin)));
+        const c0 = cons.find((l) => l.monthly > 0);
+        c0.days = Math.max(1, c0.days - 1); // المحاسب يعدّل بالفعلي
+        const gross = cons.reduce((a, l) => a + msLineAmount(l), 0);
+        check(G29, "المبلغ = العدد × الإيجار الشهري ÷ 30 × الأيام (شيت المؤسسة)", msLineAmount({ qty: 125, monthly: 900, days: 119 }) === 446250);
+        const bad = (l) => !!expectErr(() => saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, rows: [{ day: today, desc: "x", debit: 100 }], consumption: [{ rentalId: r.id, desc: "x", qty: 1, days: 1, monthly: 100, fromDay: F, toDay: F, ...l }] }, fin));
+        check(G29, "سطر بلا عقد أو بلا عدد أو بلا أيام أو خارج فترة الكشف يُرفض", bad({ rentalId: "" }) && bad({ qty: 0 }) && bad({ days: 0 }) && bad({ toDay: today + 5 }));
         const k = saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, opening: 0, rows: [{ day: today - 1, desc: "رصيد", no: "", debit: 1000, credit: 0 }], consumption: cons }, fin);
         check(G29, "البائع لا يُصدر الفاتورة من الكشف اليدوي", !!expectErr(() => billManualStatement(k.id, s1)));
         const nInv = S.invoices.length;
@@ -685,7 +687,7 @@ function runAcceptance() {
         const inv = out[0];
         check(G29, "الفاتورة تصدر بمبالغ المحاسب نفسها + الضريبة، وفترتها فترة الكشف", out.length === 1 && S.invoices.length === nInv + 1 && inv.kind === "RENTAL" && inv.gross === gross && inv.total === gross + Math.round((gross * S.settings.vatRate) / 100) && inv.periodFrom === dayStart(F) && inv.periodTo === dayStart(today), `${(inv.total / 100).toFixed(2)}`);
         check(G29, "سطر الفاتورة يُضاف للكشف مدينًا، والاستهلاك يُقفل", k.rows.some((x) => x.no === inv.no && x.debit === inv.total) && k.invoiceIds[0] === inv.id && saveManualStatement({ id: k.id, customerId: k.customerId, projectId: k.projectId, from: k.from, to: k.to, opening: 0, rows: k.rows, consumption: [] }, fin).consumption.length === cons.length);
-        check(G29, "الفترة تُعلَّم مفوترة: لا يُفوترها النظام ولا كشف آخر مرة ثانية", rentalUnbilled(r, today).gross === 0 && !!expectErr(() => billManualStatement(k.id, fin)) && !!expectErr(() => billManualStatement(saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, rows: [{ day: today, desc: "x", debit: 100 }], consumption: [{ rentalId: r.id, desc: "x", qty: 1, price: 100, amount: 100 }] }, fin).id, fin)));
+        check(G29, "الفترة تُعلَّم مفوترة: لا يُفوترها النظام ولا كشف آخر مرة ثانية", rentalUnbilled(r, today).gross === 0 && !!expectErr(() => billManualStatement(k.id, fin)) && !!expectErr(() => billManualStatement(saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, rows: [{ day: today, desc: "x", debit: 100 }], consumption: [{ rentalId: r.id, desc: "x", qty: 1, days: 1, monthly: 3000, fromDay: F, toDay: F }] }, fin).id, fin)));
         check(G29, "الدفاتر متطابقة بعد فاتورة الكشف", ledgerReconcile().length === 0, ledgerReconcile().join(" · "));
       }
     }

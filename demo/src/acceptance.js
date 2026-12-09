@@ -94,9 +94,7 @@ function runAcceptance() {
     check(G3, "المالية لا تدير المستخدمين", !can(fin, "users.manage") && !PERMS.FINANCE.includes("*"));
     const dual = S.products.find((p) => p.family === "برواز البرق");
     const e8 = expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: dual.id, count: 8 }], term: "CREDIT" }, owner));
-    check(G3, "صنف متاحه 5 في أ و10 في ب: بيع 8 من أ مرفوض مع اقتراح ب", !!e8 && e8.includes(byId(S.warehouses, "w2").name), e8 || "");
-    const e8s = expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: dual.id, count: 8 }], term: "CREDIT" }, s1));
-    check(G3, "البائع لا يُقترح عليه مستودع غير مخصّص له", !!e8s && !e8s.includes(byId(S.warehouses, "w2").name), e8s || "");
+    check(G3, "صنف متاحه 5 في الرئيسي و10 في المبيعات: بيع 8 من الرئيسي مرفوض مع اقتراح المبيعات", !!e8 && e8.includes(byId(S.warehouses, "w3").name), e8 || "");
 
     /* 4. السعر */
     // قواعد الأعمال: BR-007
@@ -227,7 +225,7 @@ function runAcceptance() {
     const closed = closeRental(pr2.rental.id, fin);
     check(G12, "إغلاق العقد يفوتر الأيام ويفك حجز ما لم يُسلَّم (2 قطعة)", closed.rental.status === "CLOSED" && bal(mach.id, "w1").RESERVED === 0 && bal(mach.id, "w1").AVAILABLE === 10 && !!closed.bill);
     check(G12, "لا تسليم على عقد مغلق", !!expectErr(() => deliverRental(pr2.rental.id, { lines: [{ idx: 0, qty: 1 }], idemKey: "acc-x-dl" }, yard)));
-    const big = createExpense({ cat: "مصروف صيانة", amount: accountBalance("a-cash") + 100, accountId: "a-cash", idemKey: "acc-big" }, fin).expense;
+    const big = createExpense({ cat: "مصروف صيانة", amount: Math.max(accountBalance("a-cash"), S.settings.expenseThreshold) + 100, accountId: "a-cash", idemKey: "acc-big" }, fin).expense;
     check(G12, "الكفيل الغارم: الهوية بلا اسم مرفوضة، والصيغ العربية و+966 تُوحَّد، والهوية القصيرة مرفوضة", !!expectErr(() => updateGuarantor(cust.id, { guarantorId: "1023456789" }, s1)) && updateGuarantor(cust.id, { guarantor: "كفيل", guarantorId: "١٠٢٣٤٥٦٧٨٩", guarantorMobile: "+966 55 123 4567" }, s1).guarantorMobile === "0551234567" && !!expectErr(() => updateGuarantor(cust.id, { guarantor: "كفيل", guarantorId: "12345" }, s1)));
     check(G12, "الصندوق لا يصرف أكثر من رصيده (يُرفض الاعتماد)", big.status === "PENDING" && !!expectErr(() => decideApproval(S.approvals.find((x) => x.entityId === big.id).id, "APPROVED", "", owner)) && accountBalance("a-cash") >= 0);
 
@@ -473,9 +471,16 @@ function runAcceptance() {
       !!expectErr(() => transferStock({ pid: frame.id, fromWh: "w1", toWh: wMaint.id, qty: 99999, idemKey: "acc-wh-tr2" }, yard)) &&
       !!expectErr(() => transferStock({ pid: frame.id, fromWh: "w1", toWh: wSales.id, qty: 1, idemKey: "acc-wh-tr3" }, s1)));
     const nw = saveWarehouse({ name: "مستودع مبيعات ينبع", kind: "SALES", access: [s2.id] }, fin);
-    check(G21, "البائع يرى للتأجير المستودع الرئيسي المخصص له فقط (طلب خالد 2026-12-09)", userWarehouses(s1, "rental").map((w) => w.id).join() === "w1" && userWarehouses(s2, "rental").map((w) => w.id).join() === "w1,w2");
-    { const rp = S.products.find((p) => p.len && bal(p.id, "w2").AVAILABLE > 0); const cp = S.projects.find((p) => p.customerId === cust.id);
-      check(G21, "البائع لا يؤجّر من مستودع رئيسي غير مخصّص له", !!expectErr(() => createRental({ customerId: cust.id, projectId: cp.id, wh: "w2", basis: "MONTHLY", periods: 1, mode: "FIXED", lines: [{ pid: rp.id, qty: 1 }], idemKey: "acc-wh-r2" }, s1))); }
+    check(G21, "البائع يرى للتأجير المستودع الرئيسي المخصص له فقط (طلب خالد 2026-12-09)", userWarehouses(s1, "rental").map((w) => w.id).join() === "w1" && userWarehouses(s2, "rental").map((w) => w.id).join() === "w1");
+    {
+      // مستودع رئيسي مؤقت غير مخصص للبائع: لا يراه ولا يؤجّر منه، ولا يُقترح عليه
+      const wt = { id: "w-acc-t", name: "رئيسي تجريبي", kind: "MAIN", active: true, access: [] };
+      S.warehouses.push(wt);
+      const rp = S.products.find((p) => p.len && bal(p.id, "w1").AVAILABLE > 0); const cp = S.projects.find((p) => p.customerId === cust.id);
+      check(G21, "البائع لا يرى ولا يؤجّر من مستودع رئيسي غير مخصّص له", !userWarehouses(s1, "rental").some((w) => w.id === wt.id) && !!expectErr(() => createRental({ customerId: cust.id, projectId: cp.id, wh: wt.id, basis: "MONTHLY", periods: 1, mode: "FIXED", lines: [{ pid: rp.id, qty: 1 }], idemKey: "acc-wh-r2" }, s1)) && userWarehouses(owner, "rental").some((w) => w.id === wt.id));
+      S.warehouses.splice(S.warehouses.indexOf(wt), 1);
+      VER++;
+    }
     check(G21, "المالية تنشئ مستودعًا وتخصصه، والبائع لا ينشئ", !!byId(S.warehouses, nw.id) && userWarehouses(s2, "sale").some((w) => w.id === nw.id) && !userWarehouses(s1, "sale").some((w) => w.id === nw.id) && !!expectErr(() => saveWarehouse({ name: "س", kind: "MAIN" }, s1)));
     check(G21, "لا يُوقف مستودع فيه رصيد", !!expectErr(() => saveWarehouse({ ...wSales, active: false }, fin)));
     S.settings.whRule = false;

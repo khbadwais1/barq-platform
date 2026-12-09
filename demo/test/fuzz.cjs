@@ -182,7 +182,7 @@ for (let step = 0; step < 1500 && !fails.length; step++) {
   } else if (op < 0.975) {
     // CR-016: تحويل بين المستودعات (BR-058) — أحيانًا أكبر من الرصيد أو من البائع فيُرفض
     const p = pick(products);
-    tryOp("transfer", () => X.transferStock({ pid: p.id, fromWh: pick(["w1", "w2", "w3"]), toWh: pick(["w1", "w3", "w4", "w5"]), qty: 1 + Math.floor(R() * 20), idemKey: R() < 0.1 ? "tdup" : "t" + step }, pick([yard, fin, sellers[0]])));
+    tryOp("transfer", () => X.transferStock({ pid: p.id, fromWh: pick(["w1", "w3"]), toWh: pick(["w1", "w3", "w4", "w5"]), qty: 1 + Math.floor(R() * 20), idemKey: R() < 0.1 ? "tdup" : "t" + step }, pick([yard, fin, sellers[0]])));
   } else {
     const r = pick(S.rentals.filter((r) => r.deposit));
     // تصحيح كميات سند استلام أو كشف دخول (موافقة خالد): المخزون والإيجار والقيود تبقى متوازنة

@@ -72,7 +72,7 @@ function migrateState(st) {
   if (st) st.transfers ||= [];
   // CR-016: المستودعات — نوع لكل مستودع قديم + إضافة مستودعات المبيعات والصيانة والإهلاك إن لم توجد
   if (st && st.warehouses) {
-    const OLD = { w1: "مستودع أ - المدينة", w2: "مستودع ب - الحناكية" };
+    const OLD = { w1: "مستودع أ - المدينة" };
     for (const w of st.warehouses) {
       const d = WAREHOUSES.find((x) => x.id === w.id);
       if (d && OLD[w.id] === w.name) w.name = d.name;
@@ -81,6 +81,13 @@ function migrateState(st) {
       if (w.active === undefined) w.active = true;
     }
     for (const d of WAREHOUSES) if (!st.warehouses.some((w) => w.id === d.id)) st.warehouses.push({ ...d, access: [...d.access] });
+    // 2026-12-09: المؤسسة فرع واحد في المدينة — يُدمج «الحناكية» في الرئيسي مرة واحدة (الحركات والمستندات تنتقل، والكميات الكلية لا تتغير)
+    const hk = st.warehouses.find((w) => w.id === "w2" && /الحناكية/.test(w.name));
+    if (hk) {
+      for (const k of ["movements", "sales", "rentals", "deliveries", "returns"]) for (const x of st[k] || []) if (x.wh === "w2") x.wh = "w1";
+      for (const t of st.transfers || []) { if (t.fromWh === "w2") t.fromWh = "w1"; if (t.toWh === "w2") t.toWh = "w1"; }
+      st.warehouses = st.warehouses.filter((w) => w !== hk);
+    }
     // 2026-12-09: تخصيص المستودعات الرئيسية للبائعين مرة واحدة (إن لم تخصّصها المالية بعد) — بلا تغيير كميات
     if (st.settings && !st.settings.mainWhAccess) {
       for (const w of st.warehouses) {
@@ -119,14 +126,12 @@ function seedState() {
       if (p.testTag === "TEST_FRAME") move({ type: "OPENING", pid: p.id, wh: "w3", qty: p.opening, from: null, to: "AVAILABLE", at: openAt, by: owner.id, reason: "رصيد افتتاحي" });
       continue;
     }
-    const inB = Math.round(p.opening * 0.25);
-    move({ type: "OPENING", pid: p.id, wh: "w1", qty: p.opening - inB, from: null, to: "AVAILABLE", at: openAt, by: owner.id, reason: "رصيد افتتاحي" });
-    if (inB) move({ type: "OPENING", pid: p.id, wh: "w2", qty: inB, from: null, to: "AVAILABLE", at: openAt, by: owner.id, reason: "رصيد افتتاحي" });
+    move({ type: "OPENING", pid: p.id, wh: "w1", qty: p.opening, from: null, to: "AVAILABLE", at: openAt, by: owner.id, reason: "رصيد افتتاحي" });
   }
-  // صنف تجربة المستودعين: 5 في أ و10 في ب
+  // صنف تجربة المستودعين: 5 في الرئيسي و10 في مستودع المبيعات (فرع واحد في المدينة)
   const dual = S.products.find((p) => p.family === "برواز البرق");
   move({ type: "ADJUSTMENT", pid: dual.id, wh: "w1", qty: bal(dual.id, "w1").AVAILABLE - 5, from: "AVAILABLE", to: null, at: openAt + 1000, by: owner.id, reason: "نقل للصيانة الخارجية" });
-  move({ type: "ADJUSTMENT", pid: dual.id, wh: "w2", qty: 10 - bal(dual.id, "w2").AVAILABLE, from: null, to: "AVAILABLE", at: openAt + 2000, by: owner.id, reason: "تسوية جرد" });
+  move({ type: "ADJUSTMENT", pid: dual.id, wh: "w3", qty: 10 - bal(dual.id, "w3").AVAILABLE, from: null, to: "AVAILABLE", at: openAt + 2000, by: owner.id, reason: "تسوية جرد" });
   // بعض القطع التالفة وتحت الصيانة لإظهار الحالات
   for (const p of S.products.filter((p) => !p.testTag).slice(0, 12)) {
     move({ type: "STATE_CHANGE", pid: p.id, wh: "w1", qty: int(2, 9), from: "AVAILABLE", to: pick(["DAMAGED", "MAINTENANCE", "MAINTENANCE"]), at: openAt + 5000, by: yard.id, reason: "فحص دوري" });
@@ -213,7 +218,7 @@ function seedState() {
         {
           customerId: cust.id,
           projectId: proj.id,
-          wh: R() < 0.85 ? "w1" : "w2",
+          wh: "w1",
           lines,
           docDisc,
           term,

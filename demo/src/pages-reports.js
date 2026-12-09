@@ -120,7 +120,7 @@ route("/print/acct/:id", [], ({ id }, query) => {
     ent.push({ at: i.at, desc: i.kind === "RENTAL" ? (i.periodFrom ? `إيجارات الفترة من ${fmtDate(i.periodFrom)} إلى ${fmtDate(i.periodTo - DAY)}` : "إيجار — قيمة العقد") : i.kind === "SALE" ? "مبيعات" : i.items[0].desc.split(" — ")[0], no: i.no, debit: i.total, credit: 0 });
   for (const p of S.payments.filter((p) => p.customerId === id && payLive(p))) {
     const amt = payCredit(p, pid);
-    if (amt) ent.push({ at: p.at, desc: `دفعة — ${METHOD[p.method]}${p.repName ? " (المندوب " + p.repName + ")" : ""}${p.advanceTotal ? " — منها دفعة مقدمة" : ""}`, no: p.no, debit: 0, credit: amt });
+    if (amt) ent.push({ at: p.at, desc: `دفعة — ${METHOD[p.method]}${p.repName ? " (المندوب " + p.repName + ")" : ""}${p.advanceTotal ? " — منها رصيد للعميل (دفعة مقدمة)" : ""}`, no: p.no, debit: 0, credit: amt });
   }
   ent.sort((a, b) => a.at - b.at);
   const opening = ent.filter((e) => e.at < fromT).reduce((s, e) => s + e.debit - e.credit, 0);

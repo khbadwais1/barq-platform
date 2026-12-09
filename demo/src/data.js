@@ -53,16 +53,15 @@ const REPS = [
 /** CR-016: أنواع المستودعات — الرئيسي (إيجار وبيع)، المبيعات (لموظفي البيع)، الصيانة، الإهلاك (لا يُصرف منهما) */
 const WH_KIND = { MAIN: "رئيسي", SALES: "مبيعات", MAINT: "صيانة", SCRAP: "إهلاك" };
 const WAREHOUSES = [
-  // الرئيسي يُخصَّص للبائع فيرى كمياته المتاحة للتأجير ويؤجّر منه (طلب خالد 2026-12-09)
+  // فرع واحد في المدينة (خالد 2026-12-09). الرئيسي يُخصَّص للبائع فيرى كمياته المتاحة للتأجير ويؤجّر منه (طلب خالد 2026-12-09)
   { id: "w1", name: "المستودع الرئيسي - المدينة", kind: "MAIN", active: true, access: ["u-s1", "u-s2"] },
-  { id: "w2", name: "المستودع الرئيسي ب - الحناكية", kind: "MAIN", active: true, access: ["u-s2"] },
   { id: "w3", name: "مستودع المبيعات", kind: "SALES", active: true, access: ["u-s1", "u-s2"] },
   { id: "w4", name: "مستودع الصيانة", kind: "MAINT", active: true, access: [] },
   { id: "w5", name: "مستودع الإهلاك", kind: "SCRAP", active: true, access: [] },
 ];
 
 const ACCOUNTS = [
-  { id: "a-cash", name: "الصندوق الرئيسي", type: "CASH", opening: 2500000 },
+  { id: "a-cash", name: "الصندوق الرئيسي", type: "CASH", opening: 3500000 },
   { id: "a-rajhi", name: "الراجحي - خاص", type: "BANK", bank: "مصرف الراجحي", iban: "SA03 8000 0000 6080 1016 7519", opening: 18500000 },
   { id: "a-ahli", name: "الأهلي", type: "BANK", bank: "البنك الأهلي السعودي", iban: "SA44 1000 0000 0123 4567 8901", opening: 9200000 },
 ];

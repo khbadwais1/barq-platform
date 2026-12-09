@@ -93,7 +93,7 @@ route("/invoices/:id", ["invoices", "invoices.own"], ({ id }) => {
   <div class="grid g3" style="margin-top:14px">
     <div class="card span2"><div class="card-h"><h3>البنود</h3><span class="chip">ضريبة ${i.rate}% محفوظة في المستند</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>البيان</th><th>الكمية</th><th>السعر</th><th>الخصم</th><th>الصافي</th></tr></thead><tbody>${i.items.map((it) => `<tr><td>${esc(it.desc)}</td><td>${int(it.qty)}</td><td>${money(it.price)}</td><td>${money(it.disc)}</td><td>${money(it.net)}</td></tr>`).join("")}</tbody><tfoot><tr><td colspan="3">الإجمالي ${money(i.gross)} − خصم ${money(i.disc)} = وعاء ${money(i.taxable)} + ضريبة ${money(i.vat)}</td><td colspan="2">${sar(i.total)}</td></tr></tfoot></table></div></div>
     <div class="card"><div class="card-h"><h3>المرجع</h3></div><div class="card-b col" style="gap:6px"><div class="row between"><span class="muted">${i.kind === "SALE" ? "البيع" : "عقد الإيجار"}</span><a class="link num" href="${refLink}">${ref?.no}</a></div><div class="row between"><span class="muted">العميل</span><a class="link" href="#/customers/${i.customerId}?project=${i.projectId}">${esc(custName(i.customerId))}</a></div><div class="row between"><span class="muted">البائع</span><b>${esc(userName(i.sellerId))}</b></div>${i.periodFrom ? `<div class="row between"><span class="muted">فترة الإيجار</span><b class="num">${fmtDate(i.periodFrom)} ← ${fmtDate(i.periodTo)}</b></div>` : ""}<div class="row between"><span class="muted">UUID</span><span class="xs num faint">${i.uuid.slice(0, 18)}…</span></div><div class="row between"><span class="muted">نوع الفاتورة</span><b class="small">${FORM_LABEL[i.form] || "—"}</b></div><div class="row between"><span class="muted">الهيئة</span>${zBadge(i.zatca)}</div></div></div>
-    <div class="card span3"><div class="card-h"><h3>الدفعات المخصصة لهذه الفاتورة</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>السند</th><th>التاريخ</th><th>المبلغ المخصص</th><th>الطريقة</th><th>الحساب</th><th>المندوب</th><th>سجّله</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-go="/payments/${p.id}"><td class="num link">${p.no}</td><td class="num">${fmtDT(p.at)}</td><td>${sar(p.allocations.find((a) => a.invoiceId === i.id).amount)}</td><td>${METHOD[p.method]}</td><td>${esc(accName(p.accountId))}</td><td>${esc(p.repName || "—")}</td><td>${esc(userName(p.recordedBy))}</td></tr>`).join("") || `<tr><td colspan="7">${emptyBox("لا دفعات بعد", "cash")}</td></tr>`}</tbody></table></div></div>
+    <div class="card span3"><div class="card-h"><h3>الدفعات المخصصة لهذه الفاتورة</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>السند</th><th>التاريخ</th><th>المبلغ المخصص</th><th>الطريقة</th><th>الحساب</th><th>المندوب</th><th>سجّله</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-go="/payments/${p.id}"><td class="num link">${p.no}</td><td class="num">${fmtDT(p.at)}</td><td>${sar(p.allocations.filter((a) => a.invoiceId === i.id).reduce((q, a) => q + a.amount, 0))}${p.allocations.some((a) => a.adv && a.invoiceId === i.id) ? ` <span class="badge b-blue">من دفعة مقدمة</span>` : ""}</td><td>${METHOD[p.method]}</td><td>${esc(accName(p.accountId))}</td><td>${esc(p.repName || "—")}</td><td>${esc(userName(p.recordedBy))}</td></tr>`).join("") || `<tr><td colspan="7">${emptyBox("لا دفعات بعد", "cash")}</td></tr>`}</tbody></table></div></div>
   </div>`;
 });
 
@@ -123,10 +123,12 @@ function openPaymentPicker() {
   openPayModal(null);
 }
 const payOpen = (f) => (f.customerId ? S.invoices.filter((i) => i.customerId === f.customerId && i.status !== "CANCELLED" && invRemaining(i) > 0 && (!f.projectId || i.projectId === f.projectId) && (f.purpose !== "RENT" || i.kind === "RENTAL")).sort((a, b) => a.due - b.due) : []);
+/** مشروع الدفعة المقدمة: المختار، أو مشروع العميل الوحيد (BR-063) */
+const payAdvProject = (f) => f.projectId || ((ps) => (ps.length === 1 ? ps[0].id : ""))(S.projects.filter((p) => p.customerId === f.customerId));
 function payAllocs(f) {
   if (f.purpose === "RENT") {
     try {
-      return f.amount > 0 ? rentAllocations(f.customerId, f.projectId, f.amount) : [];
+      return f.amount > 0 ? rentSplit(f.customerId, f.projectId, f.amount).allocations : [];
     } catch (e) {
       return [];
     }
@@ -160,14 +162,14 @@ function payForm(mode) {
   const mismatch = f.purpose === "INV" && f.amount !== allocTotal;
   const c = f.customerId ? byId(S.customers, f.customerId) : null;
   const custCell = L && c ? `<span class="input ro grow"><b>${esc(c.name)}</b>${blMark(c.id)} <span class="xs muted">${c.code} · <span class="num">${c.mobile}</span></span></span>` : custCompact(f, "pf");
-  const roAlloc = (list) => `<div class="rv-sub"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الفاتورة</th><th>المشروع</th><th>المسدد بهذا السند</th><th>المتبقي الآن</th></tr></thead><tbody>${list.map((a) => { const i = byId(S.invoices, a.invoiceId); return `<tr class="click" data-go="/invoices/${i.id}"><td class="num link">${i.no}</td><td class="small">${esc(projName(i.projectId))}</td><td>${sar(a.amount)}</td><td>${sar(invRemaining(i))}</td></tr>`; }).join("")}</tbody></table></div></div>`;
+  const roAlloc = (list) => `<div class="rv-sub"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الفاتورة</th><th>المشروع</th><th>المسدد بهذا السند</th><th>المتبقي الآن</th></tr></thead><tbody>${list.map((a) => { const i = byId(S.invoices, a.invoiceId); return `<tr class="click" data-go="/invoices/${i.id}"><td class="num link">${i.no}</td><td class="small">${esc(projName(i.projectId))}</td><td>${sar(a.amount)}${a.adv ? ` <span class="badge b-blue">خُصم من الدفعة المقدمة ${fmtDate(a.at)}</span>` : ""}</td><td>${sar(invRemaining(i))}</td></tr>`; }).join("")}${edit?.advanceTotal ? `<tr><td colspan="2"><b>دفعة مقدمة</b> <span class="xs muted">— تُخصم تلقائيًا من فواتير الإيجار القادمة</span></td><td>${sar(edit.advanceTotal)}</td><td>الباقي منها <b>${sar(edit.advance || 0)}</b></td></tr>` : ""}</tbody></table></div></div>`;
   const allocBlock = !f.customerId
     ? ""
     : posted || view
       ? roAlloc(edit ? edit.allocations : allocs)
       : f.purpose === "RENT"
         ? `<div class="rv-sub"><div class="row wrap" style="gap:18px"><span class="small">مستحق فواتير الإيجار: <b>${sar(rentAvail)}</b></span>${unbilled ? `<span class="small muted">+ إيجار جارٍ لم يُفوتر بعد: ${sar(unbilled)}</span>` : ""}</div>
-            ${f.amount > rentAvail ? `<div class="alert warn" style="margin-top:8px">${ic("alert")}<div>المبلغ أكبر من مستحق فواتير الإيجار. اطلب من المالية إصدار فاتورة الإيجار الجاري أولًا، أو خفّض المبلغ.</div></div>` : ""}
+            ${f.amount > rentAvail ? (payAdvProject(f) ? `<div class="alert info" style="margin-top:8px">${ic("info")}<div>${rentAvail ? `يُسدَّد مستحق فواتير الإيجار ${sar(rentAvail)}، و` : ""}<b>الباقي ${sar(f.amount - rentAvail)} يُسجَّل دفعة مقدمة</b> لمشروع ${esc(projName(payAdvProject(f)))} ويُخصم تلقائيًا من فاتورة الإيجار القادمة.</div></div>` : `<div class="alert warn" style="margin-top:8px">${ic("alert")}<div>المبلغ أكبر من مستحق فواتير الإيجار — اختر المشروع حتى يُسجَّل الباقي دفعة مقدمة له.</div></div>`) : ""}
             ${allocs.length ? `<div class="xs muted" style="margin-top:8px">يُوزّع تلقائيًا على الأقدم أولًا: ${allocs.map((a) => `<span class="num">${byId(S.invoices, a.invoiceId).no}</span> (${money(a.amount)})`).join("، ")}</div>` : ""}</div>`
         : `<div class="rv-sub">${open.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>الفاتورة</th><th>النوع</th><th>المشروع</th><th>الاستحقاق</th><th>المتبقي</th><th>المسدد بهذا السند</th></tr></thead><tbody>${open
             .map((i) => `<tr><td class="num">${i.no} ${invStatus(i) === "OVERDUE" ? badge("OVERDUE") : ""}</td><td class="small">${{ SALE: "بيع", RENTAL: "إيجار", FEES: "رسوم" }[i.kind]}</td><td class="small">${esc(projName(i.projectId))}</td><td class="num">${fmtDate(i.due)}</td><td>${money(invRemaining(i))}</td><td><div class="row" style="gap:6px"><input class="input" style="width:120px;height:32px" id="pfa-${i.id}" value="${f.alloc[i.id] ? (f.alloc[i.id] / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="pfAlloc" data-i="${i.id}"><button class="btn sm ghost" data-act="pfFull" data-i="${i.id}" title="كامل المتبقي">كامل</button></div></td></tr>`)
@@ -289,12 +291,15 @@ Object.assign(ACTIONS, {
         }
         if (!f.customerId) throw new DomainError("اختر العميل");
         if (!(f.amount > 0)) throw new DomainError("اكتب المبلغ");
-        const allocations = f.purpose === "RENT" ? rentAllocations(f.customerId, f.projectId, f.amount) : payAllocs(f);
-        if (!allocations.length) throw new DomainError("حدد الفاتورة المراد سدادها أو اختر «دفعة من الإيجارات»");
-        const sum = allocations.reduce((a, x) => a + x.amount, 0);
+        const rs = f.purpose === "RENT" ? rentSplit(f.customerId, f.projectId, f.amount) : null;
+        const allocations = rs ? rs.allocations : payAllocs(f);
+        const advance = rs ? rs.advance : 0;
+        if (!allocations.length && !advance) throw new DomainError("حدد الفاتورة المراد سدادها أو اختر «دفعة من الإيجارات»");
+        if (advance && !payAdvProject(f)) throw new DomainError("اختر المشروع حتى يُسجَّل الباقي دفعة مقدمة له");
+        const sum = allocations.reduce((a, x) => a + x.amount, 0) + advance;
         if (sum !== f.amount) throw new DomainError(`المبلغ ${(f.amount / 100).toFixed(2)} لا يساوي مجموع التخصيص ${(sum / 100).toFixed(2)}`);
         const today = isoDay(Date.now()) === f.date;
-        const input = { customerId: f.customerId, projectId: f.projectId, allocations, method: f.method, accountId: f.accountId, ref: f.ref.trim(), repId: f.repId, notes: f.notes, purpose: f.purpose, attachment: f.attachment, at: today ? Date.now() : parseDay(f.date) + 12 * 3600000, idemKey: f.key };
+        const input = { customerId: f.customerId, projectId: advance ? payAdvProject(f) : f.projectId, allocations, advance, method: f.method, accountId: f.accountId, ref: f.ref.trim(), repId: f.repId, notes: f.notes, purpose: f.purpose, attachment: f.attachment, at: today ? Date.now() : parseDay(f.date) + 12 * 3600000, idemKey: f.key };
         UI.pfEdited = !!f.editId;
         const p = f.editId ? updateReceipt(f.editId, input, ME) : submitReceipt(input, ME);
         UI.payf = null;

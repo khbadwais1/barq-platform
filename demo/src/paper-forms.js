@@ -78,7 +78,8 @@ function paperCardRows(cid, pid, card) {
   for (const i of S.invoices.filter((i) => inP(i) && i.status !== "CANCELLED" && cardOfInvoice(i) === card))
     rows.push({ at: i.at, desc: i.kind === "SALE" ? "فاتورة بيع" : i.kind === "FEES" ? "فاتورة صيانة/تعويض" : i.periodFrom ? `إيجار ${fmtDate(i.periodFrom)} — ${fmtDate(i.periodTo - DAY)}` : "فاتورة إيجار", no: i.no, debit: i.total, credit: 0 });
   for (const p of S.payments.filter((p) => p.customerId === cid && payLive(p))) {
-    const amt = p.allocations.filter((a) => { const inv = byId(S.invoices, a.invoiceId); return (!pid || inv.projectId === pid) && cardOfInvoice(inv) === card; }).reduce((s, a) => s + a.amount, 0);
+    // الدفعة المقدمة غير المخصومة تظهر في كرت الإيجار الافتراضي للعميل (BR-063)
+    const amt = payCredit(p, pid, (inv) => cardOfInvoice(inv) === card, card === defaultCard(cid));
     if (amt) rows.push({ at: p.at, desc: `سند قبض — ${METHOD[p.method]}`, no: p.no, debit: 0, credit: amt });
   }
   rows.sort((a, b) => a.at - b.at);

@@ -17,7 +17,7 @@ const COA_GROUPS = {
 };
 const COA_SUB = { 1101: "الصناديق", 1102: "البنوك" };
 /* حسابات رقابية: لا تتحرك إلا من العمليات نفسها، والقيد اليدوي عليها ممنوع حتى تبقى مطابقة للدفاتر */
-const CONTROL_CODES = new Set(["1201", "1301", "2101", "2201"]);
+const CONTROL_CODES = new Set(["1201", "1301", "2101", "2102", "2201"]);
 const isControl = (code) => CONTROL_CODES.has(code) || code.startsWith("1101-") || code.startsWith("1102-");
 
 const COA_FIXED = [
@@ -25,6 +25,7 @@ const COA_FIXED = [
   ["1301", "المخزون والمعدات", "ASSET"],
   ["1401", "الأصول الثابتة", "ASSET"],
   ["2101", "تأمينات العملاء المستردة", "LIABILITY"],
+  ["2102", "دفعات مقدمة من العملاء", "LIABILITY"],
   ["2201", "ضريبة القيمة المضافة المستحقة", "LIABILITY"],
   ["3101", "رأس المال والأرصدة الافتتاحية", "EQUITY"],
   ["3201", "جاري المالك (المسحوبات)", "EQUITY"],
@@ -79,7 +80,7 @@ const accLabel = (code) => `${code} ${accByCode(code)?.name || "؟"}`;
 /* سطر قيد: المبلغ الموجب مدين والسالب دائن */
 const L = (acc, amount) => (amount >= 0 ? { acc, dr: amount, cr: 0 } : { acc, dr: 0, cr: -amount });
 const REV_ACC = { SALE: "4101", RENTAL: "4201", FEES: "4301" };
-const SRC_LABEL = { OPENING: "رصيد افتتاحي", INVOICE: "فاتورة", CREDIT: "إشعار دائن", PAYMENT: "سند قبض", EXPENSE: "سند صرف", DEPOSIT: "تأمين", COGS: "تكلفة مبيعات", STOCK: "تسوية مخزون", MANUAL: "قيد يدوي", REVERSAL: "قيد عكسي" };
+const SRC_LABEL = { OPENING: "رصيد افتتاحي", INVOICE: "فاتورة", CREDIT: "إشعار دائن", PAYMENT: "سند قبض", ADVANCE: "خصم دفعة مقدمة", EXPENSE: "سند صرف", DEPOSIT: "تأمين", COGS: "تكلفة مبيعات", STOCK: "تسوية مخزون", MANUAL: "قيد يدوي", REVERSAL: "قيد عكسي" };
 
 /** كل القيود المرحّلة (تلقائية + يدوية معتمدة) مرتبة بالتاريخ */
 function journal() {
@@ -107,7 +108,14 @@ function journal() {
         add("CREDIT", "CN-" + i.no, src?.cancelledAt || i.at, `إشعار دائن — إلغاء ${i.no}`, lines.map((l) => ({ acc: l.acc, dr: l.cr, cr: l.dr })), { link: "/invoices/" + i.id, ...tag });
       }
     }
-    for (const p of S.payments) if (payLive(p)) add("PAYMENT", p.no, p.at, `سند قبض ${p.no} — ${custName(p.customerId)}`, [L(glCash(p.accountId), p.amount), L("1201", -p.amount)], { link: "/payments/" + p.id, pj: p.projectId, cu: p.customerId });
+    for (const p of S.payments) {
+      if (!payLive(p)) continue;
+      // BR-063: ما زاد عن المستحق يدخل «دفعات مقدمة من العملاء» ثم يُنقل للذمم عند خصمه من فاتورة إيجار
+      const tag = { link: "/payments/" + p.id, pj: p.projectId, cu: p.customerId };
+      const adv = p.advanceTotal || 0;
+      add("PAYMENT", p.no, p.at, `سند قبض ${p.no} — ${custName(p.customerId)}`, [L(glCash(p.accountId), p.amount), L("1201", -(p.amount - adv)), ...(adv ? [L("2102", -adv)] : [])], tag);
+      p.allocations.filter((a) => a.adv).forEach((a, k) => add("ADVANCE", `${p.no}-A${k + 1}`, a.at || p.at, `خصم دفعة مقدمة ${p.no} من الفاتورة ${byId(S.invoices, a.invoiceId)?.no || ""}`, [L("2102", a.amount), L("1201", -a.amount)], tag));
+    }
     for (const e of S.expenses) if (e.status === "APPROVED") add("EXPENSE", e.pvNo || e.no, e.postedAt || e.at, `${e.cat}${e.payee ? " — " + e.payee : ""}${e.desc ? " — " + e.desc : ""}`, [L(expAccount(e.cat), e.amount), L(glCash(e.accountId), -e.amount)], { link: "/vouchers", pj: e.projectId });
     for (const d of S.deposits) {
       const r = byId(S.rentals, d.rentalId);
@@ -179,6 +187,7 @@ function ledgerReconcile() {
   chk("ذمم العملاء", glBalance("1201"), S.invoices.reduce((s, i) => s + invRemaining(i), 0));
   chk("ضريبة القيمة المضافة", -glBalance("2201"), S.invoices.filter((i) => i.status !== "CANCELLED").reduce((s, i) => s + i.vat, 0));
   chk("التأمينات", -glBalance("2101"), S.rentals.reduce((s, r) => s + depositHeld(r.id), 0));
+  chk("الدفعات المقدمة", -glBalance("2102"), S.payments.filter(payLive).reduce((s, p) => s + (p.advance || 0), 0));
   chk("المخزون بالتكلفة", glBalance("1301"), S.products.reduce((s, p) => { const b = balAll(p.id); return s + STATES.reduce((q, k) => q + b[k], 0) * p.cost; }, 0));
   const tb = journal().reduce((t, e) => t + e.lines.reduce((s, l) => s + l.dr - l.cr, 0), 0);
   if (tb !== 0) diffs.push("مجموع المدين لا يساوي مجموع الدائن");

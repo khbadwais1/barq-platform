@@ -17,7 +17,7 @@ ctx.window.qrSvg = ctx.qrSvg = () => "<svg/>";
 vm.createContext(ctx);
 vm.runInContext(app, ctx);
 const X = vm.runInContext(
-  "({correctDocQty,get DELIVERIES(){return S.deliveries},transferStock,submitReceipt,confirmReceipt,rejectReceipt,payLive,closeRental,cancelRental,cancelSale,seedState,createSale,recordPayment,createRental,addToRental,suggestReturnSplit,deliverRental,returnRental,billRental,rentalDeposit,depositHeld,createExpense,decideApproval,invRemaining,invPaid,bal,balances,STATES,accountBalance,transactions,customerSummary,lineEvents,DomainError,get S(){return S},openPayModal,openCustomerModal,openExpenseModal,openPaymentPicker,ACTIONS,UI,setMe:(u)=>{ME=u},ledgerReconcile,journal,isBalanced,createJournalEntry,reverseJournalEntry})",
+  "({rentSplit,advanceLeft,correctDocQty,get DELIVERIES(){return S.deliveries},transferStock,submitReceipt,confirmReceipt,rejectReceipt,payLive,closeRental,cancelRental,cancelSale,seedState,createSale,recordPayment,createRental,addToRental,suggestReturnSplit,deliverRental,returnRental,billRental,rentalDeposit,depositHeld,createExpense,decideApproval,invRemaining,invPaid,bal,balances,STATES,accountBalance,transactions,customerSummary,lineEvents,DomainError,get S(){return S},openPayModal,openCustomerModal,openExpenseModal,openPaymentPicker,ACTIONS,UI,setMe:(u)=>{ME=u},ledgerReconcile,journal,isBalanced,createJournalEntry,reverseJournalEntry})",
   ctx,
 );
 X.seedState();
@@ -52,7 +52,7 @@ function invariants(step, label) {
   const kindOf = (id) => (S.warehouses.find((w) => w.id === id) || {}).kind;
   for (const sl of S.sales) if (["MAINT", "SCRAP"].includes(kindOf(sl.wh))) errs.push(`sale ${sl.no} from maint/scrap`);
   for (const r of S.rentals) if (kindOf(r.wh) !== "MAIN") errs.push(`rental ${r.no} not from a main warehouse`);
-  for (const p of S.payments) if (p.amount !== p.allocations.reduce((a, x) => a + x.amount, 0)) errs.push(`payment ${p.no} alloc mismatch`);
+  for (const p of S.payments) if (p.amount !== p.allocations.reduce((a, x) => a + x.amount, 0) + (p.advance || 0) || (p.advance || 0) < 0) errs.push(`payment ${p.no} alloc mismatch`);
   for (const p of S.payments) if (p.status === "PENDING" && !/^RQ-/.test(p.no)) errs.push(`pending ${p.no} has RV number`);
   for (const p of S.payments) if (X.payLive(p) && !/^RV-/.test(p.no)) errs.push(`posted ${p.no} without RV number`);
   for (const r of S.rentals)
@@ -130,6 +130,9 @@ for (let step = 0; step < 1500 && !fails.length; step++) {
     // CR-016: البائع يعبّئ السند (بانتظار المالية) والمالية تؤكد أو ترفض؛ أو المالية تسجّله مباشرة
     if (inv && R() < 0.4) tryOp("receiptReq", () => X.submitReceipt({ customerId: inv.customerId, allocations: [{ invoiceId: inv.id, amount: amt(inv) }], method: m, accountId: acc, ref: m === "CHEQUE" ? "CH" + step : "", repId: pick(S.reps).id, idemKey: "rq" + step }, pick(sellers)));
     else if (inv) tryOp("payment", () => X.recordPayment({ customerId: inv.customerId, allocations: [{ invoiceId: inv.id, amount: amt(inv) }], method: m, accountId: acc, ref: m === "CHEQUE" ? "CH" + step : "", repId: pick(S.reps).id, idemKey: "p" + step }, fin));
+    // BR-063: دفعة إيجارات أكبر من المستحق ← الباقي دفعة مقدمة تُخصم من فواتير الإيجار القادمة
+    const rr = R() < 0.25 && pick(S.rentals.filter((r) => r.lines.some((l) => l.delivered > 0)));
+    if (rr) tryOp("rentAdvance", () => { const sp = X.rentSplit(rr.customerId, rr.projectId, Math.floor(R() * 200000) + 100); return (R() < 0.3 ? X.submitReceipt : X.recordPayment)({ customerId: rr.customerId, projectId: rr.projectId, allocations: sp.allocations, advance: sp.advance, purpose: "RENT", method: "CASH", accountId: "a-cash", idemKey: "adv" + step }, fin); });
     const pend = pick(S.payments.filter((p) => p.status === "PENDING"));
     if (pend && R() < 0.6) tryOp(R() < 0.8 ? "receiptConfirm" : "receiptReject", () => (R() < 0.8 ? X.confirmReceipt(pend.id, fin) : X.rejectReceipt(pend.id, "لم يصل", fin)));
   } else if (op < 0.5 && R() < 0.35) {

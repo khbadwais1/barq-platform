@@ -198,6 +198,8 @@ function allocIndex() {
   });
 }
 const invPaid = (inv) => allocIndex()[inv.id] || 0;
+/** ما سُدّد من الفاتورة بخصم دفعة مقدمة (BR-063) */
+const invAdvancePaid = (inv) => S.payments.filter(payLive).reduce((s, p) => s + p.allocations.filter((a) => a.adv && a.invoiceId === inv.id).reduce((q, a) => q + a.amount, 0), 0);
 const invRemaining = (inv) => (inv.status === "CANCELLED" ? 0 : inv.total - invPaid(inv));
 function invStatus(inv, now = Date.now()) {
   if (inv.status === "CANCELLED") return "CANCELLED";
@@ -494,8 +496,12 @@ function recordPaymentRaw(input, actor) {
   const at = input.at || Date.now();
   assertOpenPeriod(at);
   if (!input.accountId) throw new DomainError("اختر الحساب");
-  if (!input.allocations?.length) throw new DomainError("لا توجد فاتورة للتخصيص");
-  let total = 0;
+  // BR-063: «دفعة من الإيجارات» أكبر من المستحق — الباقي دفعة مقدمة تُخصم من فواتير الإيجار القادمة (موافقة خالد 2026-12-09)
+  const advance = input.purpose === "RENT" ? Math.round(input.advance || 0) : 0;
+  if (!Number.isFinite(advance) || advance < 0) throw new DomainError("مبلغ الدفعة المقدمة غير صالح");
+  if (!input.allocations?.length && !advance) throw new DomainError("لا توجد فاتورة للتخصيص");
+  if (!input.allocations?.length && !input.projectId) throw new DomainError("اختر المشروع للدفعة المقدمة");
+  let total = advance;
   for (const a of input.allocations) {
     const inv = byId(S.invoices, a.invoiceId);
     if (!inv || inv.customerId !== input.customerId) throw new DomainError("الفاتورة لا تخص هذا العميل");
@@ -532,7 +538,9 @@ function recordPaymentRaw(input, actor) {
     repId: rep?.id || null,
     repName: rep?.name || "",
     recordedBy: actor.id,
-    allocations: input.allocations.map((a) => ({ ...a })),
+    allocations: (input.allocations || []).map((a) => ({ ...a })),
+    advance,
+    advanceTotal: advance,
     notes: input.notes || "",
     purpose: input.purpose === "RENT" ? "RENT" : "INV",
     attachment: input.attachment || null,
@@ -541,8 +549,9 @@ function recordPaymentRaw(input, actor) {
   };
   if (input.dryRun) return pay;
   S.payments.push(pay);
-  audit(actor, "PAYMENT_CREATE", "Payment", pay.id, null, { no: pay.no, amount: pay.amount, account: pay.accountId }, at);
+  audit(actor, "PAYMENT_CREATE", "Payment", pay.id, null, { no: pay.no, amount: pay.amount, account: pay.accountId, advance: advance || undefined }, at);
   VER++;
+  if (advance && payLive(pay)) applyAdvances(pay.customerId, pay.projectId, actor, at);
   return pay;
 }
 
@@ -560,6 +569,41 @@ function rentAllocations(customerId, projectId, amount) {
     left -= a;
   }
   return out;
+}
+/** BR-063: «دفعة من الإيجارات» تُوزّع على فواتير الإيجار المفتوحة والباقي دفعة مقدمة */
+function rentSplit(customerId, projectId, amount) {
+  const open = S.invoices.filter((i) => i.customerId === customerId && i.kind === "RENTAL" && i.status !== "CANCELLED" && invRemaining(i) > 0 && (!projectId || i.projectId === projectId)).sort((a, b) => a.due - b.due || a.at - b.at);
+  const avail = open.reduce((s, i) => s + invRemaining(i), 0);
+  const allocations = amount > 0 ? rentAllocations(customerId, projectId, Math.min(amount, avail)) : [];
+  return { allocations, advance: Math.max(0, amount - avail), due: avail };
+}
+/** ما يُقيَّد دائنًا للعميل من السند في كشف الحساب: تخصيصاته (حسب المشروع/الكرت) + الدفعة المقدمة غير المخصومة */
+function payCredit(p, pid, invOk = () => true, advOk = true) {
+  const a = p.allocations.filter((x) => { const inv = byId(S.invoices, x.invoiceId); return inv && (!pid || inv.projectId === pid) && invOk(inv); }).reduce((s, x) => s + x.amount, 0);
+  return a + (advOk && (!pid || p.projectId === pid) ? p.advance || 0 : 0);
+}
+/** الدفعة المقدمة الباقية للعميل (والمشروع إن حُدد) — سندات مرحّلة فقط */
+const advanceLeft = (customerId, projectId) => S.payments.filter((p) => payLive(p) && p.customerId === customerId && (!projectId || p.projectId === projectId) && p.advance > 0).reduce((s, p) => s + p.advance, 0);
+/** خصم الدفعات المقدمة من فواتير الإيجار المفتوحة لنفس العميل والمشروع: الأقدم أولًا. يُسجّل في السند نفسه كتخصيص «من دفعة مقدمة» */
+function applyAdvances(customerId, projectId, actor, at) {
+  at = at || Date.now();
+  const pays = S.payments.filter((p) => payLive(p) && p.customerId === customerId && p.projectId === projectId && p.advance > 0).sort((a, b) => a.at - b.at);
+  if (!pays.length) return [];
+  const invs = S.invoices.filter((i) => i.customerId === customerId && i.projectId === projectId && i.kind === "RENTAL" && i.status !== "CANCELLED").sort((a, b) => a.due - b.due || a.at - b.at);
+  const done = [];
+  for (const inv of invs)
+    for (const p of pays) {
+      const rem = invRemaining(inv);
+      if (rem <= 0) break;
+      const amt = Math.min(rem, p.advance);
+      if (amt <= 0) continue;
+      p.allocations.push({ invoiceId: inv.id, amount: amt, adv: true, at: Math.max(at, p.at) });
+      p.advance -= amt;
+      VER++;
+      done.push({ pay: p.no, invoice: inv.no, amount: amt });
+    }
+  if (done.length) audit(actor, "ADVANCE_APPLY", "Customer", customerId, null, done, at);
+  return done;
 }
 /** سند القبض من المندوب/البائع (CR-016): يُحفظ «بانتظار المالية» ولا يدخل الصندوق أو البنك حتى تؤكد المالية الاستلام */
 function submitReceipt(input, actor) {
@@ -588,6 +632,8 @@ function confirmReceipt(id, actor) {
   p.confirmedBy = actor.id;
   p.confirmedAt = at;
   audit(actor, "RECEIPT_CONFIRM", "Payment", p.id, { status: "PENDING", no: p.reqNo }, { status: "POSTED", no: p.no }, at);
+  VER++;
+  if (p.advance > 0) applyAdvances(p.customerId, p.projectId, actor, at);
   touch();
   return p;
 }
@@ -997,7 +1043,7 @@ function returnRental(rentalId, input, actor) {
 }
 
 /** فوترة الإيجار حتى اليوم: قطعة × يوم الفعلية منذ آخر فوترة */
-function billRental(rentalId, actor, untilDay, at) {
+function billRental(rentalId, actor, untilDay, at, opts = {}) {
   const r = byId(S.rentals, rentalId);
   at = at || Date.now();
   assertOpenPeriod(at);
@@ -1029,6 +1075,8 @@ function billRental(rentalId, actor, untilDay, at) {
     if (ub.parts[i].pd > 0 || l.billedThrough) l.billedThrough = Math.max(l.billedThrough || 0, untilDay);
   });
   audit(actor, "RENTAL_BILL", "Rental", r.id, null, { invoice: inv.no, total: inv.total }, at);
+  VER++;
+  if (!opts.noAdvance) applyAdvances(r.customerId, r.projectId, actor, at);
   touch();
   return inv;
 }
@@ -1249,19 +1297,24 @@ function rebillRentalFrom(r, fromDay, actor, at, reason) {
     const cn = createCreditNote(inv, reason, actor, at);
     inv.cancelNote = `أُلغيت بالإشعار الدائن ${cn.no} — ${reason} (أُعيدت فوترتها)`;
   }
-  const invoice = ub.gross > 0 ? billRental(r.id, actor, until, at) : null;
+  const invoice = ub.gross > 0 ? billRental(r.id, actor, until, at, { noAdvance: true }) : null;
   if (invoice) {
     invoice.notes = `بدل ${affected.map((i) => i.no).join("، ")} — ${reason}`;
     const ids = new Set(affected.map((i) => i.id));
     for (const p of S.payments)
       if (p.allocations.some((a) => ids.has(a.invoiceId))) {
-        const m = {};
+        const m = new Map();
         for (const a of p.allocations) {
-          const k = ids.has(a.invoiceId) ? invoice.id : a.invoiceId;
-          m[k] = (m[k] || 0) + a.amount;
+          const invoiceId = ids.has(a.invoiceId) ? invoice.id : a.invoiceId;
+          const k = invoiceId + (a.adv ? "|adv" : "");
+          const x = m.get(k) || { ...a, invoiceId, amount: 0 };
+          x.amount += a.amount;
+          m.set(k, x);
         }
-        p.allocations = Object.entries(m).map(([invoiceId, amount]) => ({ invoiceId, amount }));
+        p.allocations = [...m.values()];
       }
+    VER++;
+    applyAdvances(r.customerId, r.projectId, actor, at);
   }
   return { cancelled: affected, invoice };
 }

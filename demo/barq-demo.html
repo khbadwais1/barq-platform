@@ -1556,6 +1556,8 @@ function allocIndex() {
   });
 }
 const invPaid = (inv) => allocIndex()[inv.id] || 0;
+/** ما سُدّد من الفاتورة بخصم دفعة مقدمة (BR-063) */
+const invAdvancePaid = (inv) => S.payments.filter(payLive).reduce((s, p) => s + p.allocations.filter((a) => a.adv && a.invoiceId === inv.id).reduce((q, a) => q + a.amount, 0), 0);
 const invRemaining = (inv) => (inv.status === "CANCELLED" ? 0 : inv.total - invPaid(inv));
 function invStatus(inv, now = Date.now()) {
   if (inv.status === "CANCELLED") return "CANCELLED";
@@ -1852,8 +1854,12 @@ function recordPaymentRaw(input, actor) {
   const at = input.at || Date.now();
   assertOpenPeriod(at);
   if (!input.accountId) throw new DomainError("اختر الحساب");
-  if (!input.allocations?.length) throw new DomainError("لا توجد فاتورة للتخصيص");
-  let total = 0;
+  // BR-063: «دفعة من الإيجارات» أكبر من المستحق — الباقي دفعة مقدمة تُخصم من فواتير الإيجار القادمة (موافقة خالد 2026-12-09)
+  const advance = input.purpose === "RENT" ? Math.round(input.advance || 0) : 0;
+  if (!Number.isFinite(advance) || advance < 0) throw new DomainError("مبلغ الدفعة المقدمة غير صالح");
+  if (!input.allocations?.length && !advance) throw new DomainError("لا توجد فاتورة للتخصيص");
+  if (!input.allocations?.length && !input.projectId) throw new DomainError("اختر المشروع للدفعة المقدمة");
+  let total = advance;
   for (const a of input.allocations) {
     const inv = byId(S.invoices, a.invoiceId);
     if (!inv || inv.customerId !== input.customerId) throw new DomainError("الفاتورة لا تخص هذا العميل");
@@ -1890,7 +1896,9 @@ function recordPaymentRaw(input, actor) {
     repId: rep?.id || null,
     repName: rep?.name || "",
     recordedBy: actor.id,
-    allocations: input.allocations.map((a) => ({ ...a })),
+    allocations: (input.allocations || []).map((a) => ({ ...a })),
+    advance,
+    advanceTotal: advance,
     notes: input.notes || "",
     purpose: input.purpose === "RENT" ? "RENT" : "INV",
     attachment: input.attachment || null,
@@ -1899,8 +1907,9 @@ function recordPaymentRaw(input, actor) {
   };
   if (input.dryRun) return pay;
   S.payments.push(pay);
-  audit(actor, "PAYMENT_CREATE", "Payment", pay.id, null, { no: pay.no, amount: pay.amount, account: pay.accountId }, at);
+  audit(actor, "PAYMENT_CREATE", "Payment", pay.id, null, { no: pay.no, amount: pay.amount, account: pay.accountId, advance: advance || undefined }, at);
   VER++;
+  if (advance && payLive(pay)) applyAdvances(pay.customerId, pay.projectId, actor, at);
   return pay;
 }
 
@@ -1918,6 +1927,41 @@ function rentAllocations(customerId, projectId, amount) {
     left -= a;
   }
   return out;
+}
+/** BR-063: «دفعة من الإيجارات» تُوزّع على فواتير الإيجار المفتوحة والباقي دفعة مقدمة */
+function rentSplit(customerId, projectId, amount) {
+  const open = S.invoices.filter((i) => i.customerId === customerId && i.kind === "RENTAL" && i.status !== "CANCELLED" && invRemaining(i) > 0 && (!projectId || i.projectId === projectId)).sort((a, b) => a.due - b.due || a.at - b.at);
+  const avail = open.reduce((s, i) => s + invRemaining(i), 0);
+  const allocations = amount > 0 ? rentAllocations(customerId, projectId, Math.min(amount, avail)) : [];
+  return { allocations, advance: Math.max(0, amount - avail), due: avail };
+}
+/** ما يُقيَّد دائنًا للعميل من السند في كشف الحساب: تخصيصاته (حسب المشروع/الكرت) + الدفعة المقدمة غير المخصومة */
+function payCredit(p, pid, invOk = () => true, advOk = true) {
+  const a = p.allocations.filter((x) => { const inv = byId(S.invoices, x.invoiceId); return inv && (!pid || inv.projectId === pid) && invOk(inv); }).reduce((s, x) => s + x.amount, 0);
+  return a + (advOk && (!pid || p.projectId === pid) ? p.advance || 0 : 0);
+}
+/** الدفعة المقدمة الباقية للعميل (والمشروع إن حُدد) — سندات مرحّلة فقط */
+const advanceLeft = (customerId, projectId) => S.payments.filter((p) => payLive(p) && p.customerId === customerId && (!projectId || p.projectId === projectId) && p.advance > 0).reduce((s, p) => s + p.advance, 0);
+/** خصم الدفعات المقدمة من فواتير الإيجار المفتوحة لنفس العميل والمشروع: الأقدم أولًا. يُسجّل في السند نفسه كتخصيص «من دفعة مقدمة» */
+function applyAdvances(customerId, projectId, actor, at) {
+  at = at || Date.now();
+  const pays = S.payments.filter((p) => payLive(p) && p.customerId === customerId && p.projectId === projectId && p.advance > 0).sort((a, b) => a.at - b.at);
+  if (!pays.length) return [];
+  const invs = S.invoices.filter((i) => i.customerId === customerId && i.projectId === projectId && i.kind === "RENTAL" && i.status !== "CANCELLED").sort((a, b) => a.due - b.due || a.at - b.at);
+  const done = [];
+  for (const inv of invs)
+    for (const p of pays) {
+      const rem = invRemaining(inv);
+      if (rem <= 0) break;
+      const amt = Math.min(rem, p.advance);
+      if (amt <= 0) continue;
+      p.allocations.push({ invoiceId: inv.id, amount: amt, adv: true, at: Math.max(at, p.at) });
+      p.advance -= amt;
+      VER++;
+      done.push({ pay: p.no, invoice: inv.no, amount: amt });
+    }
+  if (done.length) audit(actor, "ADVANCE_APPLY", "Customer", customerId, null, done, at);
+  return done;
 }
 /** سند القبض من المندوب/البائع (CR-016): يُحفظ «بانتظار المالية» ولا يدخل الصندوق أو البنك حتى تؤكد المالية الاستلام */
 function submitReceipt(input, actor) {
@@ -1946,6 +1990,8 @@ function confirmReceipt(id, actor) {
   p.confirmedBy = actor.id;
   p.confirmedAt = at;
   audit(actor, "RECEIPT_CONFIRM", "Payment", p.id, { status: "PENDING", no: p.reqNo }, { status: "POSTED", no: p.no }, at);
+  VER++;
+  if (p.advance > 0) applyAdvances(p.customerId, p.projectId, actor, at);
   touch();
   return p;
 }
@@ -2355,7 +2401,7 @@ function returnRental(rentalId, input, actor) {
 }
 
 /** فوترة الإيجار حتى اليوم: قطعة × يوم الفعلية منذ آخر فوترة */
-function billRental(rentalId, actor, untilDay, at) {
+function billRental(rentalId, actor, untilDay, at, opts = {}) {
   const r = byId(S.rentals, rentalId);
   at = at || Date.now();
   assertOpenPeriod(at);
@@ -2387,6 +2433,8 @@ function billRental(rentalId, actor, untilDay, at) {
     if (ub.parts[i].pd > 0 || l.billedThrough) l.billedThrough = Math.max(l.billedThrough || 0, untilDay);
   });
   audit(actor, "RENTAL_BILL", "Rental", r.id, null, { invoice: inv.no, total: inv.total }, at);
+  VER++;
+  if (!opts.noAdvance) applyAdvances(r.customerId, r.projectId, actor, at);
   touch();
   return inv;
 }
@@ -2607,19 +2655,24 @@ function rebillRentalFrom(r, fromDay, actor, at, reason) {
     const cn = createCreditNote(inv, reason, actor, at);
     inv.cancelNote = `أُلغيت بالإشعار الدائن ${cn.no} — ${reason} (أُعيدت فوترتها)`;
   }
-  const invoice = ub.gross > 0 ? billRental(r.id, actor, until, at) : null;
+  const invoice = ub.gross > 0 ? billRental(r.id, actor, until, at, { noAdvance: true }) : null;
   if (invoice) {
     invoice.notes = `بدل ${affected.map((i) => i.no).join("، ")} — ${reason}`;
     const ids = new Set(affected.map((i) => i.id));
     for (const p of S.payments)
       if (p.allocations.some((a) => ids.has(a.invoiceId))) {
-        const m = {};
+        const m = new Map();
         for (const a of p.allocations) {
-          const k = ids.has(a.invoiceId) ? invoice.id : a.invoiceId;
-          m[k] = (m[k] || 0) + a.amount;
+          const invoiceId = ids.has(a.invoiceId) ? invoice.id : a.invoiceId;
+          const k = invoiceId + (a.adv ? "|adv" : "");
+          const x = m.get(k) || { ...a, invoiceId, amount: 0 };
+          x.amount += a.amount;
+          m.set(k, x);
         }
-        p.allocations = Object.entries(m).map(([invoiceId, amount]) => ({ invoiceId, amount }));
+        p.allocations = [...m.values()];
       }
+    VER++;
+    applyAdvances(r.customerId, r.projectId, actor, at);
   }
   return { cancelled: affected, invoice };
 }
@@ -5948,6 +6001,7 @@ route("/customers/:id", [], ({ id }, query) => {
   }
 
   return `${pageHead(`<button class="star ${isFav(c.id) ? "on" : ""}" data-act="fav" data-c="${c.id}" title="${isFav(c.id) ? "إزالة من المفضلة" : "إضافة إلى المفضلة"}" aria-pressed="${isFav(c.id)}">${ic("star")}</button>${esc(c.name)}${blMark(c.id)}`, `${c.code}${c.fileNo ? " · ملف " + c.fileNo : ""} · ${c.type === "COMPANY" ? "منشأة" : "فرد"} · ${esc(c.city)}`, `${can(u, "sales.create") ? `<a class="btn primary" href="#/sales/new?customer=${c.id}${qs}">${ic("cart")}بيع</a>` : ""}${can(u, "rentals.create") ? `<a class="btn primary" href="#/rentals/new?customer=${c.id}${qs}">${ic("key")}إيجار</a>` : ""}${can(u, "payments.create") && all.balance > 0 ? `<button class="btn" data-act="payCustomer" data-c="${c.id}" data-p="${pid || ""}">${ic("cash")}تحصيل</button>` : ""}${can(u, "promissory") ? `<button class="btn" data-act="addPN" data-c="${c.id}" data-p="${pid || ""}">${ic("doc")}سند لأمر</button>` : ""}${CARD_EDITORS.includes(u.role) ? `<button class="btn" data-act="editCard" data-c="${c.id}">${ic("edit")}تعديل الكرت</button>` : ""}<a class="btn" href="#/print/acct/${c.id}${pid ? "?project=" + pid : ""}">${ic("receipt")}كشف حساب</a><a class="btn" href="#/print/statement/${c.id}${pid ? "?project=" + pid : ""}">${ic("print")}كرت العميل</a>${all.balance > 0 && can(u, "payments.create") ? waButton(c.mobile, msgStatement(c, all.balance), "واتساب الرصيد") : ""}<button class="btn" data-act="pinNote" data-kind="customer" data-id="${c.id}">${ic("pin")}ملاحظة مثبتة</button>`, `<a href="#/customers">العملاء</a> / ${esc(c.name)}`)}
+  ${advanceLeft(c.id, pid) > 0 ? `<div class="alert info" style="margin-bottom:14px">${ic("wallet")}<div><b>دفعة مقدمة للعميل: ${sar(advanceLeft(c.id, pid))}</b> — دفعها زيادة عن المستحق، وتُخصم تلقائيًا من فاتورة الإيجار القادمة${pid ? "" : " لنفس المشروع"}.</div></div>` : ""}
   ${c.pinnedNote ? `<div class="alert warn pinned" style="margin-bottom:14px">${ic("pin")}<div class="grow"><b>${esc(c.pinnedNote.text)}</b><div class="xs">ملاحظة مثبتة — ${esc(userName(c.pinnedNote.by))} · ${fmtDate(c.pinnedNote.at)}</div></div><button class="btn sm ghost" data-act="pinNote" data-kind="customer" data-id="${c.id}">تعديل</button></div>` : ""}${proj && proj.pinnedNote ? `<div class="alert info pinned" style="margin-bottom:14px">${ic("pin")}<div class="grow"><b>مشروع ${esc(proj.name)}: ${esc(proj.pinnedNote.text)}</b><div class="xs">${esc(userName(proj.pinnedNote.by))} · ${fmtDate(proj.pinnedNote.at)}</div></div><button class="btn sm ghost" data-act="pinNote" data-kind="project" data-id="${proj.id}">تعديل</button></div>` : ""}${proj ? `<div class="card card-b proj-head" style="margin-bottom:14px"><div class="row between" style="flex-wrap:wrap;gap:8px"><div><b>كرت المشروع: ${esc(proj.name)}</b> <span class="xs muted num">${proj.code}</span><div class="small muted">${esc(proj.location || "—")}${proj.contact ? ` · مسؤول الموقع ${esc(proj.contact)}${proj.contactMobile ? ` <span class="num">${proj.contactMobile}</span>` : ""}` : ""}${proj.details ? " · " + esc(proj.details) : ""}</div></div><div class="row" style="gap:6px">${CARD_EDITORS.includes(u.role) ? `<button class="btn sm" data-act="editProject" data-p="${proj.id}">${ic("edit")}تعديل المشروع</button>` : ""}<a class="btn sm" href="#/customers/${c.id}">كل المشاريع</a></div></div><div class="xs muted" style="margin-top:6px">الكشف والمعدات والمبالغ أدناه لهذا المشروع وحده.</div></div>` : ""}${bl ? `<div class="alert danger" style="margin-bottom:14px">${ic("ban")}<div><b>في القائمة السوداء (${bl.scope === "CREDIT" ? "الآجل فقط" : "كل العمليات الجديدة"})</b> — ${esc(bl.reason)} · قرار ${esc(userName(bl.by))} في ${fmtDate(bl.at)}. تسوية المستحقات ورد المعدات تبقى ممكنة.</div></div>` : ""}
   <div class="grid cust-top">
     <div class="card card-b col" style="gap:8px">
@@ -5994,9 +6048,9 @@ function statementRows(cid, pid) {
   const inP = (x) => x.customerId === cid && (!pid || x.projectId === pid);
   const rows = [];
   for (const i of S.invoices.filter((i) => inP(i) && i.status !== "CANCELLED")) rows.push({ at: i.at, desc: i.kind === "SALE" ? "فاتورة بيع" : i.kind === "FEES" ? "فاتورة صيانة/تعويض" : "فاتورة إيجار", no: i.no, projectId: i.projectId, debit: i.total, credit: 0, link: "/invoices/" + i.id });
-  for (const p of S.payments.filter((p) => p.customerId === cid)) {
-    const amt = p.allocations.filter((a) => !pid || byId(S.invoices, a.invoiceId).projectId === pid).reduce((a, x) => a + x.amount, 0);
-    if (amt) rows.push({ at: p.at, desc: `سند قبض ${METHOD[p.method]}${p.repName ? " — المندوب " + p.repName : ""}`, no: p.no, projectId: p.projectId, debit: 0, credit: amt, link: "/payments/" + p.id });
+  for (const p of S.payments.filter((p) => p.customerId === cid && payLive(p))) {
+    const amt = payCredit(p, pid);
+    if (amt) rows.push({ at: p.at, desc: `سند قبض ${METHOD[p.method]}${p.repName ? " — المندوب " + p.repName : ""}${p.advanceTotal ? ` (منه ${nf2.format(p.advanceTotal / 100)} دفعة مقدمة)` : ""}`, no: p.no, projectId: p.projectId, debit: 0, credit: amt, link: "/payments/" + p.id });
   }
   for (const d of S.deliveries.filter((d) => inP(d) && d.kind === "RENTAL")) rows.push({ at: d.at, desc: "تسليم معدات (إيجار)", no: d.no, projectId: d.projectId, pieces: d.lines.reduce((a, l) => a + l.count, 0), debit: 0, credit: 0, link: "/print/dn/" + d.id });
   for (const r of S.returns.filter(inP)) rows.push({ at: r.at, desc: "كشف دخول (مرتجع)", no: r.no, projectId: r.projectId, pieces: -r.lines.reduce((a, l) => a + l.qty, 0), debit: 0, credit: 0, link: "/print/rn/" + r.id });
@@ -6306,7 +6360,7 @@ route("/invoices/:id", ["invoices", "invoices.own"], ({ id }) => {
   <div class="grid g3" style="margin-top:14px">
     <div class="card span2"><div class="card-h"><h3>البنود</h3><span class="chip">ضريبة ${i.rate}% محفوظة في المستند</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>البيان</th><th>الكمية</th><th>السعر</th><th>الخصم</th><th>الصافي</th></tr></thead><tbody>${i.items.map((it) => `<tr><td>${esc(it.desc)}</td><td>${int(it.qty)}</td><td>${money(it.price)}</td><td>${money(it.disc)}</td><td>${money(it.net)}</td></tr>`).join("")}</tbody><tfoot><tr><td colspan="3">الإجمالي ${money(i.gross)} − خصم ${money(i.disc)} = وعاء ${money(i.taxable)} + ضريبة ${money(i.vat)}</td><td colspan="2">${sar(i.total)}</td></tr></tfoot></table></div></div>
     <div class="card"><div class="card-h"><h3>المرجع</h3></div><div class="card-b col" style="gap:6px"><div class="row between"><span class="muted">${i.kind === "SALE" ? "البيع" : "عقد الإيجار"}</span><a class="link num" href="${refLink}">${ref?.no}</a></div><div class="row between"><span class="muted">العميل</span><a class="link" href="#/customers/${i.customerId}?project=${i.projectId}">${esc(custName(i.customerId))}</a></div><div class="row between"><span class="muted">البائع</span><b>${esc(userName(i.sellerId))}</b></div>${i.periodFrom ? `<div class="row between"><span class="muted">فترة الإيجار</span><b class="num">${fmtDate(i.periodFrom)} ← ${fmtDate(i.periodTo)}</b></div>` : ""}<div class="row between"><span class="muted">UUID</span><span class="xs num faint">${i.uuid.slice(0, 18)}…</span></div><div class="row between"><span class="muted">نوع الفاتورة</span><b class="small">${FORM_LABEL[i.form] || "—"}</b></div><div class="row between"><span class="muted">الهيئة</span>${zBadge(i.zatca)}</div></div></div>
-    <div class="card span3"><div class="card-h"><h3>الدفعات المخصصة لهذه الفاتورة</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>السند</th><th>التاريخ</th><th>المبلغ المخصص</th><th>الطريقة</th><th>الحساب</th><th>المندوب</th><th>سجّله</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-go="/payments/${p.id}"><td class="num link">${p.no}</td><td class="num">${fmtDT(p.at)}</td><td>${sar(p.allocations.find((a) => a.invoiceId === i.id).amount)}</td><td>${METHOD[p.method]}</td><td>${esc(accName(p.accountId))}</td><td>${esc(p.repName || "—")}</td><td>${esc(userName(p.recordedBy))}</td></tr>`).join("") || `<tr><td colspan="7">${emptyBox("لا دفعات بعد", "cash")}</td></tr>`}</tbody></table></div></div>
+    <div class="card span3"><div class="card-h"><h3>الدفعات المخصصة لهذه الفاتورة</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>السند</th><th>التاريخ</th><th>المبلغ المخصص</th><th>الطريقة</th><th>الحساب</th><th>المندوب</th><th>سجّله</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-go="/payments/${p.id}"><td class="num link">${p.no}</td><td class="num">${fmtDT(p.at)}</td><td>${sar(p.allocations.filter((a) => a.invoiceId === i.id).reduce((q, a) => q + a.amount, 0))}${p.allocations.some((a) => a.adv && a.invoiceId === i.id) ? ` <span class="badge b-blue">من دفعة مقدمة</span>` : ""}</td><td>${METHOD[p.method]}</td><td>${esc(accName(p.accountId))}</td><td>${esc(p.repName || "—")}</td><td>${esc(userName(p.recordedBy))}</td></tr>`).join("") || `<tr><td colspan="7">${emptyBox("لا دفعات بعد", "cash")}</td></tr>`}</tbody></table></div></div>
   </div>`;
 });
 
@@ -6336,10 +6390,12 @@ function openPaymentPicker() {
   openPayModal(null);
 }
 const payOpen = (f) => (f.customerId ? S.invoices.filter((i) => i.customerId === f.customerId && i.status !== "CANCELLED" && invRemaining(i) > 0 && (!f.projectId || i.projectId === f.projectId) && (f.purpose !== "RENT" || i.kind === "RENTAL")).sort((a, b) => a.due - b.due) : []);
+/** مشروع الدفعة المقدمة: المختار، أو مشروع العميل الوحيد (BR-063) */
+const payAdvProject = (f) => f.projectId || ((ps) => (ps.length === 1 ? ps[0].id : ""))(S.projects.filter((p) => p.customerId === f.customerId));
 function payAllocs(f) {
   if (f.purpose === "RENT") {
     try {
-      return f.amount > 0 ? rentAllocations(f.customerId, f.projectId, f.amount) : [];
+      return f.amount > 0 ? rentSplit(f.customerId, f.projectId, f.amount).allocations : [];
     } catch (e) {
       return [];
     }
@@ -6373,14 +6429,14 @@ function payForm(mode) {
   const mismatch = f.purpose === "INV" && f.amount !== allocTotal;
   const c = f.customerId ? byId(S.customers, f.customerId) : null;
   const custCell = L && c ? `<span class="input ro grow"><b>${esc(c.name)}</b>${blMark(c.id)} <span class="xs muted">${c.code} · <span class="num">${c.mobile}</span></span></span>` : custCompact(f, "pf");
-  const roAlloc = (list) => `<div class="rv-sub"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الفاتورة</th><th>المشروع</th><th>المسدد بهذا السند</th><th>المتبقي الآن</th></tr></thead><tbody>${list.map((a) => { const i = byId(S.invoices, a.invoiceId); return `<tr class="click" data-go="/invoices/${i.id}"><td class="num link">${i.no}</td><td class="small">${esc(projName(i.projectId))}</td><td>${sar(a.amount)}</td><td>${sar(invRemaining(i))}</td></tr>`; }).join("")}</tbody></table></div></div>`;
+  const roAlloc = (list) => `<div class="rv-sub"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الفاتورة</th><th>المشروع</th><th>المسدد بهذا السند</th><th>المتبقي الآن</th></tr></thead><tbody>${list.map((a) => { const i = byId(S.invoices, a.invoiceId); return `<tr class="click" data-go="/invoices/${i.id}"><td class="num link">${i.no}</td><td class="small">${esc(projName(i.projectId))}</td><td>${sar(a.amount)}${a.adv ? ` <span class="badge b-blue">خُصم من الدفعة المقدمة ${fmtDate(a.at)}</span>` : ""}</td><td>${sar(invRemaining(i))}</td></tr>`; }).join("")}${edit?.advanceTotal ? `<tr><td colspan="2"><b>دفعة مقدمة</b> <span class="xs muted">— تُخصم تلقائيًا من فواتير الإيجار القادمة</span></td><td>${sar(edit.advanceTotal)}</td><td>الباقي منها <b>${sar(edit.advance || 0)}</b></td></tr>` : ""}</tbody></table></div></div>`;
   const allocBlock = !f.customerId
     ? ""
     : posted || view
       ? roAlloc(edit ? edit.allocations : allocs)
       : f.purpose === "RENT"
         ? `<div class="rv-sub"><div class="row wrap" style="gap:18px"><span class="small">مستحق فواتير الإيجار: <b>${sar(rentAvail)}</b></span>${unbilled ? `<span class="small muted">+ إيجار جارٍ لم يُفوتر بعد: ${sar(unbilled)}</span>` : ""}</div>
-            ${f.amount > rentAvail ? `<div class="alert warn" style="margin-top:8px">${ic("alert")}<div>المبلغ أكبر من مستحق فواتير الإيجار. اطلب من المالية إصدار فاتورة الإيجار الجاري أولًا، أو خفّض المبلغ.</div></div>` : ""}
+            ${f.amount > rentAvail ? (payAdvProject(f) ? `<div class="alert info" style="margin-top:8px">${ic("info")}<div>${rentAvail ? `يُسدَّد مستحق فواتير الإيجار ${sar(rentAvail)}، و` : ""}<b>الباقي ${sar(f.amount - rentAvail)} يُسجَّل دفعة مقدمة</b> لمشروع ${esc(projName(payAdvProject(f)))} ويُخصم تلقائيًا من فاتورة الإيجار القادمة.</div></div>` : `<div class="alert warn" style="margin-top:8px">${ic("alert")}<div>المبلغ أكبر من مستحق فواتير الإيجار — اختر المشروع حتى يُسجَّل الباقي دفعة مقدمة له.</div></div>`) : ""}
             ${allocs.length ? `<div class="xs muted" style="margin-top:8px">يُوزّع تلقائيًا على الأقدم أولًا: ${allocs.map((a) => `<span class="num">${byId(S.invoices, a.invoiceId).no}</span> (${money(a.amount)})`).join("، ")}</div>` : ""}</div>`
         : `<div class="rv-sub">${open.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>الفاتورة</th><th>النوع</th><th>المشروع</th><th>الاستحقاق</th><th>المتبقي</th><th>المسدد بهذا السند</th></tr></thead><tbody>${open
             .map((i) => `<tr><td class="num">${i.no} ${invStatus(i) === "OVERDUE" ? badge("OVERDUE") : ""}</td><td class="small">${{ SALE: "بيع", RENTAL: "إيجار", FEES: "رسوم" }[i.kind]}</td><td class="small">${esc(projName(i.projectId))}</td><td class="num">${fmtDate(i.due)}</td><td>${money(invRemaining(i))}</td><td><div class="row" style="gap:6px"><input class="input" style="width:120px;height:32px" id="pfa-${i.id}" value="${f.alloc[i.id] ? (f.alloc[i.id] / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="pfAlloc" data-i="${i.id}"><button class="btn sm ghost" data-act="pfFull" data-i="${i.id}" title="كامل المتبقي">كامل</button></div></td></tr>`)
@@ -6502,12 +6558,15 @@ Object.assign(ACTIONS, {
         }
         if (!f.customerId) throw new DomainError("اختر العميل");
         if (!(f.amount > 0)) throw new DomainError("اكتب المبلغ");
-        const allocations = f.purpose === "RENT" ? rentAllocations(f.customerId, f.projectId, f.amount) : payAllocs(f);
-        if (!allocations.length) throw new DomainError("حدد الفاتورة المراد سدادها أو اختر «دفعة من الإيجارات»");
-        const sum = allocations.reduce((a, x) => a + x.amount, 0);
+        const rs = f.purpose === "RENT" ? rentSplit(f.customerId, f.projectId, f.amount) : null;
+        const allocations = rs ? rs.allocations : payAllocs(f);
+        const advance = rs ? rs.advance : 0;
+        if (!allocations.length && !advance) throw new DomainError("حدد الفاتورة المراد سدادها أو اختر «دفعة من الإيجارات»");
+        if (advance && !payAdvProject(f)) throw new DomainError("اختر المشروع حتى يُسجَّل الباقي دفعة مقدمة له");
+        const sum = allocations.reduce((a, x) => a + x.amount, 0) + advance;
         if (sum !== f.amount) throw new DomainError(`المبلغ ${(f.amount / 100).toFixed(2)} لا يساوي مجموع التخصيص ${(sum / 100).toFixed(2)}`);
         const today = isoDay(Date.now()) === f.date;
-        const input = { customerId: f.customerId, projectId: f.projectId, allocations, method: f.method, accountId: f.accountId, ref: f.ref.trim(), repId: f.repId, notes: f.notes, purpose: f.purpose, attachment: f.attachment, at: today ? Date.now() : parseDay(f.date) + 12 * 3600000, idemKey: f.key };
+        const input = { customerId: f.customerId, projectId: advance ? payAdvProject(f) : f.projectId, allocations, advance, method: f.method, accountId: f.accountId, ref: f.ref.trim(), repId: f.repId, notes: f.notes, purpose: f.purpose, attachment: f.attachment, at: today ? Date.now() : parseDay(f.date) + 12 * 3600000, idemKey: f.key };
         UI.pfEdited = !!f.editId;
         const p = f.editId ? updateReceipt(f.editId, input, ME) : submitReceipt(input, ME);
         UI.payf = null;
@@ -7513,7 +7572,7 @@ route("/print/invoice/:id", ["invoices", "invoices.own"], ({ id }) => {
       ${i.periodFrom ? `<div>فترة التوريد (الإيجار): <b class="num">${fmtDate(i.periodFrom)} ← ${fmtDate(i.periodTo)}</b></div>` : ""}<div>البائع: <b>${esc(userName(i.sellerId))}</b></div>
     </div><div style="width:130px;text-align:center">${qr}<div class="xs" style="color:#64748b">${i.zatca?.status === "CLEARED" ? "معتمدة من الهيئة" : i.zatca?.status === "REPORTED" ? "مُبلّغ عنها للهيئة" : i.zatca?.status === "PRE" || i.zatca?.status === "READY" || !i.zatca ? "رمز ZATCA" : "بانتظار الإبلاغ"}</div></div></div>
     <table class="ps-table"><thead><tr><th>#</th><th style="width:45%">البيان</th><th>الكمية</th><th>سعر الوحدة</th><th>الخصم</th><th>الصافي</th></tr></thead><tbody>${i.items.map((it, k) => `<tr><td>${k + 1}</td><td style="text-align:right">${esc(it.desc)}</td><td class="num">${nf0.format(it.qty)}</td><td class="num">${nf2.format(it.price / 100)}</td><td class="num">${nf2.format(it.disc / 100)}</td><td class="num">${nf2.format(it.net / 100)}</td></tr>`).join("")}</tbody></table>
-    <div class="row" style="justify-content:flex-end;margin-top:10px"><table class="ps-table" style="width:340px"><tr><td>الإجمالي قبل الخصم</td><td class="num">${nf2.format(i.gross / 100)}</td></tr><tr><td>الخصم</td><td class="num">${nf2.format(i.disc / 100)}</td></tr><tr><td>الإجمالي الخاضع للضريبة</td><td class="num">${nf2.format(i.taxable / 100)}</td></tr><tr><td>ضريبة القيمة المضافة ${i.rate}%</td><td class="num">${nf2.format(i.vat / 100)}</td></tr><tr><th>الإجمالي المستحق</th><th class="num">${nf2.format(i.total / 100)} ر.س</th></tr><tr><td>المدفوع</td><td class="num">${nf2.format(invPaid(i) / 100)}</td></tr><tr><td>المتبقي</td><td class="num">${nf2.format(invRemaining(i) / 100)}</td></tr></table></div>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><table class="ps-table" style="width:340px"><tr><td>الإجمالي قبل الخصم</td><td class="num">${nf2.format(i.gross / 100)}</td></tr><tr><td>الخصم</td><td class="num">${nf2.format(i.disc / 100)}</td></tr><tr><td>الإجمالي الخاضع للضريبة</td><td class="num">${nf2.format(i.taxable / 100)}</td></tr><tr><td>ضريبة القيمة المضافة ${i.rate}%</td><td class="num">${nf2.format(i.vat / 100)}</td></tr><tr><th>الإجمالي المستحق</th><th class="num">${nf2.format(i.total / 100)} ر.س</th></tr><tr><td>المدفوع</td><td class="num">${nf2.format(invPaid(i) / 100)}</td></tr>${invAdvancePaid(i) ? `<tr><td style="font-size:12px">منه خُصم من دفعة مقدمة</td><td class="num">${nf2.format(invAdvancePaid(i) / 100)}</td></tr>` : ""}<tr><td>المتبقي</td><td class="num">${nf2.format(invRemaining(i) / 100)}</td></tr></table></div>
     <div class="small" style="margin-top:8px;color:#0f172a">${tafqeet(i.total)}</div>
     ${invStatus(i) === "PAID" ? '<div class="ps-stamp">مدفوعة</div>' : ""}${tplStamp(i.at)}${sheetFoot()}</div>`,
     "#/invoices/" + id,
@@ -7569,7 +7628,7 @@ route("/print/rv/:id", ["payments", "payments.own", "payments.request"], ({ id }
     <div class="ps-box">
       <div class="ps-line"><span>استلمنا من المكرم /</span><b>${esc(custName(p.customerId))}</b></div>
       <div class="ps-line"><span>مبلغًا وقدره</span><b>${tafqeet(p.amount)}</b></div>
-      <div class="ps-line"><span>وذلك مقابل</span><b>${p.purpose === "RENT" ? "دفعة من الإيجارات — " : "سداد "}${p.allocations.map((a) => "الفاتورة " + byId(S.invoices, a.invoiceId).no).join(" و")} — مشروع ${esc(projName(p.projectId))}${p.notes ? " — " + esc(p.notes) : ""}</b></div>
+      <div class="ps-line"><span>وذلك مقابل</span><b>${p.purpose === "RENT" ? "دفعة من الإيجارات — " : "سداد "}${p.allocations.filter((a) => !a.adv).map((a) => "الفاتورة " + byId(S.invoices, a.invoiceId).no).join(" و")}${p.advanceTotal ? `${p.allocations.some((a) => !a.adv) ? " و" : ""}دفعة مقدمة ${nf2.format(p.advanceTotal / 100)} ريال تُخصم من فواتير الإيجار القادمة` : ""} — مشروع ${esc(projName(p.projectId))}${p.notes ? " — " + esc(p.notes) : ""}</b></div>
       <div class="ps-line"><span>نقدًا / شيك رقم</span><b>${p.method === "CHEQUE" ? "شيك رقم " + esc(p.ref) : METHOD[p.method]}${p.method !== "CASH" && p.ref && p.method !== "CHEQUE" ? " — مرجع " + esc(p.ref) : ""}</b></div>
       <div class="ps-line"><span>على بنك / الحساب</span><b>${esc(bank.name)}</b></div>
       <div class="ps-line" style="background:#eef2ff;border-radius:6px;padding:7px 8px"><span>اسم المندوب</span><b style="font-size:17px">${esc(p.repName || "—")}</b></div>
@@ -7675,7 +7734,8 @@ function paperCardRows(cid, pid, card) {
   for (const i of S.invoices.filter((i) => inP(i) && i.status !== "CANCELLED" && cardOfInvoice(i) === card))
     rows.push({ at: i.at, desc: i.kind === "SALE" ? "فاتورة بيع" : i.kind === "FEES" ? "فاتورة صيانة/تعويض" : i.periodFrom ? `إيجار ${fmtDate(i.periodFrom)} — ${fmtDate(i.periodTo - DAY)}` : "فاتورة إيجار", no: i.no, debit: i.total, credit: 0 });
   for (const p of S.payments.filter((p) => p.customerId === cid && payLive(p))) {
-    const amt = p.allocations.filter((a) => { const inv = byId(S.invoices, a.invoiceId); return (!pid || inv.projectId === pid) && cardOfInvoice(inv) === card; }).reduce((s, a) => s + a.amount, 0);
+    // الدفعة المقدمة غير المخصومة تظهر في كرت الإيجار الافتراضي للعميل (BR-063)
+    const amt = payCredit(p, pid, (inv) => cardOfInvoice(inv) === card, card === defaultCard(cid));
     if (amt) rows.push({ at: p.at, desc: `سند قبض — ${METHOD[p.method]}`, no: p.no, debit: 0, credit: amt });
   }
   rows.sort((a, b) => a.at - b.at);
@@ -8112,8 +8172,8 @@ route("/print/acct/:id", [], ({ id }, query) => {
   for (const i of S.invoices.filter((i) => inP(i) && i.status !== "CANCELLED"))
     ent.push({ at: i.at, desc: i.kind === "RENTAL" ? (i.periodFrom ? `إيجارات الفترة من ${fmtDate(i.periodFrom)} إلى ${fmtDate(i.periodTo - DAY)}` : "إيجار — قيمة العقد") : i.kind === "SALE" ? "مبيعات" : i.items[0].desc.split(" — ")[0], no: i.no, debit: i.total, credit: 0 });
   for (const p of S.payments.filter((p) => p.customerId === id && payLive(p))) {
-    const amt = p.allocations.filter((a) => !pid || byId(S.invoices, a.invoiceId).projectId === pid).reduce((s, a) => s + a.amount, 0);
-    if (amt) ent.push({ at: p.at, desc: `دفعة — ${METHOD[p.method]}${p.repName ? " (المندوب " + p.repName + ")" : ""}`, no: p.no, debit: 0, credit: amt });
+    const amt = payCredit(p, pid);
+    if (amt) ent.push({ at: p.at, desc: `دفعة — ${METHOD[p.method]}${p.repName ? " (المندوب " + p.repName + ")" : ""}${p.advanceTotal ? " — منها دفعة مقدمة" : ""}`, no: p.no, debit: 0, credit: amt });
   }
   ent.sort((a, b) => a.at - b.at);
   const opening = ent.filter((e) => e.at < fromT).reduce((s, e) => s + e.debit - e.credit, 0);
@@ -8914,7 +8974,7 @@ const COA_GROUPS = {
 };
 const COA_SUB = { 1101: "الصناديق", 1102: "البنوك" };
 /* حسابات رقابية: لا تتحرك إلا من العمليات نفسها، والقيد اليدوي عليها ممنوع حتى تبقى مطابقة للدفاتر */
-const CONTROL_CODES = new Set(["1201", "1301", "2101", "2201"]);
+const CONTROL_CODES = new Set(["1201", "1301", "2101", "2102", "2201"]);
 const isControl = (code) => CONTROL_CODES.has(code) || code.startsWith("1101-") || code.startsWith("1102-");
 
 const COA_FIXED = [
@@ -8922,6 +8982,7 @@ const COA_FIXED = [
   ["1301", "المخزون والمعدات", "ASSET"],
   ["1401", "الأصول الثابتة", "ASSET"],
   ["2101", "تأمينات العملاء المستردة", "LIABILITY"],
+  ["2102", "دفعات مقدمة من العملاء", "LIABILITY"],
   ["2201", "ضريبة القيمة المضافة المستحقة", "LIABILITY"],
   ["3101", "رأس المال والأرصدة الافتتاحية", "EQUITY"],
   ["3201", "جاري المالك (المسحوبات)", "EQUITY"],
@@ -8976,7 +9037,7 @@ const accLabel = (code) => `${code} ${accByCode(code)?.name || "؟"}`;
 /* سطر قيد: المبلغ الموجب مدين والسالب دائن */
 const L = (acc, amount) => (amount >= 0 ? { acc, dr: amount, cr: 0 } : { acc, dr: 0, cr: -amount });
 const REV_ACC = { SALE: "4101", RENTAL: "4201", FEES: "4301" };
-const SRC_LABEL = { OPENING: "رصيد افتتاحي", INVOICE: "فاتورة", CREDIT: "إشعار دائن", PAYMENT: "سند قبض", EXPENSE: "سند صرف", DEPOSIT: "تأمين", COGS: "تكلفة مبيعات", STOCK: "تسوية مخزون", MANUAL: "قيد يدوي", REVERSAL: "قيد عكسي" };
+const SRC_LABEL = { OPENING: "رصيد افتتاحي", INVOICE: "فاتورة", CREDIT: "إشعار دائن", PAYMENT: "سند قبض", ADVANCE: "خصم دفعة مقدمة", EXPENSE: "سند صرف", DEPOSIT: "تأمين", COGS: "تكلفة مبيعات", STOCK: "تسوية مخزون", MANUAL: "قيد يدوي", REVERSAL: "قيد عكسي" };
 
 /** كل القيود المرحّلة (تلقائية + يدوية معتمدة) مرتبة بالتاريخ */
 function journal() {
@@ -9004,7 +9065,14 @@ function journal() {
         add("CREDIT", "CN-" + i.no, src?.cancelledAt || i.at, `إشعار دائن — إلغاء ${i.no}`, lines.map((l) => ({ acc: l.acc, dr: l.cr, cr: l.dr })), { link: "/invoices/" + i.id, ...tag });
       }
     }
-    for (const p of S.payments) if (payLive(p)) add("PAYMENT", p.no, p.at, `سند قبض ${p.no} — ${custName(p.customerId)}`, [L(glCash(p.accountId), p.amount), L("1201", -p.amount)], { link: "/payments/" + p.id, pj: p.projectId, cu: p.customerId });
+    for (const p of S.payments) {
+      if (!payLive(p)) continue;
+      // BR-063: ما زاد عن المستحق يدخل «دفعات مقدمة من العملاء» ثم يُنقل للذمم عند خصمه من فاتورة إيجار
+      const tag = { link: "/payments/" + p.id, pj: p.projectId, cu: p.customerId };
+      const adv = p.advanceTotal || 0;
+      add("PAYMENT", p.no, p.at, `سند قبض ${p.no} — ${custName(p.customerId)}`, [L(glCash(p.accountId), p.amount), L("1201", -(p.amount - adv)), ...(adv ? [L("2102", -adv)] : [])], tag);
+      p.allocations.filter((a) => a.adv).forEach((a, k) => add("ADVANCE", `${p.no}-A${k + 1}`, a.at || p.at, `خصم دفعة مقدمة ${p.no} من الفاتورة ${byId(S.invoices, a.invoiceId)?.no || ""}`, [L("2102", a.amount), L("1201", -a.amount)], tag));
+    }
     for (const e of S.expenses) if (e.status === "APPROVED") add("EXPENSE", e.pvNo || e.no, e.postedAt || e.at, `${e.cat}${e.payee ? " — " + e.payee : ""}${e.desc ? " — " + e.desc : ""}`, [L(expAccount(e.cat), e.amount), L(glCash(e.accountId), -e.amount)], { link: "/vouchers", pj: e.projectId });
     for (const d of S.deposits) {
       const r = byId(S.rentals, d.rentalId);
@@ -9076,6 +9144,7 @@ function ledgerReconcile() {
   chk("ذمم العملاء", glBalance("1201"), S.invoices.reduce((s, i) => s + invRemaining(i), 0));
   chk("ضريبة القيمة المضافة", -glBalance("2201"), S.invoices.filter((i) => i.status !== "CANCELLED").reduce((s, i) => s + i.vat, 0));
   chk("التأمينات", -glBalance("2101"), S.rentals.reduce((s, r) => s + depositHeld(r.id), 0));
+  chk("الدفعات المقدمة", -glBalance("2102"), S.payments.filter(payLive).reduce((s, p) => s + (p.advance || 0), 0));
   chk("المخزون بالتكلفة", glBalance("1301"), S.products.reduce((s, p) => { const b = balAll(p.id); return s + STATES.reduce((q, k) => q + b[k], 0) * p.cost; }, 0));
   const tb = journal().reduce((t, e) => t + e.lines.reduce((s, l) => s + l.dr - l.cr, 0), 0);
   if (tb !== 0) diffs.push("مجموع المدين لا يساوي مجموع الدائن");
@@ -10781,6 +10850,35 @@ function runAcceptance() {
       check(G27, "التصحيح يُسجّل في التدقيق", S.audit.some((x) => x.action === "RN_QTY_CORRECT" && x.entityId === rnq.id) && S.audit.some((x) => x.action === "DN_QTY_CORRECT"));
     }
 
+    /* 28. الدفعة المقدمة: ما زاد عن مستحق الإيجار يُخصم من الفاتورة القادمة (موافقة خالد 2026-12-09) */
+    // قواعد الأعمال: BR-063
+    const G28 = "28. دفعة الإيجار الزائدة تصير دفعة مقدمة";
+    {
+      const ap = S.products.find((p) => p.len && !isTimber(p.id) && bal(p.id, "w1").AVAILABLE >= 5);
+      const t0 = dayStart(dayNo(Date.now()) - 20) + 9 * 3600000;
+      const rc = createRental({ customerId: cust.id, projectId: pB.id, wh: "w1", mode: "OPEN", basis: "DAILY", periods: 1, lines: [{ pid: ap.id, qty: 5, rate: 1000 }], at: t0, start: t0, idemKey: "acc-adv-r" }, owner);
+      const R = rc.rental || rc;
+      deliverRental(R.id, { lines: [{ idx: 0, qty: 5 }], at: t0, idemKey: "acc-adv-d" }, yard);
+      const inv1 = billRental(R.id, fin, dayNo(t0) + 5, t0 + 5 * DAY);
+      const dueAll = S.invoices.filter((i) => i.customerId === cust.id && i.projectId === pB.id && i.kind === "RENTAL" && i.status !== "CANCELLED").reduce((s, i) => s + invRemaining(i), 0);
+      const extra = 20000;
+      const sp = rentSplit(cust.id, pB.id, dueAll + extra);
+      check(G28, "المبلغ أكبر من المستحق: يُسدَّد المستحق كله والباقي دفعة مقدمة (لا يُرفض)", sp.advance === extra && sp.allocations.reduce((a, x) => a + x.amount, 0) === dueAll, `${(dueAll / 100).toFixed(2)} + ${(extra / 100).toFixed(2)}`);
+      const cash0 = accountBalance("a-cash");
+      const pay = recordPayment({ customerId: cust.id, projectId: pB.id, allocations: sp.allocations, advance: sp.advance, purpose: "RENT", method: "CASH", accountId: "a-cash", at: t0 + 6 * DAY, idemKey: "acc-adv-p" }, fin);
+      check(G28, "الصندوق يزيد بكامل المبلغ، والفاتورة مسددة، والباقي دفعة مقدمة للعميل", accountBalance("a-cash") === cash0 + dueAll + extra && invRemaining(inv1) === 0 && advanceLeft(cust.id, pB.id) >= extra);
+      check(G28, "القيود متوازنة: الزيادة في «دفعات مقدمة من العملاء» لا في الذمم", ledgerReconcile().length === 0, ledgerReconcile().join(" · "));
+      const inv2 = billRental(R.id, fin, dayNo(t0) + 8, t0 + 8 * DAY);
+      check(G28, "فاتورة الإيجار القادمة تُخصم من الدفعة المقدمة تلقائيًا", invAdvancePaid(inv2) === Math.min(inv2.total, extra) && pay.advance === extra - invAdvancePaid(inv2), `فاتورة ${(inv2.total / 100).toFixed(2)} · الباقي ${(pay.advance / 100).toFixed(2)}`);
+      check(G28, "بعد الخصم: القيود مطابقة، والسند = تخصيصاته + الباقي من الدفعة المقدمة", ledgerReconcile().length === 0 && pay.amount === pay.allocations.reduce((a, x) => a + x.amount, 0) + pay.advance);
+      const st = statementRows(cust.id, pB.id);
+      const stBal = st.length ? st[0].balance : 0; // الكشف مرتب الأحدث أولًا
+      const book = S.invoices.filter((i) => i.customerId === cust.id && i.projectId === pB.id && i.status !== "CANCELLED").reduce((s, i) => s + invRemaining(i), 0) - advanceLeft(cust.id, pB.id);
+      check(G28, "كشف الحساب: الرصيد = الذمم − الدفعة المقدمة (تظهر دائنًا للعميل)", stBal === book, `${(stBal / 100).toFixed(2)} = ${(book / 100).toFixed(2)}`);
+      check(G28, "سداد فاتورة محددة بأكثر من المتبقي ما زال مرفوضًا (الدفعة المقدمة لدفعة الإيجارات فقط)", !!expectErr(() => recordPayment({ customerId: cust.id, allocations: [{ invoiceId: inv2.id, amount: inv2.total + 100 }], method: "CASH", accountId: "a-cash", idemKey: "acc-adv-x" }, fin)));
+      check(G28, "الخصم من الدفعة المقدمة مسجّل في التدقيق", S.audit.some((a) => a.action === "ADVANCE_APPLY" && a.entityId === cust.id));
+    }
+
     /* 14. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
     const G14 = "14. النسخ الاحتياطي والاستعادة";
@@ -10818,7 +10916,7 @@ function runAcceptance() {
       if (accountBalance(a.id) !== a.opening + t.filter((x) => x.dir === "IN").reduce((s, x) => s + x.amount, 0) - t.filter((x) => x.dir === "OUT").reduce((s, x) => s + x.amount, 0)) okAcc = false;
     }
     check(G10, "رصيد كل حساب = الافتتاحي + المدين − الدائن", okAcc);
-    let okPay = S.payments.every((p) => p.amount === p.allocations.reduce((a, x) => a + x.amount, 0));
+    let okPay = S.payments.every((p) => p.amount === p.allocations.reduce((a, x) => a + x.amount, 0) + (p.advance || 0));
     check(G10, "مجموع تخصيصات كل سند = مبلغه", okPay);
     let okRent = S.rentals.every((r) => r.lines.every((l, i) => l.delivered - l.returned === lineEvents(r.id, i).reduce((a, e) => a + e.delta, 0)));
     check(G10, "عهدة كل بند = المسلّم − المرتجع من دفتر الحركات", okRent);

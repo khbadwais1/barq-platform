@@ -600,6 +600,35 @@ function runAcceptance() {
       check(G27, "التصحيح يُسجّل في التدقيق", S.audit.some((x) => x.action === "RN_QTY_CORRECT" && x.entityId === rnq.id) && S.audit.some((x) => x.action === "DN_QTY_CORRECT"));
     }
 
+    /* 28. الدفعة المقدمة: ما زاد عن مستحق الإيجار يُخصم من الفاتورة القادمة (موافقة خالد 2026-12-09) */
+    // قواعد الأعمال: BR-063
+    const G28 = "28. دفعة الإيجار الزائدة تصير دفعة مقدمة";
+    {
+      const ap = S.products.find((p) => p.len && !isTimber(p.id) && bal(p.id, "w1").AVAILABLE >= 5);
+      const t0 = dayStart(dayNo(Date.now()) - 20) + 9 * 3600000;
+      const rc = createRental({ customerId: cust.id, projectId: pB.id, wh: "w1", mode: "OPEN", basis: "DAILY", periods: 1, lines: [{ pid: ap.id, qty: 5, rate: 1000 }], at: t0, start: t0, idemKey: "acc-adv-r" }, owner);
+      const R = rc.rental || rc;
+      deliverRental(R.id, { lines: [{ idx: 0, qty: 5 }], at: t0, idemKey: "acc-adv-d" }, yard);
+      const inv1 = billRental(R.id, fin, dayNo(t0) + 5, t0 + 5 * DAY);
+      const dueAll = S.invoices.filter((i) => i.customerId === cust.id && i.projectId === pB.id && i.kind === "RENTAL" && i.status !== "CANCELLED").reduce((s, i) => s + invRemaining(i), 0);
+      const extra = 20000;
+      const sp = rentSplit(cust.id, pB.id, dueAll + extra);
+      check(G28, "المبلغ أكبر من المستحق: يُسدَّد المستحق كله والباقي دفعة مقدمة (لا يُرفض)", sp.advance === extra && sp.allocations.reduce((a, x) => a + x.amount, 0) === dueAll, `${(dueAll / 100).toFixed(2)} + ${(extra / 100).toFixed(2)}`);
+      const cash0 = accountBalance("a-cash");
+      const pay = recordPayment({ customerId: cust.id, projectId: pB.id, allocations: sp.allocations, advance: sp.advance, purpose: "RENT", method: "CASH", accountId: "a-cash", at: t0 + 6 * DAY, idemKey: "acc-adv-p" }, fin);
+      check(G28, "الصندوق يزيد بكامل المبلغ، والفاتورة مسددة، والباقي دفعة مقدمة للعميل", accountBalance("a-cash") === cash0 + dueAll + extra && invRemaining(inv1) === 0 && advanceLeft(cust.id, pB.id) >= extra);
+      check(G28, "القيود متوازنة: الزيادة في «دفعات مقدمة من العملاء» لا في الذمم", ledgerReconcile().length === 0, ledgerReconcile().join(" · "));
+      const inv2 = billRental(R.id, fin, dayNo(t0) + 8, t0 + 8 * DAY);
+      check(G28, "فاتورة الإيجار القادمة تُخصم من الدفعة المقدمة تلقائيًا", invAdvancePaid(inv2) === Math.min(inv2.total, extra) && pay.advance === extra - invAdvancePaid(inv2), `فاتورة ${(inv2.total / 100).toFixed(2)} · الباقي ${(pay.advance / 100).toFixed(2)}`);
+      check(G28, "بعد الخصم: القيود مطابقة، والسند = تخصيصاته + الباقي من الدفعة المقدمة", ledgerReconcile().length === 0 && pay.amount === pay.allocations.reduce((a, x) => a + x.amount, 0) + pay.advance);
+      const st = statementRows(cust.id, pB.id);
+      const stBal = st.length ? st[0].balance : 0; // الكشف مرتب الأحدث أولًا
+      const book = S.invoices.filter((i) => i.customerId === cust.id && i.projectId === pB.id && i.status !== "CANCELLED").reduce((s, i) => s + invRemaining(i), 0) - advanceLeft(cust.id, pB.id);
+      check(G28, "كشف الحساب: الرصيد = الذمم − الدفعة المقدمة (تظهر دائنًا للعميل)", stBal === book, `${(stBal / 100).toFixed(2)} = ${(book / 100).toFixed(2)}`);
+      check(G28, "سداد فاتورة محددة بأكثر من المتبقي ما زال مرفوضًا (الدفعة المقدمة لدفعة الإيجارات فقط)", !!expectErr(() => recordPayment({ customerId: cust.id, allocations: [{ invoiceId: inv2.id, amount: inv2.total + 100 }], method: "CASH", accountId: "a-cash", idemKey: "acc-adv-x" }, fin)));
+      check(G28, "الخصم من الدفعة المقدمة مسجّل في التدقيق", S.audit.some((a) => a.action === "ADVANCE_APPLY" && a.entityId === cust.id));
+    }
+
     /* 14. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
     const G14 = "14. النسخ الاحتياطي والاستعادة";
@@ -637,7 +666,7 @@ function runAcceptance() {
       if (accountBalance(a.id) !== a.opening + t.filter((x) => x.dir === "IN").reduce((s, x) => s + x.amount, 0) - t.filter((x) => x.dir === "OUT").reduce((s, x) => s + x.amount, 0)) okAcc = false;
     }
     check(G10, "رصيد كل حساب = الافتتاحي + المدين − الدائن", okAcc);
-    let okPay = S.payments.every((p) => p.amount === p.allocations.reduce((a, x) => a + x.amount, 0));
+    let okPay = S.payments.every((p) => p.amount === p.allocations.reduce((a, x) => a + x.amount, 0) + (p.advance || 0));
     check(G10, "مجموع تخصيصات كل سند = مبلغه", okPay);
     let okRent = S.rentals.every((r) => r.lines.every((l, i) => l.delivered - l.returned === lineEvents(r.id, i).reduce((a, e) => a + e.delta, 0)));
     check(G10, "عهدة كل بند = المسلّم − المرتجع من دفتر الحركات", okRent);

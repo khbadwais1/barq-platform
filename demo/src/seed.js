@@ -64,6 +64,11 @@ function migrateState(st) {
   }
   // CR-016: حقول إضافية فقط (بلا تغيير إصدار): طلبات القائمة السوداء
   if (st) st.blRequests ||= [];
+  // 2026-12-09: إيقاف الفوترة الشهرية الآلية مرة واحدة (الفاتورة تصدر من كشف الحساب) — يمكن للمالك إعادتها من الإعدادات
+  if (st?.settings && !st.settings.autoBillOffV1) {
+    st.settings.autoBill = false;
+    st.settings.autoBillOffV1 = true;
+  }
   if (st) st.transfers ||= [];
   // CR-016: المستودعات — نوع لكل مستودع قديم + إضافة مستودعات المبيعات والصيانة والإهلاك إن لم توجد
   if (st && st.warehouses) {
@@ -76,6 +81,14 @@ function migrateState(st) {
       if (w.active === undefined) w.active = true;
     }
     for (const d of WAREHOUSES) if (!st.warehouses.some((w) => w.id === d.id)) st.warehouses.push({ ...d, access: [...d.access] });
+    // 2026-12-09: تخصيص المستودعات الرئيسية للبائعين مرة واحدة (إن لم تخصّصها المالية بعد) — بلا تغيير كميات
+    if (st.settings && !st.settings.mainWhAccess) {
+      for (const w of st.warehouses) {
+        const d = WAREHOUSES.find((x) => x.id === w.id);
+        if (d && w.kind === "MAIN" && !(w.access || []).length) w.access = [...d.access];
+      }
+      st.settings.mainWhAccess = true;
+    }
   }
   return st;
 }

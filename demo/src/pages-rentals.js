@@ -27,6 +27,7 @@ route("/rentals/new", ["rentals.create"], (_, query) => {
         <td class="num">${p.sku}</td>
         <td><b class="small">${esc(p.name)}</b>${l.qty > av ? `<div class="xs" style="color:var(--red)">يتجاوز المتاح (${av})</div>` : ""}</td>
         <td class="small">${esc(p.unit || "قطعة")}</td>
+        <td class="num" style="${l.qty > av ? "color:var(--red);font-weight:700" : ""}">${int(av)}</td>
         <td><input class="input cell" id="rqty-${i}" value="${l.qty}" inputmode="numeric" data-act-input="rentQtyIn" data-i="${i}"></td>
         <td><input class="input cell" id="rrate-${i}" value="${(l.rate / 100).toFixed(2)}" inputmode="decimal" data-act-input="rentRate" data-i="${i}" title="صفر للأصناف المرافقة المجانية"></td>
         <td class="num">${R.periods} ${U}</td>
@@ -58,10 +59,10 @@ route("/rentals/new", ["rentals.create"], (_, query) => {
     </div>
   </div>${custAlerts(R)}</div>
   <div class="win" style="margin-top:14px"><div class="win-tw"><table class="win-t"><thead>
-    <tr><th rowspan="2">كود الصنف</th><th rowspan="2">اسم الصنف</th><th rowspan="2">وحدة القياس</th><th rowspan="2">عدد القطع</th><th rowspan="2">السعر / ${U}</th><th rowspan="2">المدة</th><th rowspan="2">صافي المبلغ</th><th colspan="2">ضريبة القيمة المضافة</th><th rowspan="2">الإجمالي</th><th rowspan="2"></th></tr>
+    <tr><th rowspan="2">كود الصنف</th><th rowspan="2">اسم الصنف</th><th rowspan="2">وحدة القياس</th><th rowspan="2" title="المتاح للتأجير في المستودع المختار">المتاح بالمستودع</th><th rowspan="2">عدد القطع</th><th rowspan="2">السعر / ${U}</th><th rowspan="2">المدة</th><th rowspan="2">صافي المبلغ</th><th colspan="2">ضريبة القيمة المضافة</th><th rowspan="2">الإجمالي</th><th rowspan="2"></th></tr>
     <tr><th>المعدل</th><th>القيمة</th></tr></thead>
-    <tbody>${rows || `<tr><td colspan="11" class="faint small" style="text-align:center;padding:14px">اكتب كود الصنف أو اسمه في الخانة تحت الجدول</td></tr>`}</tbody>
-    <tfoot><tr><td colspan="3">${lines.length} سطر</td><td class="num">${nf0.format(lines.reduce((a, l) => a + l.qty, 0))}</td><td colspan="2"></td><td class="num">${money(est.gross)}</td><td></td><td class="num">${money(vatOf(est.gross, rate))}</td><td class="num">${money(est.gross + vatOf(est.gross, rate))}</td><td></td></tr></tfoot>
+    <tbody>${rows || `<tr><td colspan="12" class="faint small" style="text-align:center;padding:14px">اكتب كود الصنف أو اسمه في الخانة تحت الجدول — تظهر الكمية المتاحة في ${esc(whName(R.wh))}</td></tr>`}</tbody>
+    <tfoot><tr><td colspan="4">${lines.length} سطر</td><td class="num">${nf0.format(lines.reduce((a, l) => a + l.qty, 0))}</td><td colspan="2"></td><td class="num">${money(est.gross)}</td><td></td><td class="num">${money(vatOf(est.gross, rate))}</td><td class="num">${money(est.gross + vatOf(est.gross, rate))}</td><td></td></tr></tfoot>
   </table></div><div class="win-entry"><label class="small bold">إضافة صنف</label>${codeEntry(R, "rent", (p) => rateFor(p, R.basis))}</div></div>
   <div class="win-foot"><div class="card pos-summary win-sum"><div class="card-b">
     <div class="sum-row"><span class="muted">الإجمالي (${R.periods} ${U})</span><span>${money(est.gross)}</span></div>
@@ -150,7 +151,7 @@ route("/rentals", [], (_, query) => {
   if (query.f === "unsettled") rows = rows.filter((r) => rentalStatusCalc(r) === "RETURNED" && (S.invoices.filter((i) => i.refId === r.id).some((i) => invRemaining(i) > 0) || depositHeld(r.id) > 0));
   const onSite = (r) => r.lines.reduce((a, l) => a + l.delivered - l.returned, 0);
   const toDeliver = S.rentals.filter((r) => canSeeRental(u, r) && r.lines.some((l) => l.delivered < l.qty) && rentalStatusCalc(r) !== "RETURNED");
-  return `${pageHead(u.role === "WAREHOUSE" ? "التسليم والمرتجعات" : u.role === "SELLER" ? "إيجاراتي" : "الإيجارات", query.f ? `فلتر: ${{ active: "نشطة بالمواقع", late: "تجاوزت مدتها", unsettled: "غير مسوّاة" }[query.f]} · <a class="link" href="#/rentals">إزالة الفلتر</a>` : `${rows.length} عقد`, `${CARD_EDITORS.includes(u.role) ? `<button class="btn" data-act="autoBillNow" title="آخر تنفيذ: ${esc(S.autoBill?.month || "—")}">${ic("file")}الفوترة الشهرية</button>` : ""}${can(u, "rentals.create") ? `<a class="btn primary" href="#/rentals/new">${ic("plus")}إيجار جديد</a>` : ""}`)}
+  return `${pageHead(u.role === "WAREHOUSE" ? "التسليم والمرتجعات" : u.role === "SELLER" ? "إيجاراتي" : "الإيجارات", query.f ? `فلتر: ${{ active: "نشطة بالمواقع", late: "تجاوزت مدتها", unsettled: "غير مسوّاة" }[query.f]} · <a class="link" href="#/rentals">إزالة الفلتر</a>` : `${rows.length} عقد`, `${CARD_EDITORS.includes(u.role) && S.settings.autoBill ? `<button class="btn" data-act="autoBillNow" title="آخر تنفيذ: ${esc(S.autoBill?.month || "—")}">${ic("file")}الفوترة الشهرية</button>` : ""}${can(u, "rentals.create") ? `<a class="btn primary" href="#/rentals/new">${ic("plus")}إيجار جديد</a>` : ""}`)}
   ${toDeliver.length && can(u, "rentals.deliver") ? `<div class="alert info" style="margin-bottom:14px">${ic("truck")}<div><b>${toDeliver.length} عقد ينتظر التسليم</b>: ${toDeliver.slice(0, 4).map((r) => `<a class="link" href="#/rentals/${r.id}">${r.no}</a>`).join(" · ")}</div></div>` : ""}
   ${table(
     "rentals",

@@ -54,6 +54,12 @@ function periodPicker(base, cid, pid, from, to) {
   return `<div class="row wrap"><span class="muted small">الفترة من</span><input type="date" class="input" style="width:155px;height:36px" value="${dayToISO(from)}" data-act-change="stmtFrom" data-base="${base}" data-c="${cid}" data-p="${pid || ""}" data-other="${dayToISO(to)}"><span class="muted small">إلى</span><input type="date" class="input" style="width:155px;height:36px" value="${dayToISO(to)}" max="${isoDay(Date.now())}" data-act-change="stmtTo" data-base="${base}" data-c="${cid}" data-p="${pid || ""}" data-other="${dayToISO(from)}"></div>`;
 }
 Object.assign(ACTIONS, {
+  stmtBill: (el) => {
+    const { c, p, to } = el.dataset;
+    const n = statementUnbilled(c, p || null, +to).length;
+    confirmDialog("إصدار فاتورة الإيجار من الكشف", `ستصدر <b class="num">${n}</b> فاتورة إيجار (فاتورة لكل عقد) عن الأيام غير المفوترة حتى <b class="num">${fmtDate(dayStart(+to))}</b>، وتظهر في الكشف. لا يُفوتر أي يوم مرتين.`, () =>
+      runAction(null, () => { closeModal(); return billFromStatement(c, p || null, +to, ME); }, (out) => `صدرت ${out.length} فاتورة إيجار: ${out.map((i) => i.no).join("، ")}`), { danger: false, yes: "إصدار الفاتورة" });
+  },
   stmtFrom: (el) => go(`${el.dataset.base}/${el.dataset.c}?from=${el.value}&to=${el.dataset.other}${el.dataset.p ? "&project=" + el.dataset.p : ""}`),
   stmtTo: (el) => go(`${el.dataset.base}/${el.dataset.c}?from=${el.dataset.other}&to=${el.value}${el.dataset.p ? "&project=" + el.dataset.p : ""}`),
 });
@@ -123,14 +129,19 @@ route("/print/acct/:id", [], ({ id }, query) => {
   rows.forEach((r) => (r.bal = bal += r.debit - r.credit));
   const dSum = rows.reduce((s, r) => s + r.debit, 0),
     cSum = rows.reduce((s, r) => s + r.credit, 0);
+  const unb = statementUnbilled(id, pid, to);
+  const unbT = unb.reduce((s, x) => s + x.total, 0);
   const sheet = `<div class="print-sheet">${sheetHead(c.fileNo ? "ملف " + c.fileNo : c.code, `كشف حساب الفترة من ${fmtDate(fromT)} إلى ${fmtDate(toT - DAY)}`)}
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>المشروع: <b>${pid ? esc(projName(pid)) : "كل المشاريع"}</b></div></div>
     <table class="ps-table"><thead><tr><th>التاريخ</th><th style="width:40%">البيان</th><th>رقم المستند</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead>
     <tbody><tr><td></td><td style="text-align:right"><b>رصيد سابق</b></td><td></td><td></td><td></td><td class="num"><b>${nf2.format(opening / 100)}</b></td></tr>${rows.map((r) => `<tr><td class="num">${fmtDate(r.at)}</td><td style="text-align:right">${esc(r.desc)}</td><td class="num">${r.no}</td><td class="num">${r.debit ? nf2.format(r.debit / 100) : ""}</td><td class="num">${r.credit ? nf2.format(r.credit / 100) : ""}</td><td class="num">${nf2.format(r.bal / 100)}</td></tr>`).join("")}${Array.from({ length: Math.max(0, 10 - rows.length) }, () => "<tr>" + "<td></td>".repeat(6) + "</tr>").join("")}</tbody>
     <tfoot><tr><th colspan="3" style="text-align:right">الإجمالي ( ${tafqeet(Math.max(0, bal)).replace("فقط ", "")} )</th><th class="num">${nf2.format(dSum / 100)}</th><th class="num">${nf2.format(cSum / 100)}</th><th class="num">${nf2.format(bal / 100)}</th></tr></tfoot></table>
+    ${unb.length ? `<div style="margin-top:10px;font-weight:800;color:#1e3a8a">إيجار مستحق لم تصدر فاتورته حتى ${fmtDate(toT - DAY)}</div>
+    <table class="ps-table" style="margin-top:4px"><thead><tr><th>العقد</th><th>المشروع</th><th>قبل الضريبة</th><th>شامل الضريبة</th></tr></thead><tbody>${unb.map((x) => `<tr><td class="num">${x.r.no}</td><td>${esc(projName(x.r.projectId))}</td><td class="num">${nf2.format(x.gross / 100)}</td><td class="num">${nf2.format(x.total / 100)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><th colspan="3" style="text-align:right">الرصيد شاملًا الإيجار غير المفوتر</th><th class="num">${nf2.format((bal + unbT) / 100)}</th></tr></tfoot></table>` : ""}
     <div class="small" style="margin-top:12px;color:#0f172a"><b>ملحوظة:</b> كشف الحساب المقدم مطابق ماليًا وكميًا في حالة عدم الاعتراض عليه خلال ثلاثة أيام من توقيعكم بالاستلام.</div>
     <div class="ps-sign"><div>المستلم</div><div>${COMPANY.name}</div></div>${tplStamp(Date.now())}${sheetFoot()}</div>`;
-  return `<div class="content" style="max-width:1150px">${pageHead("كشف حساب العميل", `${esc(c.name)} — بنفس شكل كشف «ك» المعتمد في المؤسسة`, `${periodPicker("/print/acct", id, pid, from, to)}${bal > 0 ? waButton(c.mobile, msgStatement(c, bal), "واتساب الرصيد") : ""}${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="#/customers/${id}${pid ? "?project=" + pid : ""}">رجوع</a>`)}<div class="print-wrap">${sheet}</div></div>`;
+  return `<div class="content" style="max-width:1150px">${pageHead("كشف حساب العميل", `${esc(c.name)} — بنفس شكل كشف «ك» المعتمد في المؤسسة`, `${periodPicker("/print/acct", id, pid, from, to)}${unb.length && CARD_EDITORS.includes(ME.role) ? `<button class="btn primary" data-act="stmtBill" data-c="${id}" data-p="${pid || ""}" data-to="${to}" data-label="إصدار فاتورة الإيجار">${ic("file")}إصدار فاتورة الإيجار (${nf2.format(unbT / 100)})</button>` : ""}${bal > 0 ? waButton(c.mobile, msgStatement(c, bal), "واتساب الرصيد") : ""}${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="#/customers/${id}${pid ? "?project=" + pid : ""}">رجوع</a>`)}<div class="print-wrap">${sheet}</div></div>`;
 });
 
 /* ─── الحركة الشهرية للصندوق — فرع المدينة ─── */

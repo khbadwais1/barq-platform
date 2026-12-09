@@ -93,8 +93,10 @@ function runAcceptance() {
     check(G3, "البائع لا يملك أرصدة البنوك ولا لوحة المالك", !can(s1, "accounts") && !can(s1, "dash.finance") && can(owner, "accounts"));
     check(G3, "المالية لا تدير المستخدمين", !can(fin, "users.manage") && !PERMS.FINANCE.includes("*"));
     const dual = S.products.find((p) => p.family === "برواز البرق");
-    const e8 = expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: dual.id, count: 8 }], term: "CREDIT" }, s1));
+    const e8 = expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: dual.id, count: 8 }], term: "CREDIT" }, owner));
     check(G3, "صنف متاحه 5 في أ و10 في ب: بيع 8 من أ مرفوض مع اقتراح ب", !!e8 && e8.includes(byId(S.warehouses, "w2").name), e8 || "");
+    const e8s = expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: dual.id, count: 8 }], term: "CREDIT" }, s1));
+    check(G3, "البائع لا يُقترح عليه مستودع غير مخصّص له", !!e8s && !e8s.includes(byId(S.warehouses, "w2").name), e8s || "");
 
     /* 4. السعر */
     // قواعد الأعمال: BR-007
@@ -471,6 +473,9 @@ function runAcceptance() {
       !!expectErr(() => transferStock({ pid: frame.id, fromWh: "w1", toWh: wMaint.id, qty: 99999, idemKey: "acc-wh-tr2" }, yard)) &&
       !!expectErr(() => transferStock({ pid: frame.id, fromWh: "w1", toWh: wSales.id, qty: 1, idemKey: "acc-wh-tr3" }, s1)));
     const nw = saveWarehouse({ name: "مستودع مبيعات ينبع", kind: "SALES", access: [s2.id] }, fin);
+    check(G21, "البائع يرى للتأجير المستودع الرئيسي المخصص له فقط (طلب خالد 2026-12-09)", userWarehouses(s1, "rental").map((w) => w.id).join() === "w1" && userWarehouses(s2, "rental").map((w) => w.id).join() === "w1,w2");
+    { const rp = S.products.find((p) => p.len && bal(p.id, "w2").AVAILABLE > 0); const cp = S.projects.find((p) => p.customerId === cust.id);
+      check(G21, "البائع لا يؤجّر من مستودع رئيسي غير مخصّص له", !!expectErr(() => createRental({ customerId: cust.id, projectId: cp.id, wh: "w2", basis: "MONTHLY", periods: 1, mode: "FIXED", lines: [{ pid: rp.id, qty: 1 }], idemKey: "acc-wh-r2" }, s1))); }
     check(G21, "المالية تنشئ مستودعًا وتخصصه، والبائع لا ينشئ", !!byId(S.warehouses, nw.id) && userWarehouses(s2, "sale").some((w) => w.id === nw.id) && !userWarehouses(s1, "sale").some((w) => w.id === nw.id) && !!expectErr(() => saveWarehouse({ name: "س", kind: "MAIN" }, s1)));
     check(G21, "لا يُوقف مستودع فيه رصيد", !!expectErr(() => saveWarehouse({ ...wSales, active: false }, fin)));
     S.settings.whRule = false;
@@ -492,13 +497,19 @@ function runAcceptance() {
     check(G22, "المعدات لدى العميل = رصيد القطع في كشف الحساب (لكل عميل ولكل مشروع)", okPieces);
     const kDue = S.customers.every((c) => rentDueFromStatement(c.id) === S.invoices.filter((i) => i.customerId === c.id && i.kind === "RENTAL" && i.status !== "CANCELLED").reduce((a, i) => a + invRemaining(i), 0));
     check(G22, "الإيجار المستحق = المتبقي على فواتير الإيجار في الكشف", kDue && customerSummary(cust.id).balance >= rentDueFromStatement(cust.id));
-    const abAt = Date.now();
-    const abUntil = monthStartDay(abAt);
-    const abDue = S.rentals.filter((r) => !["CANCELLED", "CLOSED"].includes(r.status) && rentalUnbilled(r, abUntil).gross > 0).length;
-    S.autoBill = null;
-    const ab1 = maybeAutoBill(fin, abAt);
-    check(G22, "الفوترة الشهرية: فاتورة لكل عقد فيه أيام غير مفوترة قبل بداية الشهر، وكلها تظهر في كشف الحساب", ab1.length === abDue && ab1.every((i) => i.kind === "RENTAL" && statementRows(i.customerId).some((r) => r.no === i.no)), `${ab1.length}/${abDue}`);
-    check(G22, "لا تتكرر في نفس الشهر ولا تُفوتر يومًا مرتين، والبائع لا يشغّلها", maybeAutoBill(fin, abAt).length === 0 && autoBillRentals(fin, abAt).length === 0 && maybeAutoBill(s1, abAt).length === 0);
+    // طلب خالد 2026-12-09: لا فاتورة فترة آلية — يعتمدون على كشف الحساب ثم يصدرون الفاتورة منه
+    check(G22, "لا فوترة شهرية آلية (موقوفة بالإعدادات)", S.settings.autoBill === false && maybeAutoBill(fin).length === 0);
+    {
+      const today = dayNo(Date.now());
+      const rb = S.rentals.find((r) => !["CANCELLED", "CLOSED", "PENDING_APPROVAL"].includes(r.status) && rentalUnbilled(r, today + 1).gross > 0);
+      const before = statementUnbilled(rb.customerId, rb.projectId, today);
+      const want = before.reduce((a, x) => a + x.total, 0);
+      check(G22, "كشف الحساب يُظهر الإيجار المستحق غير المفوتر لكل عقد", before.length > 0 && want > 0, `${before.length} عقد · ${(want / 100).toFixed(2)}`);
+      check(G22, "البائع لا يُصدر الفاتورة من الكشف", !!expectErr(() => billFromStatement(rb.customerId, rb.projectId, today, s1)));
+      const out = billFromStatement(rb.customerId, rb.projectId, today, fin);
+      check(G22, "المالية تُصدر فاتورة الإيجار من الكشف: فاتورة لكل عقد بنفس المبلغ، وتظهر في الكشف", out.length === before.length && out.reduce((a, i) => a + i.total, 0) === want && out.every((i) => i.kind === "RENTAL" && statementRows(i.customerId).some((r) => r.no === i.no)));
+      check(G22, "بعد الإصدار لا يبقى إيجار غير مفوتر حتى تاريخ الكشف، ولا يُفوتر يوم مرتين", statementUnbilled(rb.customerId, rb.projectId, today).length === 0 && !!expectErr(() => billFromStatement(rb.customerId, rb.projectId, today, fin)));
+    }
 
     /* 23. القائمة السوداء بطلب من البائع (CR-016) */
     // قواعد الأعمال: BR-056

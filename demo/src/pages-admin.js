@@ -300,7 +300,7 @@ route("/settings", ["*"], () => {
     <div class="field"><label>حد خصم البائع %</label><input class="input" id="st-disc" value="${s.sellerMaxDiscountPct}" data-act-input="stSet" data-k="sellerMaxDiscountPct"></div>
     <div class="field"><label>أيام الاستحقاق الافتراضية للآجل</label><input class="input" id="st-cd" value="${s.creditDays}" data-act-input="stSet" data-k="creditDays"></div>
     <div class="field"><label>التنبيه قبل الاستحقاق (أيام)</label><input class="input" id="st-ds" value="${s.dueSoonDays}" data-act-input="stSet" data-k="dueSoonDays"></div>
-    <label class="row small field full" style="gap:8px"><input type="checkbox" data-act-change="stBool" data-k="autoBill" ${(UI.stf || s).autoBill !== false ? "checked" : ""}> الفوترة الشهرية الآلية للإيجارات (أول كل شهر عند دخول المالية)</label>
+    <label class="row small field full" style="gap:8px"><input type="checkbox" data-act-change="stBool" data-k="autoBill" ${(UI.stf || s).autoBill !== false ? "checked" : ""}> الفوترة الشهرية الآلية للإيجارات (موقوفة بطلب المؤسسة — الفاتورة تصدر من كشف الحساب)</label>
     <label class="row small field full" style="gap:8px"><input type="checkbox" data-act-change="stBool" data-k="whRule" ${(UI.stf || s).whRule ? "checked" : ""}> موظف المبيعات يبيع من مستودع المبيعات المخصص له فقط</label>
     <div class="field full xs muted">الربط مع هيئة الزكاة: <b>${zatcaLinked() ? "مفعّل" : "غير مفعّل (النظام جاهز)"}</b> — يُدار من <a class="link" href="#/zatca">صفحة الفوترة الإلكترونية</a></div>
   </div><button class="btn primary" style="margin-top:14px" data-act="stSave">حفظ الإعدادات</button></div>
@@ -358,7 +358,7 @@ ACTIONS.changePw = () => {
 const WH_KIND_BADGE = { MAIN: "b-blue", SALES: "b-green", MAINT: "b-amber", SCRAP: "b-red" };
 const canTransfer = (u) => ["OWNER", "FINANCE", "WAREHOUSE"].includes(u?.role);
 /** ما يظهر في صفحة المستودعات: البائع يرى مستودعات المبيعات المخصصة له فقط */
-const whPageList = (u) => S.warehouses.filter((w) => (u.role === "SELLER" ? (w.access || []).includes(u.id) : whVisible(u, w)));
+const whPageList = (u) => S.warehouses.filter((w) => whVisible(u, w) && (u.role !== "SELLER" || (w.kind || "MAIN") === "MAIN" || (w.access || []).includes(u.id)));
 function whTotals(whId) {
   const t = { AVAILABLE: 0, RESERVED: 0, RENTED: 0, MAINTENANCE: 0, DAMAGED: 0, items: 0, value: 0 };
   for (const p of S.products) {
@@ -387,7 +387,7 @@ route("/warehouses", [], () => {
       <div class="row" style="gap:6px;margin-top:10px"><a class="btn sm" href="#/warehouses/${w.id}">${ic("box")}الأصناف</a>${canTransfer(u) && w.active !== false ? `<button class="btn sm" data-act="trForm" data-from="${w.id}">${ic("refresh")}تحويل منه</button>` : ""}</div>
     </div>`;
   };
-  return `${pageHead("المستودعات", u.role === "SELLER" ? "مستودعات المبيعات المخصصة لك — البيع يُصرف منها" : "الرئيسي للإيجار والبيع · المبيعات لموظفي البيع · الصيانة والإهلاك لا يُصرف منهما", `${canTransfer(u) ? `<button class="btn" data-act="trForm">${ic("refresh")}تحويل بين المستودعات</button>` : ""}${admin ? `<button class="btn primary" data-act="whForm">${ic("plus")}مستودع جديد</button>` : ""}`)}
+  return `${pageHead("المستودعات", u.role === "SELLER" ? "المستودعات المخصصة لك — الرئيسي للتأجير والمبيعات للبيع، وكمياتها المتاحة" : "الرئيسي للإيجار والبيع · المبيعات لموظفي البيع · الصيانة والإهلاك لا يُصرف منهما", `${canTransfer(u) ? `<button class="btn" data-act="trForm">${ic("refresh")}تحويل بين المستودعات</button>` : ""}${admin ? `<button class="btn primary" data-act="whForm">${ic("plus")}مستودع جديد</button>` : ""}`)}
   ${list.length ? `<div class="grid g3">${list.map(card).join("")}</div>` : emptyBox("لا يوجد مستودع مخصّص لك — راجع المالية", "box")}
   ${trs.length ? `<div class="section-title">آخر سندات التحويل</div><div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الرقم</th><th>التاريخ</th><th>الصنف</th><th>الكمية</th><th>من</th><th>إلى</th><th>الموظف</th><th>ملاحظات</th></tr></thead><tbody>${trs.map((t) => `<tr><td class="num">${t.no}</td><td class="num">${fmtDT(t.at)}</td><td><a class="link" href="#/inventory/${t.pid}">${esc(prodName(t.pid))}</a></td><td><b>${int(t.qty)}</b></td><td class="small">${esc(whName(t.fromWh))} <span class="xs muted">(${STATE_LABEL[t.fromState]})</span></td><td class="small">${esc(whName(t.toWh))} <span class="xs muted">(${STATE_LABEL[t.toState]})</span></td><td class="small">${esc(userName(t.by))}</td><td class="small">${esc(t.notes || "")}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
 });

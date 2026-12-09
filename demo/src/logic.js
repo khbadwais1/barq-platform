@@ -91,7 +91,10 @@ function whVisible(u, w) {
   if (!u || !w) return false;
   if (["OWNER", "FINANCE", "WAREHOUSE"].includes(u.role)) return true;
   if ((w.access || []).includes(u.id)) return true;
-  return w.kind === "MAIN" || !w.kind;
+  // البائع يرى المستودع الرئيسي المخصص له فقط؛ إن لم يُخصَّص له رئيسي بعد يرى الرئيسي غير المخصص لأحد
+  if ((w.kind || "MAIN") !== "MAIN") return false;
+  if (u.role === "SELLER") return !(w.access || []).length && !S.warehouses.some((x) => (x.kind || "MAIN") === "MAIN" && x.active !== false && (x.access || []).includes(u.id));
+  return true;
 }
 /** صرف المواد: الصيانة والإهلاك لا يُصرف منهما؛ الإيجار من الرئيسي فقط؛ البائع يبيع من مستودع مبيعات مخصّص له (عند تفعيل القاعدة) */
 function assertWhUse(whId, purpose, actor) {
@@ -101,6 +104,7 @@ function assertWhUse(whId, purpose, actor) {
   const kind = w.kind || "MAIN";
   if (kind === "MAINT" || kind === "SCRAP") throw new DomainError(`لا يُصرف من «${w.name}» — انقل المواد أولًا إلى مستودع رئيسي أو مبيعات`);
   if (purpose === "rental" && kind !== "MAIN") throw new DomainError(`الإيجار يُصرف من مستودع رئيسي فقط — «${w.name}» مستودع ${WH_KIND[kind]}`);
+  if (purpose === "rental" && actor?.role === "SELLER" && !whVisible(actor, w)) throw new DomainError(`المستودع «${w.name}» غير مخصّص لك — الإيجار من مستودعك المخصّص`);
   if (purpose === "sale" && actor?.role === "SELLER" && S.settings.whRule) {
     if (kind !== "SALES") throw new DomainError(`موظف المبيعات يبيع من مستودع المبيعات فقط — «${w.name}» مستودع ${WH_KIND[kind]}`);
     if (!(w.access || []).includes(actor.id)) throw new DomainError(`المستودع «${w.name}» غير مخصّص لك — راجع المالية`);
@@ -1524,6 +1528,22 @@ function autoBillRentals(actor, at = Date.now()) {
   return out;
 }
 
+/** الإيجار المستحق ولم تصدر فاتورته حتى تاريخ الكشف — لكل عقد قائم للعميل (والمشروع) */
+function statementUnbilled(cid, pid, toDay) {
+  const until = Math.min(toDay + 1, dayNo(Date.now()) + 1);
+  return S.rentals
+    .filter((r) => r.customerId === cid && (!pid || r.projectId === pid) && !["CANCELLED", "CLOSED", "PENDING_APPROVAL"].includes(r.status))
+    .map((r) => { const g = rentalUnbilled(r, until).gross; return { r, gross: g, total: g + Math.round((g * S.settings.vatRate) / 100) }; })
+    .filter((x) => x.gross > 0);
+}
+/** إصدار فاتورة الإيجار من كشف الحساب (طلب خالد 2026-12-09): فاتورة لكل عقد بما لم يُفوتر حتى تاريخ الكشف — للمالية والمالك */
+function billFromStatement(cid, pid, toDay, actor) {
+  if (!CARD_EDITORS.includes(actor.role)) throw new DomainError("إصدار الفاتورة للمالية");
+  const until = Math.min(toDay + 1, dayNo(Date.now()) + 1);
+  const list = statementUnbilled(cid, pid, toDay);
+  if (!list.length) throw new DomainError("لا يوجد إيجار غير مفوتر حتى تاريخ الكشف");
+  return list.map((x) => billRental(x.r.id, actor, until));
+}
 /** تُستدعى عند دخول المالية/المالك: تنفّذ فوترة الشهر المنتهي مرة واحدة فقط */
 function maybeAutoBill(actor, at = Date.now()) {
   if (S.settings.autoBill === false || !CARD_EDITORS.includes(actor?.role)) return [];

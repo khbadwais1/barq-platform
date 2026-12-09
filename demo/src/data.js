@@ -30,7 +30,7 @@ const SETTINGS_DEFAULT = {
   /** CR-016: الربط مع الهيئة جاهز لكنه غير مفعّل في الفترة الحالية (قرار العميل 2026-12-08) */
   zatcaLinked: false,
   /** CR-016: الفوترة الشهرية الآلية للإيجارات */
-  autoBill: true,
+  autoBill: false, // طلب خالد 2026-12-09: لا فاتورة فترة آلية — الفاتورة تصدر من كشف الحساب
 };
 
 const USERS = [
@@ -53,8 +53,9 @@ const REPS = [
 /** CR-016: أنواع المستودعات — الرئيسي (إيجار وبيع)، المبيعات (لموظفي البيع)، الصيانة، الإهلاك (لا يُصرف منهما) */
 const WH_KIND = { MAIN: "رئيسي", SALES: "مبيعات", MAINT: "صيانة", SCRAP: "إهلاك" };
 const WAREHOUSES = [
-  { id: "w1", name: "المستودع الرئيسي - المدينة", kind: "MAIN", active: true, access: [] },
-  { id: "w2", name: "المستودع الرئيسي ب - الحناكية", kind: "MAIN", active: true, access: [] },
+  // الرئيسي يُخصَّص للبائع فيرى كمياته المتاحة للتأجير ويؤجّر منه (طلب خالد 2026-12-09)
+  { id: "w1", name: "المستودع الرئيسي - المدينة", kind: "MAIN", active: true, access: ["u-s1", "u-s2"] },
+  { id: "w2", name: "المستودع الرئيسي ب - الحناكية", kind: "MAIN", active: true, access: ["u-s2"] },
   { id: "w3", name: "مستودع المبيعات", kind: "SALES", active: true, access: ["u-s1", "u-s2"] },
   { id: "w4", name: "مستودع الصيانة", kind: "MAINT", active: true, access: [] },
   { id: "w5", name: "مستودع الإهلاك", kind: "SCRAP", active: true, access: [] },

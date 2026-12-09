@@ -1139,7 +1139,7 @@ const SETTINGS_DEFAULT = {
   /** CR-016: الربط مع الهيئة جاهز لكنه غير مفعّل في الفترة الحالية (قرار العميل 2026-12-08) */
   zatcaLinked: false,
   /** CR-016: الفوترة الشهرية الآلية للإيجارات */
-  autoBill: true,
+  autoBill: false, // طلب خالد 2026-12-09: لا فاتورة فترة آلية — الفاتورة تصدر من كشف الحساب
 };
 
 const USERS = [
@@ -1162,8 +1162,9 @@ const REPS = [
 /** CR-016: أنواع المستودعات — الرئيسي (إيجار وبيع)، المبيعات (لموظفي البيع)، الصيانة، الإهلاك (لا يُصرف منهما) */
 const WH_KIND = { MAIN: "رئيسي", SALES: "مبيعات", MAINT: "صيانة", SCRAP: "إهلاك" };
 const WAREHOUSES = [
-  { id: "w1", name: "المستودع الرئيسي - المدينة", kind: "MAIN", active: true, access: [] },
-  { id: "w2", name: "المستودع الرئيسي ب - الحناكية", kind: "MAIN", active: true, access: [] },
+  // الرئيسي يُخصَّص للبائع فيرى كمياته المتاحة للتأجير ويؤجّر منه (طلب خالد 2026-12-09)
+  { id: "w1", name: "المستودع الرئيسي - المدينة", kind: "MAIN", active: true, access: ["u-s1", "u-s2"] },
+  { id: "w2", name: "المستودع الرئيسي ب - الحناكية", kind: "MAIN", active: true, access: ["u-s2"] },
   { id: "w3", name: "مستودع المبيعات", kind: "SALES", active: true, access: ["u-s1", "u-s2"] },
   { id: "w4", name: "مستودع الصيانة", kind: "MAINT", active: true, access: [] },
   { id: "w5", name: "مستودع الإهلاك", kind: "SCRAP", active: true, access: [] },
@@ -1449,7 +1450,10 @@ function whVisible(u, w) {
   if (!u || !w) return false;
   if (["OWNER", "FINANCE", "WAREHOUSE"].includes(u.role)) return true;
   if ((w.access || []).includes(u.id)) return true;
-  return w.kind === "MAIN" || !w.kind;
+  // البائع يرى المستودع الرئيسي المخصص له فقط؛ إن لم يُخصَّص له رئيسي بعد يرى الرئيسي غير المخصص لأحد
+  if ((w.kind || "MAIN") !== "MAIN") return false;
+  if (u.role === "SELLER") return !(w.access || []).length && !S.warehouses.some((x) => (x.kind || "MAIN") === "MAIN" && x.active !== false && (x.access || []).includes(u.id));
+  return true;
 }
 /** صرف المواد: الصيانة والإهلاك لا يُصرف منهما؛ الإيجار من الرئيسي فقط؛ البائع يبيع من مستودع مبيعات مخصّص له (عند تفعيل القاعدة) */
 function assertWhUse(whId, purpose, actor) {
@@ -1459,6 +1463,7 @@ function assertWhUse(whId, purpose, actor) {
   const kind = w.kind || "MAIN";
   if (kind === "MAINT" || kind === "SCRAP") throw new DomainError(`لا يُصرف من «${w.name}» — انقل المواد أولًا إلى مستودع رئيسي أو مبيعات`);
   if (purpose === "rental" && kind !== "MAIN") throw new DomainError(`الإيجار يُصرف من مستودع رئيسي فقط — «${w.name}» مستودع ${WH_KIND[kind]}`);
+  if (purpose === "rental" && actor?.role === "SELLER" && !whVisible(actor, w)) throw new DomainError(`المستودع «${w.name}» غير مخصّص لك — الإيجار من مستودعك المخصّص`);
   if (purpose === "sale" && actor?.role === "SELLER" && S.settings.whRule) {
     if (kind !== "SALES") throw new DomainError(`موظف المبيعات يبيع من مستودع المبيعات فقط — «${w.name}» مستودع ${WH_KIND[kind]}`);
     if (!(w.access || []).includes(actor.id)) throw new DomainError(`المستودع «${w.name}» غير مخصّص لك — راجع المالية`);
@@ -2882,6 +2887,22 @@ function autoBillRentals(actor, at = Date.now()) {
   return out;
 }
 
+/** الإيجار المستحق ولم تصدر فاتورته حتى تاريخ الكشف — لكل عقد قائم للعميل (والمشروع) */
+function statementUnbilled(cid, pid, toDay) {
+  const until = Math.min(toDay + 1, dayNo(Date.now()) + 1);
+  return S.rentals
+    .filter((r) => r.customerId === cid && (!pid || r.projectId === pid) && !["CANCELLED", "CLOSED", "PENDING_APPROVAL"].includes(r.status))
+    .map((r) => { const g = rentalUnbilled(r, until).gross; return { r, gross: g, total: g + Math.round((g * S.settings.vatRate) / 100) }; })
+    .filter((x) => x.gross > 0);
+}
+/** إصدار فاتورة الإيجار من كشف الحساب (طلب خالد 2026-12-09): فاتورة لكل عقد بما لم يُفوتر حتى تاريخ الكشف — للمالية والمالك */
+function billFromStatement(cid, pid, toDay, actor) {
+  if (!CARD_EDITORS.includes(actor.role)) throw new DomainError("إصدار الفاتورة للمالية");
+  const until = Math.min(toDay + 1, dayNo(Date.now()) + 1);
+  const list = statementUnbilled(cid, pid, toDay);
+  if (!list.length) throw new DomainError("لا يوجد إيجار غير مفوتر حتى تاريخ الكشف");
+  return list.map((x) => billRental(x.r.id, actor, until));
+}
 /** تُستدعى عند دخول المالية/المالك: تنفّذ فوترة الشهر المنتهي مرة واحدة فقط */
 function maybeAutoBill(actor, at = Date.now()) {
   if (S.settings.autoBill === false || !CARD_EDITORS.includes(actor?.role)) return [];
@@ -3233,6 +3254,11 @@ function migrateState(st) {
   }
   // CR-016: حقول إضافية فقط (بلا تغيير إصدار): طلبات القائمة السوداء
   if (st) st.blRequests ||= [];
+  // 2026-12-09: إيقاف الفوترة الشهرية الآلية مرة واحدة (الفاتورة تصدر من كشف الحساب) — يمكن للمالك إعادتها من الإعدادات
+  if (st?.settings && !st.settings.autoBillOffV1) {
+    st.settings.autoBill = false;
+    st.settings.autoBillOffV1 = true;
+  }
   if (st) st.transfers ||= [];
   // CR-016: المستودعات — نوع لكل مستودع قديم + إضافة مستودعات المبيعات والصيانة والإهلاك إن لم توجد
   if (st && st.warehouses) {
@@ -3245,6 +3271,14 @@ function migrateState(st) {
       if (w.active === undefined) w.active = true;
     }
     for (const d of WAREHOUSES) if (!st.warehouses.some((w) => w.id === d.id)) st.warehouses.push({ ...d, access: [...d.access] });
+    // 2026-12-09: تخصيص المستودعات الرئيسية للبائعين مرة واحدة (إن لم تخصّصها المالية بعد) — بلا تغيير كميات
+    if (st.settings && !st.settings.mainWhAccess) {
+      for (const w of st.warehouses) {
+        const d = WAREHOUSES.find((x) => x.id === w.id);
+        if (d && w.kind === "MAIN" && !(w.access || []).length) w.access = [...d.access];
+      }
+      st.settings.mainWhAccess = true;
+    }
   }
   return st;
 }
@@ -4715,7 +4749,7 @@ function loginPage() {
       <button class="btn primary lg lg-btn" type="submit">دخول</button>
       <div class="lg-roster"><div class="lg-roster-h"><span>حسابات العرض</span><span class="xs">كلمة المرور <b class="num">2026</b></span></div>
       <div class="demo-users">${S.users.map((u) => `<button type="button" data-act="demoLogin" data-u="${u.username}"><span class="lg-av">${esc(u.name.replace(/^ال/, "")[0])}</span><span class="col" style="gap:0"><b class="small">${esc(u.name)}</b><span class="xs muted">${ROLE_LABEL[u.role]}</span></span><span class="xs num lg-un">${u.username}</span></button>`).join("")}</div></div>
-      <div class="lg-foot">س.ت <span class="num">${COMPANY.cr}</span> · ${COMPANY.address}</div>
+      <div class="lg-foot">${COMPANY.address}</div>
     </form></section></div>`;
 }
 Object.assign(ACTIONS, {
@@ -5513,6 +5547,7 @@ route("/rentals/new", ["rentals.create"], (_, query) => {
         <td class="num">${p.sku}</td>
         <td><b class="small">${esc(p.name)}</b>${l.qty > av ? `<div class="xs" style="color:var(--red)">يتجاوز المتاح (${av})</div>` : ""}</td>
         <td class="small">${esc(p.unit || "قطعة")}</td>
+        <td class="num" style="${l.qty > av ? "color:var(--red);font-weight:700" : ""}">${int(av)}</td>
         <td><input class="input cell" id="rqty-${i}" value="${l.qty}" inputmode="numeric" data-act-input="rentQtyIn" data-i="${i}"></td>
         <td><input class="input cell" id="rrate-${i}" value="${(l.rate / 100).toFixed(2)}" inputmode="decimal" data-act-input="rentRate" data-i="${i}" title="صفر للأصناف المرافقة المجانية"></td>
         <td class="num">${R.periods} ${U}</td>
@@ -5544,10 +5579,10 @@ route("/rentals/new", ["rentals.create"], (_, query) => {
     </div>
   </div>${custAlerts(R)}</div>
   <div class="win" style="margin-top:14px"><div class="win-tw"><table class="win-t"><thead>
-    <tr><th rowspan="2">كود الصنف</th><th rowspan="2">اسم الصنف</th><th rowspan="2">وحدة القياس</th><th rowspan="2">عدد القطع</th><th rowspan="2">السعر / ${U}</th><th rowspan="2">المدة</th><th rowspan="2">صافي المبلغ</th><th colspan="2">ضريبة القيمة المضافة</th><th rowspan="2">الإجمالي</th><th rowspan="2"></th></tr>
+    <tr><th rowspan="2">كود الصنف</th><th rowspan="2">اسم الصنف</th><th rowspan="2">وحدة القياس</th><th rowspan="2" title="المتاح للتأجير في المستودع المختار">المتاح بالمستودع</th><th rowspan="2">عدد القطع</th><th rowspan="2">السعر / ${U}</th><th rowspan="2">المدة</th><th rowspan="2">صافي المبلغ</th><th colspan="2">ضريبة القيمة المضافة</th><th rowspan="2">الإجمالي</th><th rowspan="2"></th></tr>
     <tr><th>المعدل</th><th>القيمة</th></tr></thead>
-    <tbody>${rows || `<tr><td colspan="11" class="faint small" style="text-align:center;padding:14px">اكتب كود الصنف أو اسمه في الخانة تحت الجدول</td></tr>`}</tbody>
-    <tfoot><tr><td colspan="3">${lines.length} سطر</td><td class="num">${nf0.format(lines.reduce((a, l) => a + l.qty, 0))}</td><td colspan="2"></td><td class="num">${money(est.gross)}</td><td></td><td class="num">${money(vatOf(est.gross, rate))}</td><td class="num">${money(est.gross + vatOf(est.gross, rate))}</td><td></td></tr></tfoot>
+    <tbody>${rows || `<tr><td colspan="12" class="faint small" style="text-align:center;padding:14px">اكتب كود الصنف أو اسمه في الخانة تحت الجدول — تظهر الكمية المتاحة في ${esc(whName(R.wh))}</td></tr>`}</tbody>
+    <tfoot><tr><td colspan="4">${lines.length} سطر</td><td class="num">${nf0.format(lines.reduce((a, l) => a + l.qty, 0))}</td><td colspan="2"></td><td class="num">${money(est.gross)}</td><td></td><td class="num">${money(vatOf(est.gross, rate))}</td><td class="num">${money(est.gross + vatOf(est.gross, rate))}</td><td></td></tr></tfoot>
   </table></div><div class="win-entry"><label class="small bold">إضافة صنف</label>${codeEntry(R, "rent", (p) => rateFor(p, R.basis))}</div></div>
   <div class="win-foot"><div class="card pos-summary win-sum"><div class="card-b">
     <div class="sum-row"><span class="muted">الإجمالي (${R.periods} ${U})</span><span>${money(est.gross)}</span></div>
@@ -5636,7 +5671,7 @@ route("/rentals", [], (_, query) => {
   if (query.f === "unsettled") rows = rows.filter((r) => rentalStatusCalc(r) === "RETURNED" && (S.invoices.filter((i) => i.refId === r.id).some((i) => invRemaining(i) > 0) || depositHeld(r.id) > 0));
   const onSite = (r) => r.lines.reduce((a, l) => a + l.delivered - l.returned, 0);
   const toDeliver = S.rentals.filter((r) => canSeeRental(u, r) && r.lines.some((l) => l.delivered < l.qty) && rentalStatusCalc(r) !== "RETURNED");
-  return `${pageHead(u.role === "WAREHOUSE" ? "التسليم والمرتجعات" : u.role === "SELLER" ? "إيجاراتي" : "الإيجارات", query.f ? `فلتر: ${{ active: "نشطة بالمواقع", late: "تجاوزت مدتها", unsettled: "غير مسوّاة" }[query.f]} · <a class="link" href="#/rentals">إزالة الفلتر</a>` : `${rows.length} عقد`, `${CARD_EDITORS.includes(u.role) ? `<button class="btn" data-act="autoBillNow" title="آخر تنفيذ: ${esc(S.autoBill?.month || "—")}">${ic("file")}الفوترة الشهرية</button>` : ""}${can(u, "rentals.create") ? `<a class="btn primary" href="#/rentals/new">${ic("plus")}إيجار جديد</a>` : ""}`)}
+  return `${pageHead(u.role === "WAREHOUSE" ? "التسليم والمرتجعات" : u.role === "SELLER" ? "إيجاراتي" : "الإيجارات", query.f ? `فلتر: ${{ active: "نشطة بالمواقع", late: "تجاوزت مدتها", unsettled: "غير مسوّاة" }[query.f]} · <a class="link" href="#/rentals">إزالة الفلتر</a>` : `${rows.length} عقد`, `${CARD_EDITORS.includes(u.role) && S.settings.autoBill ? `<button class="btn" data-act="autoBillNow" title="آخر تنفيذ: ${esc(S.autoBill?.month || "—")}">${ic("file")}الفوترة الشهرية</button>` : ""}${can(u, "rentals.create") ? `<a class="btn primary" href="#/rentals/new">${ic("plus")}إيجار جديد</a>` : ""}`)}
   ${toDeliver.length && can(u, "rentals.deliver") ? `<div class="alert info" style="margin-bottom:14px">${ic("truck")}<div><b>${toDeliver.length} عقد ينتظر التسليم</b>: ${toDeliver.slice(0, 4).map((r) => `<a class="link" href="#/rentals/${r.id}">${r.no}</a>`).join(" · ")}</div></div>` : ""}
   ${table(
     "rentals",
@@ -7285,7 +7320,7 @@ route("/settings", ["*"], () => {
     <div class="field"><label>حد خصم البائع %</label><input class="input" id="st-disc" value="${s.sellerMaxDiscountPct}" data-act-input="stSet" data-k="sellerMaxDiscountPct"></div>
     <div class="field"><label>أيام الاستحقاق الافتراضية للآجل</label><input class="input" id="st-cd" value="${s.creditDays}" data-act-input="stSet" data-k="creditDays"></div>
     <div class="field"><label>التنبيه قبل الاستحقاق (أيام)</label><input class="input" id="st-ds" value="${s.dueSoonDays}" data-act-input="stSet" data-k="dueSoonDays"></div>
-    <label class="row small field full" style="gap:8px"><input type="checkbox" data-act-change="stBool" data-k="autoBill" ${(UI.stf || s).autoBill !== false ? "checked" : ""}> الفوترة الشهرية الآلية للإيجارات (أول كل شهر عند دخول المالية)</label>
+    <label class="row small field full" style="gap:8px"><input type="checkbox" data-act-change="stBool" data-k="autoBill" ${(UI.stf || s).autoBill !== false ? "checked" : ""}> الفوترة الشهرية الآلية للإيجارات (موقوفة بطلب المؤسسة — الفاتورة تصدر من كشف الحساب)</label>
     <label class="row small field full" style="gap:8px"><input type="checkbox" data-act-change="stBool" data-k="whRule" ${(UI.stf || s).whRule ? "checked" : ""}> موظف المبيعات يبيع من مستودع المبيعات المخصص له فقط</label>
     <div class="field full xs muted">الربط مع هيئة الزكاة: <b>${zatcaLinked() ? "مفعّل" : "غير مفعّل (النظام جاهز)"}</b> — يُدار من <a class="link" href="#/zatca">صفحة الفوترة الإلكترونية</a></div>
   </div><button class="btn primary" style="margin-top:14px" data-act="stSave">حفظ الإعدادات</button></div>
@@ -7343,7 +7378,7 @@ ACTIONS.changePw = () => {
 const WH_KIND_BADGE = { MAIN: "b-blue", SALES: "b-green", MAINT: "b-amber", SCRAP: "b-red" };
 const canTransfer = (u) => ["OWNER", "FINANCE", "WAREHOUSE"].includes(u?.role);
 /** ما يظهر في صفحة المستودعات: البائع يرى مستودعات المبيعات المخصصة له فقط */
-const whPageList = (u) => S.warehouses.filter((w) => (u.role === "SELLER" ? (w.access || []).includes(u.id) : whVisible(u, w)));
+const whPageList = (u) => S.warehouses.filter((w) => whVisible(u, w) && (u.role !== "SELLER" || (w.kind || "MAIN") === "MAIN" || (w.access || []).includes(u.id)));
 function whTotals(whId) {
   const t = { AVAILABLE: 0, RESERVED: 0, RENTED: 0, MAINTENANCE: 0, DAMAGED: 0, items: 0, value: 0 };
   for (const p of S.products) {
@@ -7372,7 +7407,7 @@ route("/warehouses", [], () => {
       <div class="row" style="gap:6px;margin-top:10px"><a class="btn sm" href="#/warehouses/${w.id}">${ic("box")}الأصناف</a>${canTransfer(u) && w.active !== false ? `<button class="btn sm" data-act="trForm" data-from="${w.id}">${ic("refresh")}تحويل منه</button>` : ""}</div>
     </div>`;
   };
-  return `${pageHead("المستودعات", u.role === "SELLER" ? "مستودعات المبيعات المخصصة لك — البيع يُصرف منها" : "الرئيسي للإيجار والبيع · المبيعات لموظفي البيع · الصيانة والإهلاك لا يُصرف منهما", `${canTransfer(u) ? `<button class="btn" data-act="trForm">${ic("refresh")}تحويل بين المستودعات</button>` : ""}${admin ? `<button class="btn primary" data-act="whForm">${ic("plus")}مستودع جديد</button>` : ""}`)}
+  return `${pageHead("المستودعات", u.role === "SELLER" ? "المستودعات المخصصة لك — الرئيسي للتأجير والمبيعات للبيع، وكمياتها المتاحة" : "الرئيسي للإيجار والبيع · المبيعات لموظفي البيع · الصيانة والإهلاك لا يُصرف منهما", `${canTransfer(u) ? `<button class="btn" data-act="trForm">${ic("refresh")}تحويل بين المستودعات</button>` : ""}${admin ? `<button class="btn primary" data-act="whForm">${ic("plus")}مستودع جديد</button>` : ""}`)}
   ${list.length ? `<div class="grid g3">${list.map(card).join("")}</div>` : emptyBox("لا يوجد مستودع مخصّص لك — راجع المالية", "box")}
   ${trs.length ? `<div class="section-title">آخر سندات التحويل</div><div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الرقم</th><th>التاريخ</th><th>الصنف</th><th>الكمية</th><th>من</th><th>إلى</th><th>الموظف</th><th>ملاحظات</th></tr></thead><tbody>${trs.map((t) => `<tr><td class="num">${t.no}</td><td class="num">${fmtDT(t.at)}</td><td><a class="link" href="#/inventory/${t.pid}">${esc(prodName(t.pid))}</a></td><td><b>${int(t.qty)}</b></td><td class="small">${esc(whName(t.fromWh))} <span class="xs muted">(${STATE_LABEL[t.fromState]})</span></td><td class="small">${esc(whName(t.toWh))} <span class="xs muted">(${STATE_LABEL[t.toState]})</span></td><td class="small">${esc(userName(t.by))}</td><td class="small">${esc(t.notes || "")}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
 });
@@ -8113,6 +8148,12 @@ function periodPicker(base, cid, pid, from, to) {
   return `<div class="row wrap"><span class="muted small">الفترة من</span><input type="date" class="input" style="width:155px;height:36px" value="${dayToISO(from)}" data-act-change="stmtFrom" data-base="${base}" data-c="${cid}" data-p="${pid || ""}" data-other="${dayToISO(to)}"><span class="muted small">إلى</span><input type="date" class="input" style="width:155px;height:36px" value="${dayToISO(to)}" max="${isoDay(Date.now())}" data-act-change="stmtTo" data-base="${base}" data-c="${cid}" data-p="${pid || ""}" data-other="${dayToISO(from)}"></div>`;
 }
 Object.assign(ACTIONS, {
+  stmtBill: (el) => {
+    const { c, p, to } = el.dataset;
+    const n = statementUnbilled(c, p || null, +to).length;
+    confirmDialog("إصدار فاتورة الإيجار من الكشف", `ستصدر <b class="num">${n}</b> فاتورة إيجار (فاتورة لكل عقد) عن الأيام غير المفوترة حتى <b class="num">${fmtDate(dayStart(+to))}</b>، وتظهر في الكشف. لا يُفوتر أي يوم مرتين.`, () =>
+      runAction(null, () => { closeModal(); return billFromStatement(c, p || null, +to, ME); }, (out) => `صدرت ${out.length} فاتورة إيجار: ${out.map((i) => i.no).join("، ")}`), { danger: false, yes: "إصدار الفاتورة" });
+  },
   stmtFrom: (el) => go(`${el.dataset.base}/${el.dataset.c}?from=${el.value}&to=${el.dataset.other}${el.dataset.p ? "&project=" + el.dataset.p : ""}`),
   stmtTo: (el) => go(`${el.dataset.base}/${el.dataset.c}?from=${el.dataset.other}&to=${el.value}${el.dataset.p ? "&project=" + el.dataset.p : ""}`),
 });
@@ -8182,14 +8223,19 @@ route("/print/acct/:id", [], ({ id }, query) => {
   rows.forEach((r) => (r.bal = bal += r.debit - r.credit));
   const dSum = rows.reduce((s, r) => s + r.debit, 0),
     cSum = rows.reduce((s, r) => s + r.credit, 0);
+  const unb = statementUnbilled(id, pid, to);
+  const unbT = unb.reduce((s, x) => s + x.total, 0);
   const sheet = `<div class="print-sheet">${sheetHead(c.fileNo ? "ملف " + c.fileNo : c.code, `كشف حساب الفترة من ${fmtDate(fromT)} إلى ${fmtDate(toT - DAY)}`)}
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>المشروع: <b>${pid ? esc(projName(pid)) : "كل المشاريع"}</b></div></div>
     <table class="ps-table"><thead><tr><th>التاريخ</th><th style="width:40%">البيان</th><th>رقم المستند</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead>
     <tbody><tr><td></td><td style="text-align:right"><b>رصيد سابق</b></td><td></td><td></td><td></td><td class="num"><b>${nf2.format(opening / 100)}</b></td></tr>${rows.map((r) => `<tr><td class="num">${fmtDate(r.at)}</td><td style="text-align:right">${esc(r.desc)}</td><td class="num">${r.no}</td><td class="num">${r.debit ? nf2.format(r.debit / 100) : ""}</td><td class="num">${r.credit ? nf2.format(r.credit / 100) : ""}</td><td class="num">${nf2.format(r.bal / 100)}</td></tr>`).join("")}${Array.from({ length: Math.max(0, 10 - rows.length) }, () => "<tr>" + "<td></td>".repeat(6) + "</tr>").join("")}</tbody>
     <tfoot><tr><th colspan="3" style="text-align:right">الإجمالي ( ${tafqeet(Math.max(0, bal)).replace("فقط ", "")} )</th><th class="num">${nf2.format(dSum / 100)}</th><th class="num">${nf2.format(cSum / 100)}</th><th class="num">${nf2.format(bal / 100)}</th></tr></tfoot></table>
+    ${unb.length ? `<div style="margin-top:10px;font-weight:800;color:#1e3a8a">إيجار مستحق لم تصدر فاتورته حتى ${fmtDate(toT - DAY)}</div>
+    <table class="ps-table" style="margin-top:4px"><thead><tr><th>العقد</th><th>المشروع</th><th>قبل الضريبة</th><th>شامل الضريبة</th></tr></thead><tbody>${unb.map((x) => `<tr><td class="num">${x.r.no}</td><td>${esc(projName(x.r.projectId))}</td><td class="num">${nf2.format(x.gross / 100)}</td><td class="num">${nf2.format(x.total / 100)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><th colspan="3" style="text-align:right">الرصيد شاملًا الإيجار غير المفوتر</th><th class="num">${nf2.format((bal + unbT) / 100)}</th></tr></tfoot></table>` : ""}
     <div class="small" style="margin-top:12px;color:#0f172a"><b>ملحوظة:</b> كشف الحساب المقدم مطابق ماليًا وكميًا في حالة عدم الاعتراض عليه خلال ثلاثة أيام من توقيعكم بالاستلام.</div>
     <div class="ps-sign"><div>المستلم</div><div>${COMPANY.name}</div></div>${tplStamp(Date.now())}${sheetFoot()}</div>`;
-  return `<div class="content" style="max-width:1150px">${pageHead("كشف حساب العميل", `${esc(c.name)} — بنفس شكل كشف «ك» المعتمد في المؤسسة`, `${periodPicker("/print/acct", id, pid, from, to)}${bal > 0 ? waButton(c.mobile, msgStatement(c, bal), "واتساب الرصيد") : ""}${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="#/customers/${id}${pid ? "?project=" + pid : ""}">رجوع</a>`)}<div class="print-wrap">${sheet}</div></div>`;
+  return `<div class="content" style="max-width:1150px">${pageHead("كشف حساب العميل", `${esc(c.name)} — بنفس شكل كشف «ك» المعتمد في المؤسسة`, `${periodPicker("/print/acct", id, pid, from, to)}${unb.length && CARD_EDITORS.includes(ME.role) ? `<button class="btn primary" data-act="stmtBill" data-c="${id}" data-p="${pid || ""}" data-to="${to}" data-label="إصدار فاتورة الإيجار">${ic("file")}إصدار فاتورة الإيجار (${nf2.format(unbT / 100)})</button>` : ""}${bal > 0 ? waButton(c.mobile, msgStatement(c, bal), "واتساب الرصيد") : ""}${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="#/customers/${id}${pid ? "?project=" + pid : ""}">رجوع</a>`)}<div class="print-wrap">${sheet}</div></div>`;
 });
 
 /* ─── الحركة الشهرية للصندوق — فرع المدينة ─── */
@@ -10343,8 +10389,10 @@ function runAcceptance() {
     check(G3, "البائع لا يملك أرصدة البنوك ولا لوحة المالك", !can(s1, "accounts") && !can(s1, "dash.finance") && can(owner, "accounts"));
     check(G3, "المالية لا تدير المستخدمين", !can(fin, "users.manage") && !PERMS.FINANCE.includes("*"));
     const dual = S.products.find((p) => p.family === "برواز البرق");
-    const e8 = expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: dual.id, count: 8 }], term: "CREDIT" }, s1));
+    const e8 = expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: dual.id, count: 8 }], term: "CREDIT" }, owner));
     check(G3, "صنف متاحه 5 في أ و10 في ب: بيع 8 من أ مرفوض مع اقتراح ب", !!e8 && e8.includes(byId(S.warehouses, "w2").name), e8 || "");
+    const e8s = expectErr(() => createSale({ customerId: cust.id, projectId: pA.id, wh: "w1", lines: [{ pid: dual.id, count: 8 }], term: "CREDIT" }, s1));
+    check(G3, "البائع لا يُقترح عليه مستودع غير مخصّص له", !!e8s && !e8s.includes(byId(S.warehouses, "w2").name), e8s || "");
 
     /* 4. السعر */
     // قواعد الأعمال: BR-007
@@ -10721,6 +10769,9 @@ function runAcceptance() {
       !!expectErr(() => transferStock({ pid: frame.id, fromWh: "w1", toWh: wMaint.id, qty: 99999, idemKey: "acc-wh-tr2" }, yard)) &&
       !!expectErr(() => transferStock({ pid: frame.id, fromWh: "w1", toWh: wSales.id, qty: 1, idemKey: "acc-wh-tr3" }, s1)));
     const nw = saveWarehouse({ name: "مستودع مبيعات ينبع", kind: "SALES", access: [s2.id] }, fin);
+    check(G21, "البائع يرى للتأجير المستودع الرئيسي المخصص له فقط (طلب خالد 2026-12-09)", userWarehouses(s1, "rental").map((w) => w.id).join() === "w1" && userWarehouses(s2, "rental").map((w) => w.id).join() === "w1,w2");
+    { const rp = S.products.find((p) => p.len && bal(p.id, "w2").AVAILABLE > 0); const cp = S.projects.find((p) => p.customerId === cust.id);
+      check(G21, "البائع لا يؤجّر من مستودع رئيسي غير مخصّص له", !!expectErr(() => createRental({ customerId: cust.id, projectId: cp.id, wh: "w2", basis: "MONTHLY", periods: 1, mode: "FIXED", lines: [{ pid: rp.id, qty: 1 }], idemKey: "acc-wh-r2" }, s1))); }
     check(G21, "المالية تنشئ مستودعًا وتخصصه، والبائع لا ينشئ", !!byId(S.warehouses, nw.id) && userWarehouses(s2, "sale").some((w) => w.id === nw.id) && !userWarehouses(s1, "sale").some((w) => w.id === nw.id) && !!expectErr(() => saveWarehouse({ name: "س", kind: "MAIN" }, s1)));
     check(G21, "لا يُوقف مستودع فيه رصيد", !!expectErr(() => saveWarehouse({ ...wSales, active: false }, fin)));
     S.settings.whRule = false;
@@ -10742,13 +10793,19 @@ function runAcceptance() {
     check(G22, "المعدات لدى العميل = رصيد القطع في كشف الحساب (لكل عميل ولكل مشروع)", okPieces);
     const kDue = S.customers.every((c) => rentDueFromStatement(c.id) === S.invoices.filter((i) => i.customerId === c.id && i.kind === "RENTAL" && i.status !== "CANCELLED").reduce((a, i) => a + invRemaining(i), 0));
     check(G22, "الإيجار المستحق = المتبقي على فواتير الإيجار في الكشف", kDue && customerSummary(cust.id).balance >= rentDueFromStatement(cust.id));
-    const abAt = Date.now();
-    const abUntil = monthStartDay(abAt);
-    const abDue = S.rentals.filter((r) => !["CANCELLED", "CLOSED"].includes(r.status) && rentalUnbilled(r, abUntil).gross > 0).length;
-    S.autoBill = null;
-    const ab1 = maybeAutoBill(fin, abAt);
-    check(G22, "الفوترة الشهرية: فاتورة لكل عقد فيه أيام غير مفوترة قبل بداية الشهر، وكلها تظهر في كشف الحساب", ab1.length === abDue && ab1.every((i) => i.kind === "RENTAL" && statementRows(i.customerId).some((r) => r.no === i.no)), `${ab1.length}/${abDue}`);
-    check(G22, "لا تتكرر في نفس الشهر ولا تُفوتر يومًا مرتين، والبائع لا يشغّلها", maybeAutoBill(fin, abAt).length === 0 && autoBillRentals(fin, abAt).length === 0 && maybeAutoBill(s1, abAt).length === 0);
+    // طلب خالد 2026-12-09: لا فاتورة فترة آلية — يعتمدون على كشف الحساب ثم يصدرون الفاتورة منه
+    check(G22, "لا فوترة شهرية آلية (موقوفة بالإعدادات)", S.settings.autoBill === false && maybeAutoBill(fin).length === 0);
+    {
+      const today = dayNo(Date.now());
+      const rb = S.rentals.find((r) => !["CANCELLED", "CLOSED", "PENDING_APPROVAL"].includes(r.status) && rentalUnbilled(r, today + 1).gross > 0);
+      const before = statementUnbilled(rb.customerId, rb.projectId, today);
+      const want = before.reduce((a, x) => a + x.total, 0);
+      check(G22, "كشف الحساب يُظهر الإيجار المستحق غير المفوتر لكل عقد", before.length > 0 && want > 0, `${before.length} عقد · ${(want / 100).toFixed(2)}`);
+      check(G22, "البائع لا يُصدر الفاتورة من الكشف", !!expectErr(() => billFromStatement(rb.customerId, rb.projectId, today, s1)));
+      const out = billFromStatement(rb.customerId, rb.projectId, today, fin);
+      check(G22, "المالية تُصدر فاتورة الإيجار من الكشف: فاتورة لكل عقد بنفس المبلغ، وتظهر في الكشف", out.length === before.length && out.reduce((a, i) => a + i.total, 0) === want && out.every((i) => i.kind === "RENTAL" && statementRows(i.customerId).some((r) => r.no === i.no)));
+      check(G22, "بعد الإصدار لا يبقى إيجار غير مفوتر حتى تاريخ الكشف، ولا يُفوتر يوم مرتين", statementUnbilled(rb.customerId, rb.projectId, today).length === 0 && !!expectErr(() => billFromStatement(rb.customerId, rb.projectId, today, fin)));
+    }
 
     /* 23. القائمة السوداء بطلب من البائع (CR-016) */
     // قواعد الأعمال: BR-056

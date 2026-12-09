@@ -37,7 +37,7 @@ function loginPage() {
       <button class="btn primary lg lg-btn" type="submit">دخول</button>
       <div class="lg-roster"><div class="lg-roster-h"><span>حسابات العرض</span><span class="xs">كلمة المرور <b class="num">2026</b></span></div>
       <div class="demo-users">${S.users.map((u) => `<button type="button" data-act="demoLogin" data-u="${u.username}"><span class="lg-av">${esc(u.name.replace(/^ال/, "")[0])}</span><span class="col" style="gap:0"><b class="small">${esc(u.name)}</b><span class="xs muted">${ROLE_LABEL[u.role]}</span></span><span class="xs num lg-un">${u.username}</span></button>`).join("")}</div></div>
-      <div class="lg-foot">س.ت <span class="num">${COMPANY.cr}</span> · ${COMPANY.address}</div>
+      <div class="lg-foot">${COMPANY.address}</div>
     </form></section></div>`;
 }
 Object.assign(ACTIONS, {

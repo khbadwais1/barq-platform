@@ -10895,6 +10895,14 @@ function hrItems(today = dayNo(Date.now()), alertDays = hrAlertDays()) {
     for (const v of S.hr.vehicles.filter((v) => v.active)) {
       const holder = { id: v.id, name: v.plate };
       for (const [k, label] of HR_VEH_DOCS) mk("veh", "veh", holder, v.model || "", "#/hr/vehicles/" + v.id, k, label, v[k]);
+      // موعد الصيانة القادمة: من آخر صيانة مسجّلة فقط (الصيانة الأحدث تلغي موعد ما قبلها)
+      const ns = hrNextService(v);
+      if (ns) mk("veh", "veh", holder, `آخر صيانة ${fmtDate(parseDay(ns.rec.day))} · ${ns.rec.desc}`, "#/hr/vehicles/" + v.id, "nextService", "موعد الصيانة القادمة", ns.day);
+      // الضمانات: تنبيه قبل انتهائها فقط — الضمان المنتهي يبقى في السجل ولا يُنبَّه عليه
+      for (const r of v.records || []) {
+        if (!r.warrantyUntil || dayNo(parseDay(r.warrantyUntil)) < today) continue;
+        mk("veh", "veh", holder, `${r.vendor ? r.vendor + " · " : ""}فاتورة ${fmtDate(parseDay(r.day))}`, "#/hr/vehicles/" + v.id, "war-" + r.id, "ضمان: " + r.desc, r.warrantyUntil);
+      }
     }
     const ord = (x) => (x.status === "MISSING" ? 1e6 : x.days);
     return out.sort((a, b) => ord(a) - ord(b) || a.holder.localeCompare(b.holder, "ar"));
@@ -10974,8 +10982,18 @@ function seedHr() {
     ["ه و ي 2655", "نيسان ونيت 2021", null, 95, 95, 95, null],
   ];
   V.forEach(([plate, model, drv, reg, ins, insp, op], i) => {
-    S.hr.vehicles.push({ id: "veh-" + String(i + 1).padStart(6, "0"), plate, model, driverId: drv === null ? null : S.hr.employees[drv].id, regExp: d(reg), insExp: d(ins), inspExp: d(insp), opCardExp: d(op), notes: "", active: true, createdAt: Date.now() });
+    S.hr.vehicles.push({ id: "veh-" + String(i + 1).padStart(6, "0"), plate, model, driverId: drv === null ? null : S.hr.employees[drv].id, regExp: d(reg), insExp: d(ins), inspExp: d(insp), opCardExp: d(op), notes: "", active: true, createdAt: Date.now(), records: [] });
   });
+  // سجل الصيانات والفواتير والضمانات (مبالغ للسجل فقط — بالهللة)
+  const rec = (vi, n, type, desc, vendor, invoiceNo, amount, extra = {}) =>
+    S.hr.vehicles[vi].records.push({ id: "vr-" + String(S.hr.vehicles[vi].records.length + 1 + vi * 100).padStart(6, "0"), type, day: d(n), desc, vendor, invoiceNo, amount, odometer: extra.odometer || null, warrantyUntil: extra.war === undefined ? null : d(extra.war), nextDue: extra.next === undefined ? null : d(extra.next), note: extra.note || "", attachment: null, by: "system", at: dayStart(today + n) + 10 * 3600000 });
+  rec(0, -120, "PART", "بطارية 70 أمبير", "محل الأمانة لقطع الغيار", "1452", 42000, { war: 20 });
+  rec(0, -40, "MAINT", "تغيير زيت وفلاتر", "ورشة النخبة", "3381", 35000, { odometer: 84200, next: 10 });
+  rec(1, -200, "PART", "4 كفرات جديدة", "مركز الإطارات الحديث", "A-778", 260000, { war: 300 });
+  rec(1, -90, "MAINT", "صيانة الفرامل وتغيير الفحمات", "ورشة النخبة", "3122", 78000, { odometer: 151000, next: -5 });
+  rec(2, -400, "PART", "دينمو كهرباء", "محل الأمانة لقطع الغيار", "1009", 95000, { war: -30 });
+  rec(2, -15, "MAINT", "إصلاح تسريب الرديتر", "ورشة الشاحنات", "W-552", 120000, { odometer: 302400, next: 75, note: "تم تغيير الخرطوم العلوي" });
+  rec(2, -15, "OTHER", "غسيل وتشحيم", "محطة الطريق", "", 8000);
 }
 
 /* ─── العمليات (تُسجَّل كلها في سجل التدقيق) ─── */
@@ -11097,12 +11115,69 @@ function hrSaveVehicle(f, actor) {
     Object.assign(v, data);
     audit(actor, "HR_VEH_UPDATE", "Vehicle", v.id, before, data);
   } else {
-    v = { id: uid("veh"), ...data, createdAt: Date.now(), createdBy: actor.id };
+    v = { id: uid("veh"), ...data, records: [], createdAt: Date.now(), createdBy: actor.id };
     S.hr.vehicles.push(v);
     audit(actor, "HR_VEH_CREATE", "Vehicle", v.id, null, data);
   }
   touch();
   return v;
+}
+
+/* ─── سجل السيارة: الصيانات والفواتير والضمانات — BR-070 ─── */
+const HR_REC_TYPES = { MAINT: ["صيانة", "b-blue"], PART: ["شراء قطعة", "b-green"], OTHER: ["فاتورة أخرى", "b-gray"] };
+const hrVehRecords = (v) => [...(v.records || [])].sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at);
+/** موعد الصيانة القادمة = موعد آخر صيانة مسجّلة (إن كُتب) */
+function hrNextService(v) {
+  const last = hrVehRecords(v).find((r) => r.type === "MAINT");
+  return last && last.nextDue ? { day: last.nextDue, rec: last } : null;
+}
+/** إجمالي مبالغ السجل (للمتابعة فقط — لا يُرحّل للصندوق أو الدفاتر) */
+function hrVehSpend(v, fromIso = null) {
+  return (v.records || []).filter((r) => !fromIso || r.day >= fromIso).reduce((a, r) => a + (r.amount || 0), 0);
+}
+function hrSaveRecord(vehId, f, actor) {
+  hrGuard(actor);
+  const v = byId(S.hr.vehicles, vehId);
+  if (!v) throw new DomainError("السيارة غير موجودة");
+  v.records ||= [];
+  const type = HR_REC_TYPES[f.type] ? f.type : "MAINT";
+  const desc = String(f.desc || "").trim();
+  if (!desc) throw new DomainError(type === "PART" ? "اكتب اسم القطعة" : "اكتب وصف الصيانة أو الفاتورة");
+  const day = hrIso(f.day);
+  if (!day) throw new DomainError("اختر تاريخ الفاتورة");
+  if (dayNo(parseDay(day)) > dayNo(Date.now())) throw new DomainError("تاريخ الفاتورة لا يكون في المستقبل");
+  const amount = typeof f.amount === "number" ? Math.round(f.amount) : parseMoney(f.amount || "0");
+  if (!(amount >= 0)) throw new DomainError("المبلغ غير صحيح");
+  const warrantyUntil = hrIso(f.warrantyUntil);
+  if (warrantyUntil && warrantyUntil < day) throw new DomainError("نهاية الضمان قبل تاريخ الفاتورة");
+  const nextDue = type === "MAINT" ? hrIso(f.nextDue) : null;
+  if (nextDue && nextDue <= day) throw new DomainError("موعد الصيانة القادمة يكون بعد تاريخ الصيانة");
+  const odo = parseInt(toLatin(String(f.odometer ?? "")).replace(/[^0-9]/g, ""), 10);
+  const data = { type, day, desc, vendor: String(f.vendor || "").trim(), invoiceNo: toLatin(String(f.invoiceNo || "")).trim(), amount, odometer: Number.isFinite(odo) ? odo : null, warrantyUntil, nextDue, note: String(f.note || "").trim(), attachment: f.attachment || null };
+  let r = f.id ? v.records.find((x) => x.id === f.id) : null;
+  if (f.id && !r) throw new DomainError("السجل غير موجود");
+  const slim = (o) => ({ ...o, attachment: o.attachment ? o.attachment.name : null });
+  if (r) {
+    const before = slim(r);
+    Object.assign(r, data);
+    audit(actor, "HR_VEH_RECORD_UPDATE", "Vehicle", v.id, before, slim(r));
+  } else {
+    r = { id: uid("vr"), ...data, by: actor.id, at: Date.now() };
+    v.records.push(r);
+    audit(actor, "HR_VEH_RECORD_CREATE", "Vehicle", v.id, null, slim(r));
+  }
+  touch();
+  return r;
+}
+function hrDeleteRecord(vehId, recId, actor) {
+  hrGuard(actor);
+  const v = byId(S.hr.vehicles, vehId);
+  const r = v && (v.records || []).find((x) => x.id === recId);
+  if (!r) throw new DomainError("السجل غير موجود");
+  v.records = v.records.filter((x) => x !== r);
+  audit(actor, "HR_VEH_RECORD_DELETE", "Vehicle", v.id, { ...r, attachment: r.attachment ? r.attachment.name : null }, null);
+  touch();
+  return r;
 }
 
 /* ─── مكونات العرض ─── */
@@ -11278,6 +11353,7 @@ route("/hr/vehicles", ["hr"], () => {
       dc("inspExp", "الفحص الدوري"),
       dc("opCardExp", "بطاقة التشغيل"),
       { key: "dc", label: "بطاقة تشغيل السائق", value: (v) => (drv(v)?.driverCardExp ? parseDay(drv(v).driverCardExp) : 0), text: (v) => hrG(drv(v)?.driverCardExp), render: (v) => (drv(v) ? hrDateCell(drv(v).driverCardExp) : '<span class="faint">—</span>') },
+      { key: "r", label: "الصيانات والفواتير", value: (v) => hrVehSpend(v), text: (v) => (hrVehSpend(v) / 100).toFixed(2), render: (v) => ((v.records || []).length ? `<div class="col" style="gap:2px;align-items:flex-start">${sar(hrVehSpend(v))}<span class="xs muted">${v.records.length} سجل${hrNextService(v) ? ` · الصيانة القادمة <span class="num">${hrG(hrNextService(v).day)}</span>` : ""}</span></div>` : '<span class="faint">لا سجلات</span>') },
       { key: "w", label: "الحالة العامة", value: (v) => HR_RANK[worst(v)], text: (v) => HR_ST[worst(v)][0], render: (v) => hrBadge(worst(v)) },
     ],
     S.hr.vehicles.filter((v) => v.active),
@@ -11293,8 +11369,38 @@ route("/hr/vehicles/:id", ["hr"], ({ id }) => {
   <div class="grid g2">
     <div class="card"><div class="card-h"><h3>${ic("truck")} وثائق السيارة</h3><span class="chip">التنبيه قبل ${hrAlertDays()} يوم</span></div><div class="card-b" style="padding-top:0">${HR_VEH_DOCS.map(([k, l]) => hrDocRow(l, v[k])).join("")}</div></div>
     <div class="card"><div class="card-h"><h3>${ic("user")} السائق المسند</h3></div><div class="card-b" style="padding-top:${d ? 0 : 14}px">${d ? `${hrDocRow(`<a class="link" href="#/hr/employees/${d.id}">${esc(d.name)}</a>`, d.driverCardExp, `<span class="xs muted">بطاقة تشغيل السائق · إقامة <span class="num">${d.iqama}</span></span>`)}<div style="margin-top:10px">${hrTravelChip(d)}</div>` : `${emptyBox("لا يوجد سائق مسند لهذه السيارة", "user")}`}${v.notes ? `<div class="hint" style="margin-top:10px">${esc(v.notes)}</div>` : ""}</div></div>
-  </div>`;
+  </div>
+  ${hrRecordsSection(v)}`;
 });
+
+/** قسم «الصيانات والفواتير والضمانات» في ملف السيارة */
+function hrRecordsSection(v) {
+  const recs = hrVehRecords(v);
+  const today = dayNo(Date.now());
+  const yearStart = isoDay(Date.UTC(new Date(Date.now() + RIYADH).getUTCFullYear(), 0, 1) - RIYADH);
+  const ns = hrNextService(v);
+  const nsSt = ns ? hrDocStatus(ns.day) : null;
+  const wars = recs.filter((r) => r.warrantyUntil && dayNo(parseDay(r.warrantyUntil)) >= today);
+  const warCell = (r) => {
+    if (!r.warrantyUntil) return '<span class="faint">—</span>';
+    const st = hrDocStatus(r.warrantyUntil);
+    return `<div class="col" style="gap:2px;align-items:flex-start"><span class="badge ${HR_ST[st.status][1]} num">${hrG(r.warrantyUntil)}</span><span class="xs muted">${st.status === "EXPIRED" ? "انتهى الضمان" : hrDaysText(st)}</span></div>`;
+  };
+  const rows = recs
+    .map(
+      (r) => `<tr><td class="num">${hrG(r.day)}<div class="xs muted">${hrH(r.day)}</div></td><td><span class="badge ${HR_REC_TYPES[r.type][1]}">${HR_REC_TYPES[r.type][0]}</span></td><td><b>${esc(r.desc)}</b>${r.note ? `<div class="xs muted">${esc(r.note)}</div>` : ""}${r.type === "MAINT" && r.nextDue ? `<div class="xs muted">الصيانة القادمة <span class="num">${hrG(r.nextDue)}</span></div>` : ""}</td><td>${esc(r.vendor || "—")}</td><td class="num">${esc(r.invoiceNo || "—")}</td><td>${sar(r.amount)}</td><td class="num">${r.odometer ? nf0.format(r.odometer) + " كم" : "—"}</td><td>${warCell(r)}</td><td>${r.attachment?.data ? `<a class="btn sm" href="${r.attachment.data}" download="${esc(r.attachment.name)}" title="${esc(r.attachment.name)}">${ic("clip")}المرفق</a>` : r.attachment ? `<span class="xs muted">${esc(r.attachment.name)}</span>` : '<span class="faint">—</span>'}</td><td><div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm ghost" data-act="hrRecEdit" data-v="${v.id}" data-id="${r.id}" title="تعديل">${ic("edit")}</button><button class="btn sm ghost" data-act="hrRecDel" data-v="${v.id}" data-id="${r.id}" title="حذف">${ic("x")}</button></div></td></tr>`,
+    )
+    .join("");
+  return `<div class="section-title">${ic("tools")} الصيانات والفواتير والضمانات</div>
+  <div class="grid g3" style="margin-bottom:12px">
+    ${kpi({ label: "مصروف السيارة هذه السنة", value: sar(hrVehSpend(v, yearStart)), icon: "receipt", sub: `الإجمالي ${nf2.format(hrVehSpend(v) / 100)} ر.س في ${recs.length} سجل` })}
+    ${kpi({ label: "موعد الصيانة القادمة", value: ns ? `<span class="num">${hrG(ns.day)}</span>` : "—", icon: "calendar", color: nsSt ? (nsSt.status === "EXPIRED" ? "#dc2626" : nsSt.status === "SOON" ? "#d97706" : "#059669") : undefined, sub: ns ? hrDaysText(nsSt).replace("منتهي منذ", "متأخرة منذ") : "يُحدَّد عند تسجيل الصيانة" })}
+    ${kpi({ label: "ضمانات سارية", value: int(wars.length), icon: "shield", color: "#2563eb", sub: wars.length ? wars.slice(0, 2).map((r) => r.desc).join("، ") : "لا ضمانات سارية" })}
+  </div>
+  <div class="card"><div class="card-h"><h3>سجل السيارة</h3><div class="row" style="gap:6px"><button class="btn sm primary" data-act="hrRecNew" data-v="${v.id}" data-t="MAINT">${ic("plus")}صيانة</button><button class="btn sm" data-act="hrRecNew" data-v="${v.id}" data-t="PART">${ic("plus")}شراء قطعة / ضمان</button><button class="btn sm" data-act="hrRecNew" data-v="${v.id}" data-t="OTHER">${ic("plus")}فاتورة أخرى</button></div></div>
+  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>التاريخ</th><th>النوع</th><th>الوصف</th><th>الورشة / المورد</th><th>رقم الفاتورة</th><th>المبلغ</th><th>العداد</th><th>الضمان حتى</th><th>الفاتورة</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="10">${emptyBox("لا توجد صيانات أو فواتير مسجّلة لهذه السيارة", "tools")}</td></tr>`}</tbody></table></div>
+  <div class="card-b xs muted">${ic("info").replace("<svg", '<svg style="width:12px;height:12px;vertical-align:-2px"')} المبالغ هنا للمتابعة فقط ولا تُسجَّل في الصندوق أو الحسابات — لصرف المبلغ استخدم سند الصرف. يصل تنبيه قبل انتهاء أي ضمان وقبل موعد الصيانة القادمة.</div></div>`;
+}
 
 /* ─── النماذج ─── */
 /** حقل تاريخ بالميلادي مع إدخال/عرض الهجري (الإقامات تُتابع بالهجري عادة) */
@@ -11348,6 +11454,24 @@ function hrTravelForm() {
     <div class="field full"><label>ملاحظة</label><input class="input" id="hrT-note" value="${esc(f.note || "")}" placeholder="مثال: إجازة سنوية" data-act-input="hrFSet" data-f="hrT" data-k="note"></div>
   </div>`;
 }
+function hrRecForm() {
+  const f = UI.hrR;
+  const fld = (k, label, ph = "", attrs = "") => `<div class="field"><label>${label}</label><input class="input" id="hrR-${k}" value="${esc(f[k] ?? "")}" placeholder="${ph}" data-act-input="hrFSet" data-f="hrR" data-k="${k}" ${attrs}></div>`;
+  return `<div class="field" style="margin-bottom:12px"><label>النوع</label><div class="seg">${Object.entries(HR_REC_TYPES).map(([k, [l]]) => `<button class="${f.type === k ? "on" : ""}" data-act="hrRType" data-k="${k}">${l}</button>`).join("")}</div></div>
+  <div class="form-grid">
+    ${fld("desc", f.type === "PART" ? "القطعة *" : f.type === "MAINT" ? "وصف الصيانة *" : "البيان *", f.type === "PART" ? "مثال: بطارية 70 أمبير" : f.type === "MAINT" ? "مثال: تغيير زيت وفلاتر" : "مثال: غسيل وتشحيم")}
+    ${fld("vendor", f.type === "MAINT" ? "الورشة" : "المورد / المحل")}
+    ${hrDateField("hrR", "day", "تاريخ الفاتورة *", false)}
+    ${fld("invoiceNo", "رقم الفاتورة", "", 'dir="ltr"')}
+    ${fld("amount", "المبلغ (ر.س)", "0.00", 'inputmode="decimal" dir="ltr"')}
+    ${fld("odometer", "قراءة العداد (كم)", "اختياري", 'inputmode="numeric" dir="ltr"')}
+    ${hrDateField("hrR", "warrantyUntil", "الضمان حتى (إن وُجد ضمان)")}
+    ${f.type === "MAINT" ? hrDateField("hrR", "nextDue", "موعد الصيانة القادمة") : ""}
+    <div class="field full"><label>ملاحظة</label><input class="input" id="hrR-note" value="${esc(f.note || "")}" data-act-input="hrFSet" data-f="hrR" data-k="note"></div>
+    <div class="field full"><label>صورة الفاتورة أو الضمان</label><div class="row wrap" style="gap:8px"><label class="btn sm">${ic("clip")}إرفاق صورة أو PDF<input type="file" accept="image/*,application/pdf" style="display:none" data-act-change="hrRFile"></label>${f.attachment ? `<span class="chip">${esc(f.attachment.name)}</span><button class="btn sm ghost" data-act="hrRFileDel">${ic("x")}</button>` : ""}</div></div>
+  </div>
+  <div class="hint" style="margin-top:10px">للمتابعة فقط — المبلغ لا يُسجَّل في الصندوق أو الحسابات.</div>`;
+}
 const hrSaveBtn = (act, label) => `<button class="btn primary" data-act="${act}" data-label="${label}">${ic("check")}${label}</button><button class="btn" data-act="closeModal">إلغاء</button>`;
 
 /** يحوّل نصًا هجريًا (يوم/شهر/سنة أو سنة/شهر/يوم) إلى تاريخ ميلادي ISO */
@@ -11399,6 +11523,49 @@ Object.assign(ACTIONS, {
     const t = hrTravelState(e);
     UI.hrT = { empId: e.id, type: t.outside ? "ENTRY" : "EXIT", kind: "REENTRY", day: isoDay(Date.now()), returnBy: "", note: "" };
     openModal(t.outside ? "تسجيل دخول للمملكة" : "تسجيل خروج من المملكة", hrTravelForm, hrSaveBtn("hrTravelSave", t.outside ? "تسجيل الدخول" : "تسجيل الخروج"));
+  },
+  hrRecNew: (el) => {
+    UI.hrR = { vehId: el.dataset.v, type: el.dataset.t || "MAINT", day: isoDay(Date.now()), desc: "", vendor: "", invoiceNo: "", amount: "", odometer: "", warrantyUntil: "", nextDue: "", note: "", attachment: null };
+    openModal("إضافة للسجل — " + esc(byId(S.hr.vehicles, el.dataset.v).plate), hrRecForm, hrSaveBtn("hrRecSave", "حفظ"), "wide");
+  },
+  hrRecEdit: (el) => {
+    const v = byId(S.hr.vehicles, el.dataset.v);
+    const r = v.records.find((x) => x.id === el.dataset.id);
+    UI.hrR = { ...JSON.parse(JSON.stringify(r)), vehId: v.id, amount: (r.amount / 100).toFixed(2), odometer: r.odometer ?? "", warrantyUntil: r.warrantyUntil || "", nextDue: r.nextDue || "" };
+    openModal("تعديل السجل — " + esc(v.plate), hrRecForm, hrSaveBtn("hrRecSave", "حفظ التعديلات"), "wide");
+  },
+  hrRType: (el) => ((UI.hrR.type = el.dataset.k), rerenderModal()),
+  hrRFile: (el) => {
+    const file = el.files && el.files[0];
+    if (!file) return;
+    const meta = { name: file.name, size: file.size, type: file.type };
+    if (file.size > 400 * 1024) {
+      UI.hrR.attachment = meta;
+      toast("الملف كبير — حُفظ اسمه فقط في نسخة العرض", "warn");
+      return rerenderModal();
+    }
+    const rd = new FileReader();
+    rd.onload = () => ((UI.hrR.attachment = { ...meta, data: rd.result }), rerenderModal());
+    rd.readAsDataURL(file);
+  },
+  hrRFileDel: () => ((UI.hrR.attachment = null), rerenderModal()),
+  hrRecSave: (el) =>
+    runAction(el, () => {
+      hrSaveRecord(UI.hrR.vehId, UI.hrR, ME);
+      closeModal();
+    }, "تم الحفظ في سجل السيارة"),
+  hrRecDel: (el) => {
+    const v = byId(S.hr.vehicles, el.dataset.v);
+    const r = v.records.find((x) => x.id === el.dataset.id);
+    confirmDialog("حذف من سجل السيارة", `سيُحذف «${esc(r.desc)}» بتاريخ <span class="num">${hrG(r.day)}</span>. يُسجَّل الحذف في سجل التدقيق.`, () => {
+      try {
+        hrDeleteRecord(v.id, r.id, ME);
+        toast("تم الحذف");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+      render();
+    });
   },
   hrTKind: (el) => ((UI.hrT.kind = el.dataset.k), rerenderModal()),
   hrTravelSave: (el) =>
@@ -12166,7 +12333,7 @@ function runAcceptance() {
       const by = (g, st) => items.filter((x) => x.group === g && x.status === st).length;
       check(G30, "البيانات التجريبية فيها منتهي وقريب وساري وغير مُدخل للموظفين والسيارات", ["EXPIRED", "SOON", "OK"].every((st) => by("emp", st) > 0 && by("veh", st) > 0) && items.some((x) => x.status === "MISSING"), `${items.length} بند`);
       check(G30, "أرقام الإقامة وهمية: 10 أرقام تبدأ بـ 2 وبلا تكرار", S.hr.employees.every((e) => /^2\d{9}$/.test(e.iqama)) && new Set(S.hr.employees.map((e) => e.iqama)).size === S.hr.employees.length);
-      check(G30, "لكل سيارة 4 تواريخ (الاستمارة، التأمين، الفحص، بطاقة التشغيل) + بطاقة تشغيل سائقها", S.hr.vehicles.every((v) => items.filter((x) => x.holderId === v.id).length === 4) && S.hr.vehicles.filter((v) => v.driverId).every((v) => items.some((x) => x.holderId === v.driverId && x.key === "driverCardExp")));
+      check(G30, "لكل سيارة 4 تواريخ (الاستمارة، التأمين، الفحص، بطاقة التشغيل) + بطاقة تشغيل سائقها", S.hr.vehicles.every((v) => items.filter((x) => x.holderId === v.id && HR_VEH_DOCS.some(([k]) => k === x.key)).length === 4) && S.hr.vehicles.filter((v) => v.driverId).every((v) => items.some((x) => x.holderId === v.driverId && x.key === "driverCardExp")));
       const nOwner = notificationsFor(owner).filter((n) => n.key.startsWith("hr-"));
       const nFin = notificationsFor(fin).filter((n) => n.key.startsWith("hr-"));
       const due = items.filter((x) => x.status === "EXPIRED" || x.status === "SOON");
@@ -12209,6 +12376,22 @@ function runAcceptance() {
       check(G30, "سيارة جديدة: الاستمارة منتهية (أحمر)، التأمين قريب (كهرماني)، بطاقة التشغيل غير مُدخلة، وسائقها صار سائقًا", ne.isDriver && hrItems().find((x) => x.holderId === nv.id && x.key === "regExp").status === "EXPIRED" && hrItems().find((x) => x.holderId === nv.id && x.key === "insExp").status === "SOON" && hrItems().find((x) => x.holderId === nv.id && x.key === "opCardExp").status === "MISSING" && S.audit.some((a) => a.action === "HR_VEH_CREATE" && a.entityId === nv.id));
       check(G30, "لوحة مكررة تُرفض", !!expectErr(() => hrSaveVehicle({ plate: "ت ت ت 9999" }, fin)));
       check(G30, "التحويل الهجري: 1/9/1448 ← ميلادي صحيح ويعود لنفس الهجري", (() => { const g = hrParseHijri("1/9/1448"); const h = g && hijriParts(parseDay(g) + 12 * 3600000); return !!g && h.y === 1448 && h.m === 9 && h.d === 1 && hrParseHijri("1448/9/1") === g && hrParseHijri("40/13/1448") === null; })());
+      // سجل السيارة: الصيانات والفواتير والضمانات (BR-070)
+      const nr = S.audit.length;
+      const part = hrSaveRecord(nv.id, { type: "PART", desc: "بطارية", vendor: "محل", day: iso(-10), amount: "450.50", warrantyUntil: iso(15) }, fin);
+      check(G30, "شراء قطعة بضمان: المبلغ بالهللة، وتنبيه كهرماني قبل انتهاء الضمان مع رابط السيارة", part.amount === 45050 && notificationsFor(owner).some((n) => n.key.includes("war-" + part.id) && n.type === "amber" && n.link.endsWith(nv.id)) && S.audit.length === nr + 1 && S.audit[nr].action === "HR_VEH_RECORD_CREATE");
+      hrSaveRecord(nv.id, { type: "PART", desc: "قطعة قديمة", day: iso(-400), amount: 1000, warrantyUntil: iso(-30) }, fin);
+      check(G30, "الضمان المنتهي يبقى في السجل بلا تنبيه", !hrItems().some((x) => x.holderId === nv.id && x.label === "ضمان: قطعة قديمة") && nv.records.length === 2);
+      const m1 = hrSaveRecord(nv.id, { type: "MAINT", desc: "صيانة 1", day: iso(-60), amount: 20000, nextDue: iso(-2) }, fin);
+      check(G30, "موعد صيانة فات = تنبيه أحمر «موعد الصيانة القادمة»", hrItems().find((x) => x.holderId === nv.id && x.key === "nextService")?.status === "EXPIRED");
+      hrSaveRecord(nv.id, { type: "MAINT", desc: "صيانة 2", day: iso(-1), amount: 30000, odometer: "١٢٠٠٠", nextDue: iso(90) }, fin);
+      check(G30, "الصيانة الأحدث تلغي موعد ما قبلها، والعداد بالأرقام العربية يُقبل", hrNextService(nv).day === iso(90) && hrItems().find((x) => x.holderId === nv.id && x.key === "nextService").status === "OK" && nv.records.find((r) => r.desc === "صيانة 2").odometer === 12000);
+      check(G30, "إجمالي مصروف السيارة = مجموع مبالغ السجل", hrVehSpend(nv) === 45050 + 1000 + 20000 + 30000);
+      check(G30, "يُرفض: بلا وصف، تاريخ مستقبلي، ضمان قبل الفاتورة، موعد صيانة قبل الصيانة، والبائع", !!expectErr(() => hrSaveRecord(nv.id, { type: "MAINT", day: iso(0) }, fin)) && !!expectErr(() => hrSaveRecord(nv.id, { desc: "x", day: iso(3) }, fin)) && !!expectErr(() => hrSaveRecord(nv.id, { desc: "x", day: iso(-1), warrantyUntil: iso(-5) }, fin)) && !!expectErr(() => hrSaveRecord(nv.id, { type: "MAINT", desc: "x", day: iso(-1), nextDue: iso(-1) }, fin)) && !!expectErr(() => hrSaveRecord(nv.id, { desc: "x", day: iso(-1) }, s1)));
+      hrSaveRecord(nv.id, { ...part, warrantyUntil: iso(200) }, fin);
+      hrDeleteRecord(nv.id, m1.id, fin);
+      check(G30, "تعديل وحذف السجل يُسجّلان في التدقيق", nv.records.length === 3 && hrItems().find((x) => x.key === "war-" + part.id).status === "OK" && S.audit.some((a) => a.action === "HR_VEH_RECORD_UPDATE") && S.audit.some((a) => a.action === "HR_VEH_RECORD_DELETE"));
+      check(G30, "البيانات التجريبية فيها ضمان قريب وصيانة متأخرة لسيارات", hrItems().some((x) => x.key.startsWith("war-") && x.status === "SOON") && hrItems().some((x) => x.key === "nextService" && x.status === "EXPIRED"));
       check(G30, "عمليات الموارد البشرية لا تغيّر أي رصيد مالي أو مخزون", JSON.stringify({ acc: S.accounts.map((a) => accountBalance(a.id)), inv: S.invoices.length, cus: S.customers.map((c) => customerSummary(c.id).balance), mv: S.movements.length }) === fin0);
     }
 

@@ -719,7 +719,7 @@ function runAcceptance() {
       const by = (g, st) => items.filter((x) => x.group === g && x.status === st).length;
       check(G30, "البيانات التجريبية فيها منتهي وقريب وساري وغير مُدخل للموظفين والسيارات", ["EXPIRED", "SOON", "OK"].every((st) => by("emp", st) > 0 && by("veh", st) > 0) && items.some((x) => x.status === "MISSING"), `${items.length} بند`);
       check(G30, "أرقام الإقامة وهمية: 10 أرقام تبدأ بـ 2 وبلا تكرار", S.hr.employees.every((e) => /^2\d{9}$/.test(e.iqama)) && new Set(S.hr.employees.map((e) => e.iqama)).size === S.hr.employees.length);
-      check(G30, "لكل سيارة 4 تواريخ (الاستمارة، التأمين، الفحص، بطاقة التشغيل) + بطاقة تشغيل سائقها", S.hr.vehicles.every((v) => items.filter((x) => x.holderId === v.id).length === 4) && S.hr.vehicles.filter((v) => v.driverId).every((v) => items.some((x) => x.holderId === v.driverId && x.key === "driverCardExp")));
+      check(G30, "لكل سيارة 4 تواريخ (الاستمارة، التأمين، الفحص، بطاقة التشغيل) + بطاقة تشغيل سائقها", S.hr.vehicles.every((v) => items.filter((x) => x.holderId === v.id && HR_VEH_DOCS.some(([k]) => k === x.key)).length === 4) && S.hr.vehicles.filter((v) => v.driverId).every((v) => items.some((x) => x.holderId === v.driverId && x.key === "driverCardExp")));
       const nOwner = notificationsFor(owner).filter((n) => n.key.startsWith("hr-"));
       const nFin = notificationsFor(fin).filter((n) => n.key.startsWith("hr-"));
       const due = items.filter((x) => x.status === "EXPIRED" || x.status === "SOON");
@@ -762,6 +762,22 @@ function runAcceptance() {
       check(G30, "سيارة جديدة: الاستمارة منتهية (أحمر)، التأمين قريب (كهرماني)، بطاقة التشغيل غير مُدخلة، وسائقها صار سائقًا", ne.isDriver && hrItems().find((x) => x.holderId === nv.id && x.key === "regExp").status === "EXPIRED" && hrItems().find((x) => x.holderId === nv.id && x.key === "insExp").status === "SOON" && hrItems().find((x) => x.holderId === nv.id && x.key === "opCardExp").status === "MISSING" && S.audit.some((a) => a.action === "HR_VEH_CREATE" && a.entityId === nv.id));
       check(G30, "لوحة مكررة تُرفض", !!expectErr(() => hrSaveVehicle({ plate: "ت ت ت 9999" }, fin)));
       check(G30, "التحويل الهجري: 1/9/1448 ← ميلادي صحيح ويعود لنفس الهجري", (() => { const g = hrParseHijri("1/9/1448"); const h = g && hijriParts(parseDay(g) + 12 * 3600000); return !!g && h.y === 1448 && h.m === 9 && h.d === 1 && hrParseHijri("1448/9/1") === g && hrParseHijri("40/13/1448") === null; })());
+      // سجل السيارة: الصيانات والفواتير والضمانات (BR-070)
+      const nr = S.audit.length;
+      const part = hrSaveRecord(nv.id, { type: "PART", desc: "بطارية", vendor: "محل", day: iso(-10), amount: "450.50", warrantyUntil: iso(15) }, fin);
+      check(G30, "شراء قطعة بضمان: المبلغ بالهللة، وتنبيه كهرماني قبل انتهاء الضمان مع رابط السيارة", part.amount === 45050 && notificationsFor(owner).some((n) => n.key.includes("war-" + part.id) && n.type === "amber" && n.link.endsWith(nv.id)) && S.audit.length === nr + 1 && S.audit[nr].action === "HR_VEH_RECORD_CREATE");
+      hrSaveRecord(nv.id, { type: "PART", desc: "قطعة قديمة", day: iso(-400), amount: 1000, warrantyUntil: iso(-30) }, fin);
+      check(G30, "الضمان المنتهي يبقى في السجل بلا تنبيه", !hrItems().some((x) => x.holderId === nv.id && x.label === "ضمان: قطعة قديمة") && nv.records.length === 2);
+      const m1 = hrSaveRecord(nv.id, { type: "MAINT", desc: "صيانة 1", day: iso(-60), amount: 20000, nextDue: iso(-2) }, fin);
+      check(G30, "موعد صيانة فات = تنبيه أحمر «موعد الصيانة القادمة»", hrItems().find((x) => x.holderId === nv.id && x.key === "nextService")?.status === "EXPIRED");
+      hrSaveRecord(nv.id, { type: "MAINT", desc: "صيانة 2", day: iso(-1), amount: 30000, odometer: "١٢٠٠٠", nextDue: iso(90) }, fin);
+      check(G30, "الصيانة الأحدث تلغي موعد ما قبلها، والعداد بالأرقام العربية يُقبل", hrNextService(nv).day === iso(90) && hrItems().find((x) => x.holderId === nv.id && x.key === "nextService").status === "OK" && nv.records.find((r) => r.desc === "صيانة 2").odometer === 12000);
+      check(G30, "إجمالي مصروف السيارة = مجموع مبالغ السجل", hrVehSpend(nv) === 45050 + 1000 + 20000 + 30000);
+      check(G30, "يُرفض: بلا وصف، تاريخ مستقبلي، ضمان قبل الفاتورة، موعد صيانة قبل الصيانة، والبائع", !!expectErr(() => hrSaveRecord(nv.id, { type: "MAINT", day: iso(0) }, fin)) && !!expectErr(() => hrSaveRecord(nv.id, { desc: "x", day: iso(3) }, fin)) && !!expectErr(() => hrSaveRecord(nv.id, { desc: "x", day: iso(-1), warrantyUntil: iso(-5) }, fin)) && !!expectErr(() => hrSaveRecord(nv.id, { type: "MAINT", desc: "x", day: iso(-1), nextDue: iso(-1) }, fin)) && !!expectErr(() => hrSaveRecord(nv.id, { desc: "x", day: iso(-1) }, s1)));
+      hrSaveRecord(nv.id, { ...part, warrantyUntil: iso(200) }, fin);
+      hrDeleteRecord(nv.id, m1.id, fin);
+      check(G30, "تعديل وحذف السجل يُسجّلان في التدقيق", nv.records.length === 3 && hrItems().find((x) => x.key === "war-" + part.id).status === "OK" && S.audit.some((a) => a.action === "HR_VEH_RECORD_UPDATE") && S.audit.some((a) => a.action === "HR_VEH_RECORD_DELETE"));
+      check(G30, "البيانات التجريبية فيها ضمان قريب وصيانة متأخرة لسيارات", hrItems().some((x) => x.key.startsWith("war-") && x.status === "SOON") && hrItems().some((x) => x.key === "nextService" && x.status === "EXPIRED"));
       check(G30, "عمليات الموارد البشرية لا تغيّر أي رصيد مالي أو مخزون", JSON.stringify({ acc: S.accounts.map((a) => accountBalance(a.id)), inv: S.invoices.length, cus: S.customers.map((c) => customerSummary(c.id).balance), mv: S.movements.length }) === fin0);
     }
 

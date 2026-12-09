@@ -409,12 +409,12 @@ route("/acct", [], () => {
     .map((c) => {
       const projects = S.projects.filter((p) => p.customerId === c.id);
       const unb = statementUnbilled(c.id, null, today).reduce((a, x) => a + x.total, 0);
-      return { c, projects, balance: customerSummary(c.id).balance, unb, adv: advanceLeft(c.id), active: S.invoices.some((i) => i.customerId === c.id) || S.rentals.some((r) => r.customerId === c.id) };
+      return { c, projects, balance: customerSummary(c.id).balance, unb, adv: advanceLeft(c.id), manual: (S.manualStatements || []).filter((m) => m.customerId === c.id).length, active: S.invoices.some((i) => i.customerId === c.id) || S.rentals.some((r) => r.customerId === c.id) };
     })
     .filter((r) => r.active);
   const link = (cid, pid) => `#/print/acct/${cid}${pid ? "?project=" + pid : ""}`;
   const nUnb = rows.filter((r) => r.unb > 0).length;
-  return `${pageHead("كشف حساب عميل", "المالية تُنشئ الكشف: اختر العميل (أو مشروعه) ← حدّد الفترة في الكشف ← راجع الإيجار غير المفوتر ← «إصدار فاتورة الإيجار» من الكشف نفسه")}
+  return `${pageHead("كشف حساب عميل", "المالية تُنشئ الكشف بطريقتين: «تعبئة تلقائية» من حركات النظام (ومنه «إصدار فاتورة الإيجار»)، أو «تعبئة يدوية» تكتب فيها الأسطر على الكشف نفسه")}
   ${nUnb ? `<div class="alert warn" style="margin-bottom:14px">${ic("info")}<div><b class="num">${nUnb}</b> عميل عليه إيجار مستحق لم تصدر فاتورته — افتح كشفه وأصدر الفاتورة منه.</div></div>` : ""}
   ${table(
     "acct-list",
@@ -425,7 +425,7 @@ route("/acct", [], () => {
       { key: "bal", label: "الرصيد (مدين)", value: (r) => r.balance, render: (r) => `<b style="color:${r.balance > 0 ? "var(--red)" : "var(--green)"}">${sar(r.balance)}</b>` },
       { key: "unb", label: "إيجار لم يُفوتر", value: (r) => r.unb, render: (r) => (r.unb ? `<b style="color:#b45309">${sar(r.unb)}</b>` : '<span class="faint">—</span>') },
       { key: "adv", label: "رصيد للعميل", value: (r) => r.adv, render: (r) => (r.adv ? `<b style="color:var(--green)">${sar(r.adv)}</b>` : '<span class="faint">—</span>') },
-      { key: "open", label: "", search: false, text: () => "", render: (r) => `<a class="btn sm primary" href="${link(r.c.id)}">${ic("receipt")}إنشاء الكشف</a>` },
+      { key: "open", label: "", search: false, text: () => "", render: (r) => `<span class="row" style="gap:4px;flex-wrap:nowrap"><a class="btn sm primary" href="${link(r.c.id)}" title="الكشف من حركات النظام">${ic("receipt")}تعبئة تلقائية</a><a class="btn sm" href="#/print/acct/${r.c.id}?mode=manual" title="المالية تكتب أسطر الكشف">${ic("edit")}تعبئة يدوية</a>${r.manual ? ` <span class="chip" title="كشوف يدوية محفوظة">${r.manual}</span>` : ""}</span>` },
     ],
     rows,
     { sort: "unb", rowLink: (r) => link(r.c.id).slice(1), filters: [{ key: "u", label: "الإيجار", options: [["Y", "عليه إيجار لم يُفوتر"], ["N", "مفوتر بالكامل"]], match: (r, v) => (v === "Y" ? r.unb > 0 : r.unb <= 0) }] },

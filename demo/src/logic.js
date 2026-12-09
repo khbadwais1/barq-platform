@@ -1544,6 +1544,43 @@ function billFromStatement(cid, pid, toDay, actor) {
   if (!list.length) throw new DomainError("لا يوجد إيجار غير مفوتر حتى تاريخ الكشف");
   return list.map((x) => billRental(x.r.id, actor, until));
 }
+/** كشف حساب يدوي (خالد 2026-12-09: «تعبئة تلقائية أو تعبئة يدوية»): مستند تُعدّه المالية سطرًا سطرًا ويُطبع بشكل كشف «ك».
+ *  لا يغيّر أي رصيد في النظام — الأرصدة تتحرك من الفواتير والسندات فقط. */
+function saveManualStatement(input, actor) {
+  if (!CARD_EDITORS.includes(actor.role)) throw new DomainError("كشف الحساب تُعدّه المالية");
+  const c = byId(S.customers, input.customerId);
+  if (!c) throw new DomainError("اختر العميل");
+  if (input.projectId && byId(S.projects, input.projectId)?.customerId !== c.id) throw new DomainError("المشروع لا يتبع العميل");
+  const opening = Math.round(input.opening || 0);
+  if (!Number.isFinite(opening)) throw new DomainError("الرصيد السابق غير صالح");
+  const rows = (input.rows || []).filter((r) => (r.desc || "").trim() || r.debit || r.credit || (r.no || "").trim());
+  if (!rows.length) throw new DomainError("اكتب سطرًا واحدًا على الأقل في الكشف");
+  rows.forEach((r, i) => {
+    if (!(r.desc || "").trim()) throw new DomainError(`اكتب البيان في السطر ${i + 1}`);
+    if (!r.day) throw new DomainError(`اكتب التاريخ في السطر ${i + 1}`);
+    for (const k of ["debit", "credit"]) if (!Number.isInteger(r[k] || 0) || (r[k] || 0) < 0) throw new DomainError(`المبلغ غير صالح في السطر ${i + 1}`);
+    if (!r.debit && !r.credit) throw new DomainError(`اكتب مدين أو دائن في السطر ${i + 1}`);
+    if (r.debit && r.credit) throw new DomainError(`السطر ${i + 1}: مدين أو دائن — ليس الاثنين`);
+  });
+  const clean = rows.map((r) => ({ day: r.day, desc: r.desc.trim(), no: (r.no || "").trim(), debit: r.debit || 0, credit: r.credit || 0 })).sort((a, b) => a.day - b.day);
+  const at = Date.now();
+  S.manualStatements ||= [];
+  let ms = input.id ? byId(S.manualStatements, input.id) : null;
+  if (input.id && !ms) throw new DomainError("الكشف غير موجود");
+  const data = { customerId: c.id, projectId: input.projectId || null, from: input.from, to: input.to, opening, rows: clean, notes: (input.notes || "").trim() };
+  if (ms) {
+    const before = { opening: ms.opening, rows: ms.rows.length, closing: msClosing(ms) };
+    Object.assign(ms, data, { updatedAt: at, updatedBy: actor.id });
+    audit(actor, "MANUAL_STATEMENT_EDIT", "Customer", c.id, before, { no: ms.no, opening, rows: clean.length, closing: msClosing(ms) }, at);
+  } else {
+    ms = { id: uid("ks"), no: nextNo("KS", at), ...data, at, by: actor.id };
+    S.manualStatements.push(ms);
+    audit(actor, "MANUAL_STATEMENT_CREATE", "Customer", c.id, null, { no: ms.no, opening, rows: clean.length, closing: msClosing(ms) }, at);
+  }
+  touch();
+  return ms;
+}
+const msClosing = (ms) => ms.rows.reduce((b, r) => b + r.debit - r.credit, ms.opening);
 /** تُستدعى عند دخول المالية/المالك: تنفّذ فوترة الشهر المنتهي مرة واحدة فقط */
 function maybeAutoBill(actor, at = Date.now()) {
   if (S.settings.autoBill === false || !CARD_EDITORS.includes(actor?.role)) return [];

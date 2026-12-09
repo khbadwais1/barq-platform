@@ -107,13 +107,8 @@ ACTIONS.issuePeriod = (el) => {
 };
 
 /* كشف حساب العميل (نموذج «ك»): رصيد سابق، مدين/دائن بالفترة، رصيد، وملحوظة المطابقة */
-route("/print/acct/:id", [], ({ id }, query) => {
-  const c = byId(S.customers, id);
-  if (!canSeeCustomer(ME, c)) throw new DomainError("خارج نطاق صلاحيتك");
-  const pid = query.project || null;
-  const { from, to } = statementPeriod(query);
-  const fromT = dayStart(from),
-    toT = dayStart(to + 1);
+/** حركات الكشف التلقائي من النظام: الرصيد السابق وحركات الفترة (فواتير مدين، سندات قبض دائن) */
+function acctAutoRows(id, pid, fromT, toT) {
   const inP = (x) => x.customerId === id && (!pid || x.projectId === pid);
   const ent = [];
   for (const i of S.invoices.filter((i) => inP(i) && i.status !== "CANCELLED"))
@@ -125,6 +120,17 @@ route("/print/acct/:id", [], ({ id }, query) => {
   ent.sort((a, b) => a.at - b.at);
   const opening = ent.filter((e) => e.at < fromT).reduce((s, e) => s + e.debit - e.credit, 0);
   const rows = ent.filter((e) => e.at >= fromT && e.at < toT);
+  return { opening, rows };
+}
+route("/print/acct/:id", [], ({ id }, query) => {
+  const c = byId(S.customers, id);
+  if (!canSeeCustomer(ME, c)) throw new DomainError("خارج نطاق صلاحيتك");
+  const pid = query.project || null;
+  const { from, to } = statementPeriod(query);
+  const fromT = dayStart(from),
+    toT = dayStart(to + 1);
+  if (query.mode === "manual") return manualStatementPage(c, pid, from, to, query);
+  const { opening, rows } = acctAutoRows(id, pid, fromT, toT);
   let bal = opening;
   rows.forEach((r) => (r.bal = bal += r.debit - r.credit));
   const dSum = rows.reduce((s, r) => s + r.debit, 0),
@@ -141,7 +147,110 @@ route("/print/acct/:id", [], ({ id }, query) => {
     <tfoot><tr><th colspan="3" style="text-align:right">الرصيد شاملًا الإيجار غير المفوتر</th><th class="num">${nf2.format((bal + unbT) / 100)}</th></tr></tfoot></table>` : ""}
     <div class="small" style="margin-top:12px;color:#0f172a"><b>ملحوظة:</b> كشف الحساب المقدم مطابق ماليًا وكميًا في حالة عدم الاعتراض عليه خلال ثلاثة أيام من توقيعكم بالاستلام.</div>
     <div class="ps-sign"><div>المستلم</div><div>${COMPANY.name}</div></div>${tplStamp(Date.now())}${sheetFoot()}</div>`;
-  return `<div class="content" style="max-width:1150px">${pageHead("كشف حساب العميل", `${esc(c.name)} — بنفس شكل كشف «ك» المعتمد في المؤسسة`, `${periodPicker("/print/acct", id, pid, from, to)}${unb.length && CARD_EDITORS.includes(ME.role) ? `<button class="btn primary" data-act="stmtBill" data-c="${id}" data-p="${pid || ""}" data-to="${to}" data-label="إصدار فاتورة الإيجار">${ic("file")}إصدار فاتورة الإيجار (${nf2.format(unbT / 100)})</button>` : ""}${bal > 0 ? waButton(c.mobile, msgStatement(c, bal), "واتساب الرصيد") : ""}${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="#/customers/${id}${pid ? "?project=" + pid : ""}">رجوع</a>`)}<div class="print-wrap">${sheet}</div></div>`;
+  return `<div class="content" style="max-width:1150px">${pageHead("كشف حساب العميل", `${esc(c.name)} — بنفس شكل كشف «ك» المعتمد في المؤسسة`, `${acctModeSeg(id, pid, from, to, "auto")}${periodPicker("/print/acct", id, pid, from, to)}${unb.length && CARD_EDITORS.includes(ME.role) ? `<button class="btn primary" data-act="stmtBill" data-c="${id}" data-p="${pid || ""}" data-to="${to}" data-label="إصدار فاتورة الإيجار">${ic("file")}إصدار فاتورة الإيجار (${nf2.format(unbT / 100)})</button>` : ""}${bal > 0 ? waButton(c.mobile, msgStatement(c, bal), "واتساب الرصيد") : ""}${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="#/customers/${id}${pid ? "?project=" + pid : ""}">رجوع</a>`)}<div class="print-wrap">${sheet}</div></div>`;
+});
+
+/* ─── كشف الحساب: «تعبئة تلقائية» من النظام أو «تعبئة يدوية» تكتبها المالية على الكشف نفسه (خالد 2026-12-09) ─── */
+const msUrl = (cid, pid, msId) => `/print/acct/${cid}?mode=manual${pid ? "&project=" + pid : ""}${msId ? "&ms=" + msId : ""}`;
+function acctModeSeg(cid, pid, from, to, mode) {
+  if (!CARD_EDITORS.includes(ME.role)) return "";
+  const auto = `/print/acct/${cid}?from=${dayToISO(from)}&to=${dayToISO(to)}${pid ? "&project=" + pid : ""}`;
+  return `<div class="seg" role="tablist" aria-label="طريقة تعبئة الكشف"><button class="${mode === "auto" ? "on" : ""}" data-go="${auto}" data-act="msReset">${ic("refresh")} تعبئة تلقائية</button><button class="${mode === "manual" ? "on" : ""}" data-go="${msUrl(cid, pid)}" data-act="msReset">${ic("edit")} تعبئة يدوية</button></div>`;
+}
+const msBlank = () => ({ day: dayNo(Date.now()), desc: "", no: "", debit: 0, credit: 0 });
+function manualStatementPage(c, pid, from, to, query) {
+  if (!CARD_EDITORS.includes(ME.role)) throw new DomainError("الكشف اليدوي تُعدّه المالية");
+  const saved = query.ms ? byId(S.manualStatements || [], query.ms) : null;
+  if (query.ms && (!saved || saved.customerId !== c.id)) throw new DomainError("الكشف اليدوي غير موجود");
+  if (saved) {
+    if (UI.ms?.id !== saved.id) UI.ms = { id: saved.id, cid: c.id, pid: saved.projectId, from: saved.from, to: saved.to, opening: saved.opening, rows: saved.rows.map((r) => ({ ...r })), notes: saved.notes || "", editing: false };
+  } else if (!UI.ms || UI.ms.id || UI.ms.cid !== c.id || UI.ms.pid !== pid) {
+    UI.ms = { id: null, cid: c.id, pid, from, to, opening: 0, rows: [msBlank(), msBlank(), msBlank()], notes: "", editing: true };
+  }
+  const m = UI.ms;
+  const ed = m.editing;
+  const money = (v) => (v ? nf2.format(v / 100) : "");
+  const mIn = (i, k, v) => `<input class="ps-in num" style="width:100%;min-width:70px;text-align:center" id="ms-${k}-${i}" value="${v ? (v / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-change="msNum" data-i="${i}" data-k="${k}">`;
+  let bal = m.opening;
+  const body = m.rows
+    .map((r, i) => {
+      bal += (r.debit || 0) - (r.credit || 0);
+      return ed
+        ? `<tr><td><input type="date" class="ps-in" style="width:132px;min-width:0" value="${dayToISO(r.day)}" data-act-change="msDay" data-i="${i}"></td><td><input class="ps-in" style="width:100%" id="ms-desc-${i}" value="${esc(r.desc)}" placeholder="البيان" data-act-input="msTxt" data-i="${i}" data-k="desc"></td><td><input class="ps-in num" style="width:100%;min-width:80px" value="${esc(r.no)}" placeholder="رقم المستند" data-act-input="msTxt" data-i="${i}" data-k="no"></td><td>${mIn(i, "debit", r.debit)}</td><td>${mIn(i, "credit", r.credit)}</td><td class="num">${nf2.format(bal / 100)}</td><td class="no-print"><button class="btn sm ghost danger" data-act="msDel" data-i="${i}" title="حذف السطر">${ic("x")}</button></td></tr>`
+        : `<tr><td class="num">${fmtDate(dayStart(r.day))}</td><td style="text-align:right">${esc(r.desc)}</td><td class="num">${esc(r.no)}</td><td class="num">${money(r.debit)}</td><td class="num">${money(r.credit)}</td><td class="num">${nf2.format(bal / 100)}</td></tr>`;
+    })
+    .join("");
+  const dSum = m.rows.reduce((a, r) => a + (r.debit || 0), 0),
+    cSum = m.rows.reduce((a, r) => a + (r.credit || 0), 0);
+  const sys = acctAutoRows(c.id, m.pid, dayStart(m.from), dayStart(m.to + 1));
+  const sysBal = sys.rows.reduce((b, r) => b + r.debit - r.credit, sys.opening);
+  const diff = bal - sysBal;
+  const periodTxt = ed
+    ? `كشف حساب الفترة من <input type="date" class="ps-in" style="width:175px;min-width:0;font-size:16px" value="${dayToISO(m.from)}" data-act-change="msFrom"> إلى <input type="date" class="ps-in" style="width:175px;min-width:0;font-size:16px" value="${dayToISO(m.to)}" data-act-change="msTo">`
+    : `كشف حساب الفترة من ${fmtDate(dayStart(m.from))} إلى ${fmtDate(dayStart(m.to))}`;
+  const sheet = `<div class="print-sheet${ed ? " ps-editing" : ""}">${sheetHead(saved ? saved.no : "جديد", periodTxt)}
+    <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>المشروع: <b>${m.pid ? esc(projName(m.pid)) : "كل المشاريع"}</b></div></div>
+    <table class="ps-table"><thead><tr><th>التاريخ</th><th style="width:36%">البيان</th><th>رقم المستند</th><th>مدين</th><th>دائن</th><th>الرصيد</th>${ed ? '<th class="no-print"></th>' : ""}</tr></thead>
+    <tbody><tr><td></td><td style="text-align:right"><b>رصيد سابق</b></td><td></td><td></td><td></td><td class="num">${ed ? `<input class="ps-in num" style="width:110px;min-width:0;text-align:center" id="ms-opening" value="${m.opening ? (m.opening / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-change="msOpen">` : `<b>${nf2.format(m.opening / 100)}</b>`}</td>${ed ? "<td class=\"no-print\"></td>" : ""}</tr>${body}
+    ${ed ? `<tr class="no-print"><td colspan="7" style="text-align:right"><button class="btn sm" data-act="msAdd">${ic("plus")}إضافة سطر</button></td></tr>` : ""}</tbody>
+    <tfoot><tr><th colspan="3" style="text-align:right">الإجمالي ( ${tafqeet(Math.max(0, bal)).replace("فقط ", "")} )</th><th class="num">${nf2.format(dSum / 100)}</th><th class="num">${nf2.format(cSum / 100)}</th><th class="num">${nf2.format(bal / 100)}</th>${ed ? '<th class="no-print"></th>' : ""}</tr></tfoot></table>
+    <div class="ps-line" style="margin-top:8px"><span>ملاحظات :</span><b>${ed ? `<input class="ps-in" id="ms-notes" value="${esc(m.notes)}" placeholder="اختياري" data-act-input="msNotes">` : esc(m.notes || "")}</b></div>
+    <div class="small" style="margin-top:12px;color:#0f172a"><b>ملحوظة:</b> كشف الحساب المقدم مطابق ماليًا وكميًا في حالة عدم الاعتراض عليه خلال ثلاثة أيام من توقيعكم بالاستلام.</div>
+    <div class="ps-sign"><div>المستلم</div><div>${COMPANY.name}</div></div>${saved && !ed ? tplStamp(saved.updatedAt || saved.at) : ""}${sheetFoot()}</div>`;
+  const list = (S.manualStatements || []).filter((x) => x.customerId === c.id).sort((a, b) => b.at - a.at);
+  const acts = ed
+    ? `<button class="btn" data-act="msFill" title="يملأ الأسطر من حركات النظام للفترة ثم تعدّلها">${ic("refresh")}تعبئة من النظام</button><button class="btn success" data-act="msSave" data-label="حفظ الكشف">${ic("check")}حفظ الكشف</button>${saved ? `<button class="btn" data-act="msCancel">إلغاء</button>` : ""}`
+    : `<button class="btn" data-act="msEdit">${ic("edit")}تعديل الكشف</button><button class="btn" data-go="${msUrl(c.id, m.pid)}" data-act="msReset">${ic("plus")}كشف يدوي جديد</button>${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button>`;
+  return `<div class="content" style="max-width:1150px">${pageHead("كشف حساب العميل — تعبئة يدوية", `${esc(c.name)} — المالية تكتب الأسطر على الكشف نفسه، والرصيد يُحسب تلقائيًا`, `${acctModeSeg(c.id, m.pid, m.from, m.to, "manual")}${acts}<a class="btn" href="#/customers/${c.id}${m.pid ? "?project=" + m.pid : ""}">رجوع</a>`)}
+  <div class="alert info" style="margin-bottom:14px">${ic("info")}<div><b>كشف يدوي:</b> تكتبه المالية سطرًا سطرًا ويُحفظ ويُطبع بشكل كشف «ك». <b>لا يغيّر أي رصيد في النظام</b> — الأرصدة تتحرك من الفواتير والسندات فقط.${ed ? " «تعبئة من النظام» تملأ الأسطر من حركات الفترة ثم تعدّلها." : ""}</div></div>
+  ${diff ? `<div class="alert warn" style="margin-bottom:14px">${ic("alert")}<div>رصيد هذا الكشف <b>${sar(bal)}</b> يختلف عن رصيد النظام لنفس الفترة <b>${sar(sysBal)}</b> — الفرق <b>${sar(diff)}</b>.</div></div>` : ""}
+  <div class="print-wrap">${sheet}</div>
+  ${list.length ? `<div class="section-title">الكشوف اليدوية المحفوظة لهذا العميل</div><div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الرقم</th><th>المشروع</th><th>الفترة</th><th>الأسطر</th><th>الرصيد</th><th>أعدّه</th><th>آخر تعديل</th></tr></thead><tbody>${list.map((x) => `<tr class="click${saved?.id === x.id ? " sel" : ""}" data-go="${msUrl(c.id, x.projectId, x.id)}"><td class="num link">${x.no}</td><td>${x.projectId ? esc(projName(x.projectId)) : "كل المشاريع"}</td><td class="num">${dateNum(dayStart(x.from))} — ${dateNum(dayStart(x.to))}</td><td class="num">${x.rows.length}</td><td>${sar(msClosing(x))}</td><td>${esc(userName(x.by))}</td><td class="num">${fmtDT(x.updatedAt || x.at)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}</div>`;
+}
+Object.assign(ACTIONS, {
+  msReset: (el) => ((UI.ms = null), el.dataset.go && go(el.dataset.go)),
+  msTxt: (el) => (UI.ms.rows[+el.dataset.i][el.dataset.k] = el.value),
+  msNotes: (el) => (UI.ms.notes = el.value),
+  msNum: (el) => {
+    const r = UI.ms.rows[+el.dataset.i];
+    r[el.dataset.k] = parseMoney(el.value);
+    if (r[el.dataset.k]) r[el.dataset.k === "debit" ? "credit" : "debit"] = 0; // السطر مدين أو دائن
+    render();
+  },
+  msOpen: (el) => ((UI.ms.opening = (/^\s*-/.test(el.value) ? -1 : 1) * parseMoney(el.value)), render()),
+  msDay: (el) => el.value && ((UI.ms.rows[+el.dataset.i].day = isoToDay(el.value)), render()),
+  msFrom: (el) => el.value && ((UI.ms.from = isoToDay(el.value)), render()),
+  msTo: (el) => el.value && ((UI.ms.to = isoToDay(el.value)), render()),
+  msAdd: () => (UI.ms.rows.push(msBlank()), render()),
+  msDel: (el) => (UI.ms.rows.splice(+el.dataset.i, 1), UI.ms.rows.length || UI.ms.rows.push(msBlank()), render()),
+  msEdit: () => ((UI.ms.editing = true), render()),
+  msCancel: () => ((UI.ms = null), render()),
+  msFill: () => {
+    const m = UI.ms;
+    const x = acctAutoRows(m.cid, m.pid, dayStart(m.from), dayStart(m.to + 1));
+    const go2 = () => {
+      m.opening = x.opening;
+      m.rows = x.rows.map((r) => ({ day: dayNo(r.at), desc: r.desc, no: r.no, debit: r.debit, credit: r.credit }));
+      if (!m.rows.length) m.rows.push(msBlank());
+      closeModal();
+      render();
+      toast(`عُبّئ الكشف من النظام: ${x.rows.length} سطر — عدّل ما تريد ثم احفظ`);
+    };
+    if (m.rows.some((r) => r.desc || r.debit || r.credit)) confirmDialog("تعبئة من النظام", "سيُستبدل ما كتبته بحركات النظام للفترة المختارة. متابعة؟", go2, { danger: false, yes: "تعبئة" });
+    else go2();
+  },
+  msSave: (el) => {
+    const m = UI.ms;
+    runAction(
+      el,
+      () => saveManualStatement({ id: m.id, customerId: m.cid, projectId: m.pid, from: m.from, to: m.to, opening: m.opening, rows: m.rows, notes: m.notes }, ME),
+      (ms) => {
+        UI.ms = null;
+        setTimeout(() => go(msUrl(ms.customerId, ms.projectId, ms.id)));
+        return `تم حفظ الكشف اليدوي ${ms.no}`;
+      },
+    );
+  },
 });
 
 /* ─── الحركة الشهرية للصندوق — فرع المدينة ─── */

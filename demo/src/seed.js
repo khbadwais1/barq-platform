@@ -28,6 +28,7 @@ function emptyState() {
     ratings: [],
     blacklist: [],
     blRequests: [],
+    manualStatements: [],
     transfers: [],
     followups: [],
     documents: [],
@@ -64,6 +65,7 @@ function migrateState(st) {
   }
   // CR-016: حقول إضافية فقط (بلا تغيير إصدار): طلبات القائمة السوداء
   if (st) st.blRequests ||= [];
+  if (st) st.manualStatements ||= [];
   // 2026-12-09: إيقاف الفوترة الشهرية الآلية مرة واحدة (الفاتورة تصدر من كشف الحساب) — يمكن للمالك إعادتها من الإعدادات
   if (st?.settings && !st.settings.autoBillOffV1) {
     st.settings.autoBill = false;

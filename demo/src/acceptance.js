@@ -645,6 +645,24 @@ function runAcceptance() {
       check(G28, "الخصم من الدفعة المقدمة مسجّل في التدقيق", S.audit.some((a) => a.action === "ADVANCE_APPLY" && a.entityId === cust.id));
     }
 
+    /* 29. كشف الحساب: تعبئة تلقائية أو يدوية (خالد 2026-12-09) */
+    // قواعد الأعمال: BR-065
+    const G29 = "29. كشف الحساب اليدوي تُعدّه المالية";
+    {
+      const snapB = () => JSON.stringify([S.accounts.map((a) => accountBalance(a.id)), S.invoices.map((i) => invRemaining(i)), customerSummary(cust.id).balance]);
+      const b0 = snapB();
+      const today = dayNo(Date.now());
+      const ms = saveManualStatement({ customerId: cust.id, projectId: null, from: today - 30, to: today, opening: 150000, rows: [{ day: today - 3, desc: "رصيد مرحّل", no: "ق-1", debit: 230000, credit: 0 }, { day: today - 1, desc: "دفعة", no: "", debit: 0, credit: 100000 }] }, fin);
+      check(G29, "المالية تحفظ كشفًا يدويًا برقم KS والرصيد يُحسب من الأسطر", /^KS-/.test(ms.no) && msClosing(ms) === 280000, ms.no);
+      check(G29, "الكشف اليدوي لا يغيّر أي رصيد في النظام", snapB() === b0);
+      check(G29, "البائع لا يُعدّ كشفًا يدويًا", !!expectErr(() => saveManualStatement({ customerId: cust.id, from: today, to: today, rows: [{ day: today, desc: "x", debit: 100 }] }, s1)));
+      check(G29, "سطر بلا بيان، أو مدين ودائن معًا، أو بلا مبلغ يُرفض", !!expectErr(() => saveManualStatement({ customerId: cust.id, from: today, to: today, rows: [{ day: today, desc: "", debit: 100 }] }, fin)) && !!expectErr(() => saveManualStatement({ customerId: cust.id, from: today, to: today, rows: [{ day: today, desc: "x", debit: 100, credit: 100 }] }, fin)) && !!expectErr(() => saveManualStatement({ customerId: cust.id, from: today, to: today, rows: [{ day: today, desc: "x" }] }, fin)));
+      saveManualStatement({ id: ms.id, customerId: cust.id, from: ms.from, to: ms.to, opening: 0, rows: ms.rows }, fin);
+      check(G29, "تعديل الكشف يحفظ نفس الرقم ويُسجّل في التدقيق", byId(S.manualStatements, ms.id).no === ms.no && msClosing(byId(S.manualStatements, ms.id)) === 130000 && S.audit.some((a) => a.action === "MANUAL_STATEMENT_EDIT"));
+      const auto = acctAutoRows(cust.id, null, dayStart(today - 30), dayStart(today + 1));
+      check(G29, "التعبئة التلقائية: نفس حركات كشف النظام للفترة", Array.isArray(auto.rows) && auto.rows.every((r) => r.at >= dayStart(today - 30)));
+    }
+
     /* 14. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
     const G14 = "14. النسخ الاحتياطي والاستعادة";

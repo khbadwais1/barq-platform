@@ -6543,7 +6543,7 @@ const PAY_METHODS = [["CASH", "نقدًا"], ["CHEQUE", "شيك"], ["TRANSFER", 
 const canReceipt = (u) => can(u, "payments.create") || can(u, "payments.request");
 function payDefaults(opts = {}) {
   const c = opts.customerId ? byId(S.customers, opts.customerId) : null;
-  return { customerId: c?.id || null, cq: "", projectId: opts.projectId || null, repId: c?.repId || ME.repId || S.reps[0].id, method: "CASH", accountId: S.accounts.find((a) => a.type === "CASH").id, ref: "", notes: "", date: isoDay(Date.now()), alloc: {}, amount: 0, purpose: "INV", attachment: null, key: newKey("pay"), editId: opts.editId || null };
+  return { customerId: c?.id || null, cq: "", projectId: opts.projectId || null, repId: c?.repId || ME.repId || S.reps[0].id, method: "CASH", accountId: S.accounts.find((a) => a.type === "CASH").id, ref: "", notes: "", date: isoDay(Date.now()), alloc: {}, amount: 0, purpose: "INV", fill: "manual", attachment: null, key: newKey("pay"), editId: opts.editId || null };
 }
 function openPayModal(customerId, opts = {}) {
   UI.payf = payDefaults({ customerId, ...opts });
@@ -6582,6 +6582,16 @@ const vpTop = (f, act, dis, amtId, amtAct, amtDis) => `<div class="vp-top"><div 
 const vpSign = (cells) => `<div class="vp-sign">${cells.map(([ar, en, v]) => `<div><span>${ar} <small>${en}</small></span><b>${v ? esc(v) : "&nbsp;"}</b></div>`).join("")}</div>`;
 
 // نموذج سند القبض — نفس الورقة للسند الجديد والمعلّق والمرحّل: mode = new | edit | view
+function payFifo(f) {
+  let left = f.amount || 0;
+  const out = {};
+  for (const i of payOpen(f)) {
+    if (left <= 0) break;
+    out[i.id] = Math.min(left, invRemaining(i));
+    left -= out[i.id];
+  }
+  return out;
+}
 function payForm(mode) {
   const f = (UI.payf ||= payDefaults());
   const fin = can(ME, "payments.create");
@@ -6591,6 +6601,8 @@ function payForm(mode) {
   const L = posted || view ? "disabled" : ""; // يُقفل بعد الترحيل
   const E = view ? "disabled" : ""; // تعدّله المالية حتى بعد الترحيل: المندوب والمرجع والملاحظات والمرفق
   const open = payOpen(f);
+  // تعبئة تلقائية: المبلغ يُوزّع على الفواتير الأقدم أولًا ويُحدَّث مع كل تغيير — يدوية: الموظف يكتب المسدد لكل فاتورة
+  if (f.fill === "auto" && f.purpose === "INV" && !L) f.alloc = payFifo(f);
   const allocs = payAllocs(f);
   const allocTotal = allocs.reduce((a, x) => a + x.amount, 0);
   const rentAvail = f.customerId ? S.invoices.filter((i) => i.customerId === f.customerId && i.kind === "RENTAL" && i.status !== "CANCELLED" && (!f.projectId || i.projectId === f.projectId)).reduce((s, i) => s + invRemaining(i), 0) : 0;
@@ -6609,9 +6621,9 @@ function payForm(mode) {
         ? `<div class="rv-sub"><div class="row wrap" style="gap:18px"><span class="small">مستحق فواتير الإيجار: <b>${sar(rentAvail)}</b></span>${unbilled ? `<span class="small muted">+ إيجار جارٍ لم يُفوتر بعد: ${sar(unbilled)}</span>` : ""}</div>
             ${f.amount > rentAvail ? (payAdvProject(f) ? `<div class="alert info" style="margin-top:8px">${ic("info")}<div>${rentAvail ? `يُسدَّد مستحق فواتير الإيجار ${sar(rentAvail)}، و` : ""}<b>الباقي ${sar(f.amount - rentAvail)} يُسجَّل رصيدًا للعميل (دفعة مقدمة)</b> على مشروع ${esc(projName(payAdvProject(f)))}، ويُخصم تلقائيًا من فاتورة الإيجار القادمة.</div></div>` : `<div class="alert warn" style="margin-top:8px">${ic("alert")}<div>المبلغ أكبر من مستحق فواتير الإيجار — اختر المشروع حتى يُسجَّل الباقي رصيدًا للعميل عليه.</div></div>`) : ""}
             ${allocs.length ? `<div class="xs muted" style="margin-top:8px">يُوزّع تلقائيًا على الأقدم أولًا: ${allocs.map((a) => `<span class="num">${byId(S.invoices, a.invoiceId).no}</span> (${money(a.amount)})`).join("، ")}</div>` : ""}</div>`
-        : `<div class="rv-sub">${open.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>الفاتورة</th><th>النوع</th><th>المشروع</th><th>الاستحقاق</th><th>المتبقي</th><th>المسدد بهذا السند</th></tr></thead><tbody>${open
-            .map((i) => `<tr><td class="num">${i.no} ${invStatus(i) === "OVERDUE" ? badge("OVERDUE") : ""}</td><td class="small">${{ SALE: "بيع", RENTAL: "إيجار", FEES: "رسوم" }[i.kind]}</td><td class="small">${esc(projName(i.projectId))}</td><td class="num">${fmtDate(i.due)}</td><td>${money(invRemaining(i))}</td><td><div class="row" style="gap:6px"><input class="input" style="width:120px;height:32px" id="pfa-${i.id}" value="${f.alloc[i.id] ? (f.alloc[i.id] / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="pfAlloc" data-i="${i.id}"><button class="btn sm ghost" data-act="pfFull" data-i="${i.id}" title="كامل المتبقي">كامل</button></div></td></tr>`)
-            .join("")}</tbody><tfoot><tr><td colspan="5">مجموع التخصيص</td><td>${sar(allocTotal)}</td></tr></tfoot></table></div>${open.length > 1 ? `<button class="btn sm" style="margin-top:8px" data-act="pfAuto">وزّع المبلغ على الأقدم أولًا</button>` : ""}` : emptyBox("لا توجد فواتير مفتوحة لهذا العميل", "checkc")}
+        : `<div class="rv-sub"><div class="row between wrap" style="margin-bottom:8px"><span class="small muted">${f.fill === "auto" ? "تعبئة تلقائية: المبلغ يُوزّع على الأقدم استحقاقًا أولًا" : "تعبئة يدوية: اكتب المسدد لكل فاتورة"}</span>${fillSeg("pfFill", f.fill)}</div>${open.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>الفاتورة</th><th>النوع</th><th>المشروع</th><th>الاستحقاق</th><th>المتبقي</th><th>المسدد بهذا السند</th></tr></thead><tbody>${open
+            .map((i) => `<tr><td class="num">${i.no} ${invStatus(i) === "OVERDUE" ? badge("OVERDUE") : ""}</td><td class="small">${{ SALE: "بيع", RENTAL: "إيجار", FEES: "رسوم" }[i.kind]}</td><td class="small">${esc(projName(i.projectId))}</td><td class="num">${fmtDate(i.due)}</td><td>${money(invRemaining(i))}</td><td><div class="row" style="gap:6px"><input class="input" style="width:120px;height:32px" id="pfa-${i.id}" value="${f.alloc[i.id] ? (f.alloc[i.id] / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-input="pfAlloc" data-i="${i.id}"${f.fill === "auto" ? " disabled" : ""}>${f.fill === "auto" ? "" : `<button class="btn sm ghost" data-act="pfFull" data-i="${i.id}" title="كامل المتبقي">كامل</button>`}</div></td></tr>`)
+            .join("")}</tbody><tfoot><tr><td colspan="5">مجموع التخصيص</td><td>${sar(allocTotal)}</td></tr></tfoot></table></div>${open.length > 1 && f.fill !== "auto" ? `<button class="btn sm" style="margin-top:8px" data-act="pfAuto">وزّع المبلغ على الأقدم أولًا</button>` : ""}` : emptyBox("لا توجد فواتير مفتوحة لهذا العميل", "checkc")}
           ${mismatch && allocTotal ? `<div class="alert warn" style="margin-top:8px">${ic("alert")}<div>المبلغ (${money(f.amount)}) لا يساوي مجموع التخصيص (${money(allocTotal)}).</div></div>` : ""}</div>`;
   const rep = byId(S.reps, f.repId);
   return `<div class="rv-form vpaper${view ? " vp-view" : ""}">
@@ -6629,6 +6641,7 @@ function payForm(mode) {
     <div class="rv-line">${vpLabel("ملاحظات", "Notes")}<div><input class="input" id="pf-notes" value="${esc(f.notes)}" data-act-input="pfNotes" placeholder="${view ? "" : "اختياري"}" ${E}></div></div>
     <div class="rv-line">${vpLabel("سند التحويل", "Attachment")}<div class="row wrap" style="gap:8px">${view ? "" : `<label class="btn sm">${ic("plus")}إرفاق صورة أو PDF<input type="file" accept="image/*,application/pdf" style="display:none" data-act-change="pfFile"></label>`}${f.attachment ? `<span class="chip">${esc(f.attachment.name)}</span>${view ? "" : `<button class="btn sm ghost danger" data-act="pfFileDel">${ic("x")}</button>`}` : view ? '<span class="faint">—</span>' : ""}</div></div>
     ${vpSign([["المدير", "Manager", ""], ["المحاسب", "Accountant", edit?.confirmedBy ? userName(edit.confirmedBy) : ""], ["أمين الصندوق", "Cashier", ""], ["المستلم", "Receiver", rep?.name || ""]])}
+    ${view || posted ? "" : balWarn(fin ? `حفظ السند يزيد رصيد ${f.method === "CASH" ? "الصندوق" : "البنك"} وينقص المستحق على العميل${f.amount ? ` بمبلغ <b>${sar(f.amount)}</b>` : ""}.` : "بعد تأكيد المالية يزيد رصيد الصندوق/البنك وينقص المستحق على العميل.")}
     ${view ? "" : `<div class="row vp-acts"><button class="btn" data-act="${mode === "edit" ? "pfCancel" : "goBack"}">${mode === "edit" ? "تراجع عن التعديلات" : "إلغاء"}</button><button class="btn ${fin ? "success" : "primary"}" data-act="pfSave" data-label="حفظ">${ic("check")}${edit ? "حفظ التعديل" : fin ? "حفظ وترحيل السند" : "إرسال للمالية"}</button></div>`}
   </div>`;
 }
@@ -6656,6 +6669,7 @@ Object.assign(ACTIONS, {
   pfClearCustomer: () => (Object.assign(UI.payf, { customerId: null, projectId: null, alloc: {} }), render()),
   pfProject: (el) => ((UI.payf.projectId = el.value || null), (UI.payf.alloc = {}), render()),
   pfPurpose: (el) => ((UI.payf.purpose = el.dataset.k), render()),
+  pfFill: (el) => ((UI.payf.fill = el.dataset.k), el.dataset.k === "manual" || (UI.payf.alloc = {}), render()),
   pfAmount: (el) => {
     const f = UI.payf;
     f.amount = parseMoney(el.value);
@@ -6913,6 +6927,7 @@ function expForm(mode) {
   const hits = q && !view ? expPayees().filter((n) => n.includes(q) && n !== f.payee).slice(0, 6) : [];
   return `<div class="rv-form vpaper${view ? " vp-view" : ""}">
     ${vpHead("سنـد صـرف", "Payment Voucher", edit ? edit.pvNo || edit.no : "")}
+    ${mode === "new" ? `<div class="row between wrap no-print" style="margin:6px 0"><span class="small muted">${f.fill === "auto" ? "تعبئة تلقائية: اختيار المستفيد يملأ البند والبيان والحساب والمبلغ من آخر سند صرف له، ثم تعدّلها" : "تعبئة يدوية: اكتب خانات السند كلها"}</span>${fillSeg("efFill", f.fill || "manual")}</div>` : ""}
     ${vpTop(f, "efDate", edit ? "disabled" : "", "ef-amt", "efAmt", L)}
     <div class="rv-line">${vpLabel("اصرفوا للمكرم", "Pay To Mr.", !view)}<div class="col" style="gap:6px"><input class="input" id="ef-payee" value="${esc(f.pq ?? f.payee)}" placeholder="ابحث أو اكتب اسم المستفيد — مثال: ورشة الصيانة" data-act-input="efPayee" autocomplete="off" ${E}>${hits.length ? `<div class="row wrap" style="gap:6px">${hits.map((n) => `<button class="chip click" data-act="efPickPayee" data-v="${esc(n)}">${ic("user")}${esc(n)}</button>`).join("")}</div>` : ""}</div></div>
     <div class="rv-line">${vpLabel("مبلغًا وقدره", "Amount of S.R")}<div class="rv-words">${f.amount ? tafqeet(f.amount) : '<span class="faint">يُكتب تلقائيًا من المبلغ</span>'}</div></div>
@@ -6925,8 +6940,16 @@ function expForm(mode) {
     <div class="rv-line">${vpLabel("فاتورة المورد", "Attachment")}<div class="row wrap" style="gap:8px">${view ? "" : `<label class="btn sm">${ic("plus")}إرفاق صورة أو PDF<input type="file" accept="image/*,application/pdf" style="display:none" data-act-change="efFile"></label>`}${f.attachment ? `<span class="chip">${esc(f.attachment.name || "مرفق")}</span>${view ? "" : `<button class="btn sm ghost" data-act="efFileDel">${ic("x")}</button>`}` : view ? '<span class="faint">—</span>' : ""}</div></div>
     ${edit || view ? "" : `<div class="alert ${needs ? "warn" : "ok"}" style="margin-top:12px">${ic(needs ? "clock" : "check")}<div>${needs ? `المبلغ ${nf0.format(th / 100)} ر.س أو أكثر: <b>يُرسل للمالك للاعتماد</b> ولا يُخصم من الحساب قبل القرار.` : "أقل من حد الاعتماد: يُرحّل مباشرة ويصدر رقم سند الصرف."}</div></div>`}
     ${vpSign([["المستلم", "Receiver", ""], ["المحاسب", "Accountant", edit ? userName(edit.requestedBy) : ME.name], ["المعتمد", "Approved by", edit?.reviewedBy ? userName(edit.reviewedBy) : ""]])}
+    ${view ? "" : balWarn(`حفظ السند ينقص رصيد ${f.method === "CASH" ? "الصندوق" : "البنك"}${f.amount ? ` بمبلغ <b>${sar(f.amount)}</b>` : ""}${needs ? " بعد اعتماد المالك" : ""}، ويُسجَّل مصروفًا.`)}
     ${view ? "" : `<div class="row vp-acts"><button class="btn" data-act="${mode === "edit" ? "efCancel" : "goBack"}">${mode === "edit" ? "تراجع عن التعديلات" : "إلغاء"}</button><button class="btn primary" data-act="efSave" data-label="حفظ">${ic("check")}${edit ? "حفظ التعديل" : needs ? "إرسال للاعتماد" : "حفظ وترحيل السند"}</button></div>`}
   </div>`;
+}
+/** التعبئة التلقائية لسند الصرف: من آخر سند لنفس المستفيد */
+function efAutoFill(f) {
+  const last = S.expenses.filter((e) => e.payee === (f.payee || "").trim() && e.status !== "REJECTED").sort((a, b) => b.at - a.at)[0];
+  if (!last) return false;
+  Object.assign(f, { cat: last.cat, desc: last.desc || "", method: last.method || f.method, accountId: last.accountId, projectId: last.projectId || "", amount: last.amount, chequeNo: "" });
+  return true;
 }
 route("/expenses/new", ["expenses"], () => {
   if (UI.ef?.editId) UI.ef = null; // تعديل سند قائم يتم داخل السند نفسه، لا هنا
@@ -6950,6 +6973,12 @@ Object.assign(ACTIONS, {
   efPickPayee: (el) => {
     UI.ef.payee = el.dataset.v;
     UI.ef.pq = el.dataset.v;
+    if (UI.ef.fill === "auto") efAutoFill(UI.ef);
+    render();
+  },
+  efFill: (el) => {
+    UI.ef.fill = el.dataset.k;
+    if (UI.ef.fill === "auto" && !efAutoFill(UI.ef) && UI.ef.payee) toast("لا يوجد سند صرف سابق لهذا المستفيد — اكتب الخانات", "warn");
     render();
   },
   efChq: (el) => (UI.ef.chequeNo = el.value),
@@ -7722,6 +7751,9 @@ function printWrap(sheet, back, note = "", acts = "") {
   if (multi) sheet = `<div id="ps-all">${sheet}</div>`;
   return `<div class="content" style="max-width:1150px">${pageHead("معاينة الطباعة", note || "قالب RTL مطابق لأوراق المؤسسة الحالية — يُعتمد شكله النهائي بعد مراجعة العميل", `${acts}${multi ? pdfBtn("#ps-all") : pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="${back}">رجوع</a>`)}<div class="alert warn" style="margin-bottom:14px">${ic("info")}<div>بند اعتماد: «تعديل وتغير على الورق المرابيع الخ» — هذه نسخة رقمية من النموذج الحالي، والمطلوب من المؤسسة تحديد التعديلات على كل ورقة.</div></div><div class="print-wrap">${sheet}</div></div>`;
 }
+/** «تعبئة تلقائية / تعبئة يدوية» في الكشوفات والسندات والكروت (خالد 2026-12-09)، مع تنبيه أن الحفظ يغيّر الرصيد */
+const fillSeg = (act, mode, attrs = "") => `<div class="seg" role="tablist" aria-label="طريقة التعبئة"><button class="${mode === "auto" ? "on" : ""}" data-act="${act}" data-k="auto"${attrs}>${ic("refresh")} تعبئة تلقائية</button><button class="${mode === "manual" ? "on" : ""}" data-act="${act}" data-k="manual"${attrs}>${ic("edit")} تعبئة يدوية</button></div>`;
+const balWarn = (txt) => `<div class="alert danger no-print" role="alert" style="margin-bottom:14px">${ic("alert")}<div><b>تنبيه — سيتغيّر الرصيد:</b> ${txt}</div></div>`;
 const box = (on) => `<span style="display:inline-block;width:16px;height:16px;border:1.5px solid #1e3a8a;vertical-align:-3px;text-align:center;line-height:14px;font-weight:800">${on ? "✓" : ""}</span>`;
 
 route("/print/invoice/:id", ["invoices", "invoices.own"], ({ id }) => {
@@ -7955,6 +7987,17 @@ route("/print/statement/:id", [], ({ id }, query) => {
   const rep = byId(S.reps, c.repId)?.name || "—";
   const other = card === "steel" ? "timber" : "steel";
   const qs = (k) => `#/print/statement/${id}?card=${k}${pid ? "&project=" + pid : ""}`;
+  // تعبئة يدوية للكرت (خالد 2026-12-09): سطر جديد على الكرت = سند استلام أو كشف دخول يُكتب يدويًا ويغيّر العهدة والرصيد
+  const manual = query.mode === "manual";
+  const canD = can(ME, "rentals.deliver"),
+    canR = can(ME, "rentals.return");
+  const openR = S.rentals.filter((r) => r.customerId === id && (!pid || r.projectId === pid) && !["CLOSED", "CANCELLED", "PENDING_APPROVAL"].includes(r.status) && canSeeRental(ME, r));
+  const seg = canD || canR ? `<div class="seg" role="tablist" aria-label="طريقة تعبئة الكرت"><button class="${manual ? "" : "on"}" data-act="goHref" data-h="${qs(card)}">${ic("refresh")} تعبئة تلقائية</button><button class="${manual ? "on" : ""}" data-act="goHref" data-h="${qs(card)}&mode=manual">${ic("edit")} تعبئة يدوية</button></div>` : "";
+  const manualPanel = manual
+    ? `${balWarn("كل سطر يُضاف يدويًا على الكرت يُحفظ سند استلام أو كشف دخول حقيقيًا: يغيّر المخزون وعهدة العميل وإيجاره المستحق ورصيده.")}
+    <div class="card card-b no-print" style="margin-bottom:14px"><b>إضافة سطر على الكرت يدويًا</b><div class="small muted" style="margin:4px 0 10px">اختر العقد ونوع الحركة؛ تفتح الورقة فارغة وتكتب الكميات بيدك ثم تحفظ، ويظهر السطر في الكرت.</div>
+    ${openR.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>العقد</th><th>المشروع</th><th>بالموقع</th><th></th></tr></thead><tbody>${openR.map((r) => { const site = r.lines.reduce((a, l) => a + l.delivered - l.returned, 0); const left = r.lines.reduce((a, l) => a + l.qty - l.delivered, 0); return `<tr><td class="num">${r.no}</td><td>${esc(projName(r.projectId))}</td><td class="num">${int(site)}</td><td><div class="row wrap" style="gap:6px">${canD && left > 0 ? `<button class="btn sm primary" data-act="cardManual" data-r="${r.id}" data-k="deliver">${ic("truck")}سطر تسليم (سند استلام)</button>` : ""}${canR && site > 0 ? `<button class="btn sm" data-act="cardManual" data-r="${r.id}" data-k="return">${ic("undo")}سطر مرتجع (كشف دخول)</button>` : ""}</div></td></tr>`; }).join("")}</tbody></table></div>` : emptyBox("لا توجد عقود مفتوحة لهذا العميل", "info")}</div>`
+    : "";
   return printWrap(
     `<div class="print-sheet land">${sheetHead(c.fileNo ? c.fileNo : c.code, def.title)}
     <div class="ps-fields"><div>رقم الملف: <b class="num">${esc(c.fileNo || c.code)}</b></div><div>اسم المندوب: <b>${esc(rep)}</b></div><div>اسم العميل: <b>${esc(c.name)}</b>${pid ? ` — مشروع ${esc(projName(pid))}` : ""}</div><div>تليفون: <b class="num">${c.mobile}</b></div><div>اسم الكفيل: <b>${esc(c.guarantor || "")}</b></div><div></div></div>
@@ -7965,8 +8008,14 @@ route("/print/statement/:id", [], ({ id }, query) => {
     ${tplStamp(Date.now())}${sheetFoot()}</div>`,
     "#/customers/" + id + (pid ? "?project=" + pid : ""),
     `<a class="btn sm" href="${qs(other)}">عرض ${CARD_DEF[other].title}</a> — كرت ${card === "steel" ? "الحديد" : "الأخشاب"} كما في الورق: أعمدة الأصناف ثابتة، والمبالغ لمستندات هذا الكرت فقط`,
-  );
+    seg,
+  ).replace('<div class="print-wrap">', manualPanel + '<div class="print-wrap">');
 });
+ACTIONS.goHref = (el) => go(el.dataset.h.replace(/^#/, ""));
+ACTIONS.cardManual = (el) => {
+  UI.de = null;
+  go(`/rentals/${el.dataset.r}/${el.dataset.k}${el.dataset.k === "deliver" ? "?fill=manual" : ""}`);
+};
 
 /* ─── كشف دخول: الأخشاب بنموذجها والحديد بنموذجه، ويُطبعان معًا إن جمع الرد بينهما ─── */
 const SHORT_LENS = [1, 1.5, 2, 2.5],
@@ -8117,32 +8166,35 @@ function newDocCheck(r, kind) {
   if (!can(ME, kind === "dn" ? "rentals.deliver" : "rentals.return")) throw new DomainError("ليست لديك صلاحية " + (kind === "dn" ? "التسليم" : "استلام المرتجع"));
 }
 function newDocActs() {
-  return `<button class="btn success" data-act="neSave" data-label="حفظ">${ic("check")}${UI.de.kind === "dn" ? "حفظ سند الاستلام" : "حفظ كشف الدخول"}</button><button class="btn" data-act="neCancel">إلغاء</button>`;
+  return `${fillSeg("neFill", UI.de.fill)}<button class="btn success" data-act="neSave" data-label="حفظ">${ic("check")}${UI.de.kind === "dn" ? "حفظ سند الاستلام" : "حفظ كشف الدخول"}</button><button class="btn" data-act="neCancel">إلغاء</button>`;
 }
 function newDocWrap(sheet, r, note) {
-  return printWrap(sheet, "#/rentals/" + r.id, note, newDocActs()).replace(/<button class="btn primary" onclick="window.print\(\)">[\s\S]*?<\/button>/, "").replace(/<button[^>]*data-act="pdf[^"]*"[\s\S]*?<\/button>/, "");
+  const warn = balWarn(UI.de.kind === "dn" ? "حفظ سند الاستلام يُخرج الكميات من المستودع ويزيد عهدة العميل وإيجاره المستحق (ورسوم النقل إن كُتبت)." : "حفظ كشف الدخول يُرجع الكميات للمستودع حسب حالتها وينقص عهدة العميل ويوقف إيجارها (ورسوم الصيانة والنقل إن كُتبت).");
+  return printWrap(sheet, "#/rentals/" + r.id, note, newDocActs())
+    .replace('<div class="print-wrap">', warn + '<div class="print-wrap">').replace(/<button class="btn primary" onclick="window.print\(\)">[\s\S]*?<\/button>/, "").replace(/<button[^>]*data-act="pdf[^"]*"[\s\S]*?<\/button>/, "");
 }
 
-route("/rentals/:id/deliver", [], ({ id }) => {
+route("/rentals/:id/deliver", [], ({ id }, query = {}) => {
   const r = byId(S.rentals, id);
   newDocCheck(r, "dn");
   const did = NEW_DOC("dn", r.id);
   const idx = r.lines.map((l, i) => i).filter((i) => r.lines[i].qty - r.lines[i].delivered > 0);
   if (!idx.length) throw new DomainError("سُلّمت كل كميات العقد");
-  if (UI.de?.id !== did) UI.de = { kind: "dn", id: did, isNew: true, qe: true, r: r.id, idx, v: { receiver: "", driver: "", notes: "" }, q: idx.map((i) => r.lines[i].qty - r.lines[i].delivered), c: idx.map(() => null), transport: 0, key: newKey("dl") };
+  if (UI.de?.id !== did) UI.de = { kind: "dn", id: did, isNew: true, qe: true, r: r.id, idx, v: { receiver: "", driver: "", notes: "" }, q: idx.map((i) => r.lines[i].qty - r.lines[i].delivered), c: idx.map(() => null), transport: 0, key: newKey("dl"), fill: "auto" };
+  if (query.fill === "manual" && UI.de.fill !== "manual" && !UI.de.touched) (UI.de.fill = "manual"), (UI.de.q = UI.de.q.map(() => 0)), (UI.de.touched = true);
   const d = { id: did, isNew: true, no: "جديد", kind: "RENTAL", refId: r.id, at: Date.now(), customerId: r.customerId, projectId: r.projectId, wh: r.wh, repName: byId(S.reps, r.repId)?.name || "", createdBy: ME.id, lines: idx.map((i) => { const l = r.lines[i]; const p = byId(S.products, l.pid); return { pid: l.pid, name: l.name, count: 0, meters: p?.len || 0, price: l.rate, max: l.qty - l.delivered }; }) };
   const extra = `<div class="ps-line"><span>أجرة النقل (قبل الضريبة)</span><b>${neMoneyIn("transport", "0.00")} ريال <span class="xs" style="font-weight:400;color:#64748b">— تصدر بها فاتورة «نقل» مستقلة</span></b></div>`;
   const sheet = dnSheet(d, r, extra).replace(/<div class="ps-line"><span>الإجمالي Total<\/span>[\s\S]*?<\/div>/, `<div class="ps-line"><span>المتبقي للتسليم على العقد</span><b>${d.lines.map((l) => `${esc(l.name)}: ${int(l.max)}`).join(" · ")}</b></div>`);
-  return newDocWrap(sheet, r, `سند استلام جديد — عقد ${r.no}: اكتب «العدد» المسلَّم في كل سطر على الورقة نفسها (مملوء بالمتبقي)، ثم احفظ`);
+  return newDocWrap(sheet, r, `سند استلام جديد — عقد ${r.no}: «تعبئة تلقائية» تملأ «العدد» بالمتبقي على العقد، و«تعبئة يدوية» تتركه فارغًا تكتبه على الورقة نفسها، ثم احفظ`);
 });
 
-route("/rentals/:id/return", [], ({ id }) => {
+route("/rentals/:id/return", [], ({ id }, query = {}) => {
   const r = byId(S.rentals, id);
   newDocCheck(r, "rn");
   const did = NEW_DOC("rn", r.id);
   const pids = [...new Set(r.lines.map((l) => l.pid))].filter((pid) => r.lines.filter((l) => l.pid === pid).reduce((a, l) => a + l.delivered - l.returned, 0) > 0);
   if (!pids.length) throw new DomainError("لا توجد معدات بالموقع");
-  if (UI.de?.id !== did) UI.de = { kind: "rn", id: did, isNew: true, qe: true, r: r.id, pids: [...pids], v: { counter: ME.name, gate: "", driver: "", notes: "" }, q: pids.map(() => 0), c: pids.map(() => "GOOD"), fee: 0, transport: 0, key: newKey("rn") };
+  if (UI.de?.id !== did) UI.de = { kind: "rn", id: did, isNew: true, qe: true, r: r.id, pids: [...pids], v: { counter: ME.name, gate: "", driver: "", notes: "" }, q: pids.map(() => 0), c: pids.map(() => "GOOD"), fee: 0, transport: 0, key: newKey("rn"), fill: "manual" };
   const de = UI.de;
   const onSite = (pid) => r.lines.filter((l) => l.pid === pid).reduce((a, l) => a + l.delivered - l.returned, 0);
   const rn = { id: did, isNew: true, no: "جديد", at: Date.now(), fee: de.fee, notes: "", lines: de.pids.map((pid) => ({ pid, name: byId(S.products, pid).name, qty: 0, cond: "GOOD", max: onSite(pid) })) };
@@ -8152,7 +8204,7 @@ route("/rentals/:id/return", [], ({ id }) => {
   const extra = `<table class="ps-table" style="margin-top:8px"><tr><td>بالموقع الآن</td><td style="text-align:right;font-size:12px">${pids.map((pid) => `${esc(byId(S.products, pid).name)}: <b class="num">${int(onSite(pid))}</b>`).join(" · ")}</td></tr><tr><td>مبلغ الصيانة/التعويض</td><td style="text-align:right">${neMoneyIn("fee", "0.00")} ريال <span class="xs" style="color:#64748b">— فاتورة رسوم مستقلة</span></td></tr><tr><td>أجرة نقل المرتجع</td><td style="text-align:right">${neMoneyIn("transport", "0.00")} ريال</td></tr></table>`;
   const strip = (h) => h.replace(/<br>مبلغ الصيانة: <b class="num">[^<]*<\/b> ريال/, "");
   const sheets = `${hasS ? strip(steelReturnSheet({ ...rn, extra }, c, r)) : ""}${hasT ? timberReturnSheet({ ...rn, extra: hasS ? "" : extra }, c, r) : ""}`;
-  return newDocWrap(sheets, r, `كشف دخول جديد — عقد ${r.no}: اكتب العدد المرتجع وحالته في خانته على الكشف نفسه. «+» تضيف جزءًا من نفس الصنف بحالة أخرى (صيانة/تالف/مفقود)`);
+  return newDocWrap(sheets, r, `كشف دخول جديد — عقد ${r.no}: «تعبئة تلقائية» ترجّع كل الموجود بالموقع سليمًا، و«تعبئة يدوية» تكتب فيها العدد المرتجع وحالته على الكشف نفسه. «+» تضيف جزءًا من نفس الصنف بحالة أخرى (صيانة/تالف/مفقود)`);
 });
 
 /** كشف الدخول المكتوب على الورقة: صنف × (عدد، حالة) ← بنود العقد. يوزّع النظام كل صنف (الإضافات أولًا — BR-055) ثم الحالات بالترتيب: السليم أولًا */
@@ -8189,6 +8241,20 @@ Object.assign(ACTIONS, {
     de.pids.splice(i + 1, 0, de.pids[i]);
     de.q.splice(i + 1, 0, 0);
     de.c.splice(i + 1, 0, "MAINTENANCE");
+    render();
+  },
+  // تلقائية: السند مملوء من النظام (المتبقي للتسليم / كل الموجود بالموقع سليمًا) — يدوية: خانات فارغة يكتبها الموظف
+  neFill: (el) => {
+    const de = UI.de;
+    const r = byId(S.rentals, de.r);
+    de.fill = el.dataset.k;
+    const auto = de.fill === "auto";
+    if (de.kind === "dn") de.q = de.idx.map((i) => (auto ? r.lines[i].qty - r.lines[i].delivered : 0));
+    else {
+      const seen = new Set();
+      de.q = de.pids.map((pid) => (auto && !seen.has(pid) && seen.add(pid) ? r.lines.filter((l) => l.pid === pid).reduce((a, l) => a + l.delivered - l.returned, 0) : 0));
+      de.c = de.pids.map(() => "GOOD");
+    }
     render();
   },
   neCancel: () => {
@@ -8343,8 +8409,9 @@ route("/print/rentbill/:id", [], ({ id }, query) => {
     <tfoot><tr><th colspan="7" style="text-align:right">الإجمالي قبل الضريبة</th><th class="num">${nf2.format(total / 100)}</th><th></th></tr><tr><td colspan="7" style="text-align:right">ضريبة القيمة المضافة ${S.settings.vatRate}%</td><td class="num">${nf2.format(vat / 100)}</td><td></td></tr><tr><th colspan="7" style="text-align:right">الإجمالي :- ${tafqeet(total + vat)}</th><th class="num">${nf2.format((total + vat) / 100)}</th><th></th></tr></tfoot></table>
     <div class="xs" style="margin-top:8px;color:#475569">طريقة الحساب: العدد × الإيجار الشهري ÷ 30 × عدد الأيام (شاملة يوم التسليم ويوم الرد). الأصناف المرافقة بسعر صفر تظهر للمطابقة الكمية.</div>
     <div class="ps-sign"><div>المستلم</div><div>${COMPANY.name}</div></div>${tplStamp(Date.now())}${sheetFoot()}</div>`;
-  return `<div class="content" style="max-width:1150px">${pageHead("فاتورة إيجارات الفترة", `${esc(c.name)} — بنفس شكل كشف «ف» المعتمد في المؤسسة`, `${periodPicker("/print/rentbill", id, pid, from, to)}${canBill ? `<button class="btn success" data-act="issuePeriod" data-c="${id}" data-p="${pid || ""}" data-to="${to}">${ic("file")}إصدار الفاتورة (${nf2.format((total + vat) / 100)})</button>` : ""}${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="#/customers/${id}${pid ? "?project=" + pid : ""}">رجوع</a>`)}
+  return `<div class="content" style="max-width:1150px">${pageHead("فاتورة إيجارات الفترة", `${esc(c.name)} — بنفس شكل كشف «ف» المعتمد في المؤسسة`, `${CARD_EDITORS.includes(ME.role) ? `<div class="seg" role="tablist" aria-label="طريقة التعبئة"><button class="on">${ic("refresh")} تعبئة تلقائية</button><button data-act="goHref" data-h="${msUrl(id, pid)}" title="يفتح الكشف اليدوي: المحاسب يكتب «فاتورة الحساب» بالاستهلاك الفعلي">${ic("edit")} تعبئة يدوية</button></div>` : ""}${periodPicker("/print/rentbill", id, pid, from, to)}${canBill ? `<button class="btn success" data-act="issuePeriod" data-c="${id}" data-p="${pid || ""}" data-to="${to}">${ic("file")}إصدار الفاتورة (${nf2.format((total + vat) / 100)})</button>` : ""}${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="#/customers/${id}${pid ? "?project=" + pid : ""}">رجوع</a>`)}
   ${rows.length ? "" : `<div class="alert info" style="margin-bottom:12px">${ic("info")}<div>لا توجد أيام إيجار غير مفوترة في هذه الفترة.</div></div>`}
+  ${canBill ? balWarn(`«إصدار الفاتورة» يزيد المستحق على العميل بمبلغ <b>${sar(total + vat)}</b> ويُعلّم الأيام مفوترة.`) : ""}
   <div class="print-wrap">${sheet}</div></div>`;
 });
 ACTIONS.issuePeriod = (el) => {
@@ -8409,7 +8476,7 @@ route("/print/acct/:id", [], ({ id }, query) => {
     <tfoot><tr><th colspan="3" style="text-align:right">الرصيد شاملًا الإيجار غير المفوتر</th><th class="num">${nf2.format((bal + unbT) / 100)}</th></tr></tfoot></table>` : ""}
     <div class="small" style="margin-top:12px;color:#0f172a"><b>ملحوظة:</b> كشف الحساب المقدم مطابق ماليًا وكميًا في حالة عدم الاعتراض عليه خلال ثلاثة أيام من توقيعكم بالاستلام.</div>
     <div class="ps-sign"><div>المستلم</div><div>${COMPANY.name}</div></div>${tplStamp(Date.now())}${sheetFoot()}</div>`;
-  return `<div class="content" style="max-width:1150px">${pageHead("كشف حساب العميل", `${esc(c.name)} — بنفس شكل كشف «ك» المعتمد في المؤسسة`, `${acctModeSeg(id, pid, from, to, "auto")}${periodPicker("/print/acct", id, pid, from, to)}${unb.length && CARD_EDITORS.includes(ME.role) ? `<button class="btn primary" data-act="stmtBill" data-c="${id}" data-p="${pid || ""}" data-to="${to}" data-label="إصدار فاتورة الإيجار">${ic("file")}إصدار فاتورة الإيجار (${nf2.format(unbT / 100)})</button>` : ""}${bal > 0 ? waButton(c.mobile, msgStatement(c, bal), "واتساب الرصيد") : ""}${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="#/customers/${id}${pid ? "?project=" + pid : ""}">رجوع</a>`)}<div class="print-wrap">${sheet}</div></div>`;
+  return `<div class="content" style="max-width:1150px">${pageHead("كشف حساب العميل", `${esc(c.name)} — بنفس شكل كشف «ك» المعتمد في المؤسسة`, `${acctModeSeg(id, pid, from, to, "auto")}${periodPicker("/print/acct", id, pid, from, to)}${unb.length && CARD_EDITORS.includes(ME.role) ? `<button class="btn primary" data-act="stmtBill" data-c="${id}" data-p="${pid || ""}" data-to="${to}" data-label="إصدار فاتورة الإيجار">${ic("file")}إصدار فاتورة الإيجار (${nf2.format(unbT / 100)})</button>` : ""}${bal > 0 ? waButton(c.mobile, msgStatement(c, bal), "واتساب الرصيد") : ""}${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="#/customers/${id}${pid ? "?project=" + pid : ""}">رجوع</a>`)}${unb.length && CARD_EDITORS.includes(ME.role) ? balWarn(`«إصدار فاتورة الإيجار» يزيد المستحق على العميل بمبلغ <b>${sar(unbT)}</b>.`) : ""}<div class="print-wrap">${sheet}</div></div>`;
 });
 
 /* ─── كشف الحساب: «تعبئة تلقائية» من النظام أو «تعبئة يدوية» تكتبها المالية على الكشف نفسه (خالد 2026-12-09) ─── */
@@ -8468,6 +8535,7 @@ function manualStatementPage(c, pid, from, to, query) {
     : `${saved && msConsTotal(saved) > 0 && !saved.invoiceIds?.length ? `<button class="btn primary" data-act="msBill" data-id="${saved.id}" data-label="إصدار فاتورة الإيجار">${ic("file")}إصدار فاتورة الإيجار من الكشف (${nf2.format(msVat(msConsTotal(saved)).total / 100)})</button>` : ""}<button class="btn" data-act="msEdit">${ic("edit")}تعديل الكشف</button><button class="btn" data-go="${msUrl(c.id, m.pid)}" data-act="msReset">${ic("plus")}كشف يدوي جديد</button>${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button>`;
   return `<div class="content" style="max-width:1150px">${pageHead("كشف حساب العميل — تعبئة يدوية", `${esc(c.name)} — المالية تكتب الأسطر على الكشف نفسه، والرصيد يُحسب تلقائيًا`, `${acctModeSeg(c.id, m.pid, m.from, m.to, "manual")}${acts}<a class="btn" href="#/customers/${c.id}${m.pid ? "?project=" + m.pid : ""}">رجوع</a>`)}
   <div class="alert info" style="margin-bottom:14px">${ic("info")}<div><b>كشف يدوي:</b> تكتبه المالية سطرًا سطرًا ويُحفظ ويُطبع بشكل كشف «ك». <b>لا يغيّر أي رصيد في النظام</b> — الأرصدة تتحرك من الفواتير والسندات فقط.${ed ? " «تعبئة من النظام» تملأ الأسطر من حركات الفترة ثم تعدّلها." : ""}<br><b>الاستهلاك الفعلي:</b> يكتبه المحاسب في «فاتورة الحساب» أسفل الكشف بنفس شيت المؤسسة (أو يعبّيها من النظام ويعدّلها)، وبعد الحفظ يضغط «إصدار فاتورة الإيجار من الكشف» فتصدر فاتورة ضريبية بنفس المبالغ ويُضاف سطرها للكشف.</div></div>
+  ${(ed && !saved?.invoiceIds?.length) || (saved && msConsTotal(saved) > 0 && !saved.invoiceIds?.length) ? balWarn(`«فاتورة الحساب» في هذا الكشف تصدر منها فاتورة ضريبية تزيد المستحق على العميل${m.cons.length ? ` بمبلغ <b>${sar(msVat(m.cons.reduce((a, l) => a + msLineAmount(l), 0)).total)}</b>` : ""} عند الضغط على «إصدار فاتورة الإيجار من الكشف».`) : ""}
   ${saved?.invoiceIds?.length ? `<div class="alert ok" style="margin-bottom:14px">${ic("check")}<div>صدرت من هذا الكشف: ${saved.invoiceIds.map((iid) => { const i = byId(S.invoices, iid); return i ? `<a class="link" href="#/invoices/${i.id}">${i.no}</a> (${sar(i.total)})` : ""; }).join("، ")} — الاستهلاك مقفل.</div></div>` : ""}
   ${diff ? `<div class="alert warn" style="margin-bottom:14px">${ic("alert")}<div>رصيد هذا الكشف <b>${sar(bal)}</b> يختلف عن رصيد النظام لنفس الفترة <b>${sar(sysBal)}</b> — الفرق <b>${sar(diff)}</b>.</div></div>` : ""}
   <div class="print-wrap">${sheet}</div>

@@ -108,6 +108,9 @@ function printWrap(sheet, back, note = "", acts = "") {
   if (multi) sheet = `<div id="ps-all">${sheet}</div>`;
   return `<div class="content" style="max-width:1150px">${pageHead("معاينة الطباعة", note || "قالب RTL مطابق لأوراق المؤسسة الحالية — يُعتمد شكله النهائي بعد مراجعة العميل", `${acts}${multi ? pdfBtn("#ps-all") : pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button><a class="btn" href="${back}">رجوع</a>`)}<div class="alert warn" style="margin-bottom:14px">${ic("info")}<div>بند اعتماد: «تعديل وتغير على الورق المرابيع الخ» — هذه نسخة رقمية من النموذج الحالي، والمطلوب من المؤسسة تحديد التعديلات على كل ورقة.</div></div><div class="print-wrap">${sheet}</div></div>`;
 }
+/** «تعبئة تلقائية / تعبئة يدوية» في الكشوفات والسندات والكروت (خالد 2026-12-09)، مع تنبيه أن الحفظ يغيّر الرصيد */
+const fillSeg = (act, mode, attrs = "") => `<div class="seg" role="tablist" aria-label="طريقة التعبئة"><button class="${mode === "auto" ? "on" : ""}" data-act="${act}" data-k="auto"${attrs}>${ic("refresh")} تعبئة تلقائية</button><button class="${mode === "manual" ? "on" : ""}" data-act="${act}" data-k="manual"${attrs}>${ic("edit")} تعبئة يدوية</button></div>`;
+const balWarn = (txt) => `<div class="alert danger no-print" role="alert" style="margin-bottom:14px">${ic("alert")}<div><b>تنبيه — سيتغيّر الرصيد:</b> ${txt}</div></div>`;
 const box = (on) => `<span style="display:inline-block;width:16px;height:16px;border:1.5px solid #1e3a8a;vertical-align:-3px;text-align:center;line-height:14px;font-weight:800">${on ? "✓" : ""}</span>`;
 
 route("/print/invoice/:id", ["invoices", "invoices.own"], ({ id }) => {

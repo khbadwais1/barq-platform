@@ -4307,6 +4307,7 @@ function navItems(u) {
   add("السندات والكشوف", "/vouchers", "cashOut", "سند صرف", can(u, "expenses"), u.role === "OWNER" ? S.expenses.filter((e) => e.status === "PENDING").length : 0);
   add("السندات والكشوف", "/cards/steel", "cardSteel", "كرت حساب حديد", u.role !== "WAREHOUSE");
   add("السندات والكشوف", "/cards/timber", "cardTimber", "كرت حساب أخشاب", u.role !== "WAREHOUSE");
+  add("السندات والكشوف", "/acct", "receipt", "كشف حساب عميل", CARD_EDITORS.includes(u.role));
   add("العملاء", "/customers", "users", u.role === "SELLER" ? "عملائي" : "العملاء", true);
   add("العملاء", "/blacklist", "ban", "القائمة السوداء", u.role !== "WAREHOUSE", BL_DECIDERS.includes(u.role) ? (S.blRequests || []).filter((r) => r.status === "PENDING").length : 0);
   add("العملاء", "/reps", "user", u.role === "SELLER" ? "مناديبي ومتابعاتي" : "المناديب والمتابعة", can(u, "reps"));
@@ -7273,7 +7274,7 @@ route("/users", ["*"], () => {
   <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>آخر دخول</th><th>الحالة</th><th></th></tr></thead><tbody>${S.users.map((u) => `<tr><td class="bold">${esc(u.name)}</td><td class="num">${u.username}</td><td>${ROLE_LABEL[u.role]}</td><td class="num">${fmtDT(u.lastLogin)}</td><td>${u.active ? badge("APPROVED", "نشط") : badge("REJECTED", "معطّل")}</td><td class="row">${u.id !== ME.id ? `<button class="btn sm" data-act="resetPw" data-u="${u.id}">${ic("key")}إعادة تعيين كلمة المرور</button><button class="btn sm ${u.active ? "danger" : ""}" data-act="toggleUser" data-u="${u.id}">${u.active ? "تعطيل" : "تفعيل"}</button>` : '<span class="xs muted">أنت</span>'}</td></tr>`).join("")}</tbody></table></div></div>
   <div class="section-title">سجل محاولات الدخول</div>
   <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الوقت</th><th>المستخدم</th><th>النتيجة</th><th>السبب</th><th>IP</th></tr></thead><tbody>${logins.map((l) => `<tr><td class="num">${fmtDT(l.at)}</td><td class="num">${l.username}</td><td>${l.ok ? badge("APPROVED", "ناجح") : badge("REJECTED", "فاشل")}</td><td>${esc(l.reason || "")}</td><td class="num">${l.ip}</td></tr>`).join("")}</tbody></table></div></div>
-  <div class="card card-b" style="margin-top:14px"><b>مصفوفة الصلاحيات</b><div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>الصلاحية</th>${Object.keys(PERMS).map((r) => `<th>${ROLE_LABEL[r]}</th>`).join("")}</tr></thead><tbody>${[["dash.finance", "لوحة المالية"], ["sales.create", "إنشاء بيع/إيجار"], ["sales.viewAll", "رؤية مبيعات كل البائعين"], ["payments.create", "تسجيل تحصيل"], ["accounts", "أرصدة الصندوق والبنوك"], ["expenses", "المصروفات"], ["rentals.return", "تسجيل كشف دخول"], ["customers.viewAll", "رؤية كل العملاء"], ["stock.report", "المخزون: العدد الكلي والمؤجر وكما في تاريخ"]].map(([p, l]) => `<tr><td>${l}</td>${Object.keys(PERMS).map((r) => `<td>${can({ role: r }, p) ? "✔" : "—"}</td>`).join("")}</tr>`).join("")}${[["سند استلام مواد", (r) => r !== "WAREHOUSE"], ["كشف دخول حديد / أخشاب", () => true], ["تعديل الكميات على سند الإيجار وكشف الدخول", (r) => ["OWNER", "FINANCE", "WAREHOUSE"].includes(r)], ["كرت حساب حديد / أخشاب", (r) => r !== "WAREHOUSE"]].map(([l, f]) => `<tr><td>${l}</td>${Object.keys(PERMS).map((r) => `<td>${f(r) ? (r === "SELLER" && l.startsWith("كرت") ? "✔ عملاؤه" : r === "SELLER" && l.startsWith("تعديل") ? "سنداته" : "✔") : "—"}</td>`).join("")}</tr>`).join("")}<tr><td>إدارة الأصناف والأسعار</td><td>✔</td><td>—</td><td>—</td><td>—</td></tr><tr><td>الموافقات والمستخدمون والإعدادات</td><td>✔</td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div></div>`;
+  <div class="card card-b" style="margin-top:14px"><b>مصفوفة الصلاحيات</b><div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>الصلاحية</th>${Object.keys(PERMS).map((r) => `<th>${ROLE_LABEL[r]}</th>`).join("")}</tr></thead><tbody>${[["dash.finance", "لوحة المالية"], ["sales.create", "إنشاء بيع/إيجار"], ["sales.viewAll", "رؤية مبيعات كل البائعين"], ["payments.create", "تسجيل تحصيل"], ["accounts", "أرصدة الصندوق والبنوك"], ["expenses", "المصروفات"], ["rentals.return", "تسجيل كشف دخول"], ["customers.viewAll", "رؤية كل العملاء"], ["stock.report", "المخزون: العدد الكلي والمؤجر وكما في تاريخ"]].map(([p, l]) => `<tr><td>${l}</td>${Object.keys(PERMS).map((r) => `<td>${can({ role: r }, p) ? "✔" : "—"}</td>`).join("")}</tr>`).join("")}${[["سند استلام مواد", (r) => r !== "WAREHOUSE"], ["كشف دخول حديد / أخشاب", () => true], ["تعديل الكميات على سند الإيجار وكشف الدخول", (r) => ["OWNER", "FINANCE", "WAREHOUSE"].includes(r)], ["كرت حساب حديد / أخشاب", (r) => r !== "WAREHOUSE"], ["إنشاء كشف حساب عميل وإصدار فاتورة الإيجار منه", (r) => CARD_EDITORS.includes(r)]].map(([l, f]) => `<tr><td>${l}</td>${Object.keys(PERMS).map((r) => `<td>${f(r) ? (r === "SELLER" && l.startsWith("كرت") ? "✔ عملاؤه" : r === "SELLER" && l.startsWith("تعديل") ? "سنداته" : "✔") : "—"}</td>`).join("")}</tr>`).join("")}<tr><td>إدارة الأصناف والأسعار</td><td>✔</td><td>—</td><td>—</td><td>—</td></tr><tr><td>الموافقات والمستخدمون والإعدادات</td><td>✔</td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div></div>`;
 });
 ACTIONS.resetPw = (el) => {
   const u = byId(S.users, el.dataset.u);
@@ -8093,6 +8094,38 @@ Object.assign(ACTIONS, {
       },
     );
   },
+});
+
+/* ─── كشف حساب العميل تُنشئه المالية (خالد 2026-12-09: «كشف الحساب يسويه المالية») ───
+   قائمة العملاء بأرصدتهم والإيجار غير المفوتر، ومنها «إنشاء الكشف» للعميل أو لمشروعه، ثم «إصدار فاتورة الإيجار» من الكشف نفسه */
+route("/acct", [], () => {
+  if (!CARD_EDITORS.includes(ME.role)) throw new DomainError("كشف الحساب تُنشئه المالية");
+  const today = dayNo(Date.now());
+  const rows = S.customers
+    .map((c) => {
+      const projects = S.projects.filter((p) => p.customerId === c.id);
+      const unb = statementUnbilled(c.id, null, today).reduce((a, x) => a + x.total, 0);
+      return { c, projects, balance: customerSummary(c.id).balance, unb, adv: advanceLeft(c.id), active: S.invoices.some((i) => i.customerId === c.id) || S.rentals.some((r) => r.customerId === c.id) };
+    })
+    .filter((r) => r.active);
+  const link = (cid, pid) => `#/print/acct/${cid}${pid ? "?project=" + pid : ""}`;
+  const nUnb = rows.filter((r) => r.unb > 0).length;
+  return `${pageHead("كشف حساب عميل", "المالية تُنشئ الكشف: اختر العميل (أو مشروعه) ← حدّد الفترة في الكشف ← راجع الإيجار غير المفوتر ← «إصدار فاتورة الإيجار» من الكشف نفسه")}
+  ${nUnb ? `<div class="alert warn" style="margin-bottom:14px">${ic("info")}<div><b class="num">${nUnb}</b> عميل عليه إيجار مستحق لم تصدر فاتورته — افتح كشفه وأصدر الفاتورة منه.</div></div>` : ""}
+  ${table(
+    "acct-list",
+    [
+      { key: "file", label: "رقم الملف", text: (r) => r.c.fileNo || r.c.code, render: (r) => `<span class="num">${esc(r.c.fileNo || r.c.code)}</span>` },
+      { key: "name", label: "العميل", text: (r) => r.c.name, render: (r) => `<a class="link" href="${link(r.c.id)}">${esc(r.c.name)}</a>${blMark(r.c.id)}` },
+      { key: "proj", label: "كشف المشروع", search: false, text: () => "", render: (r) => r.projects.map((p) => `<a class="chip click" href="${link(r.c.id, p.id)}">${esc(p.name)}</a>`).join(" ") || "—" },
+      { key: "bal", label: "الرصيد (مدين)", value: (r) => r.balance, render: (r) => `<b style="color:${r.balance > 0 ? "var(--red)" : "var(--green)"}">${sar(r.balance)}</b>` },
+      { key: "unb", label: "إيجار لم يُفوتر", value: (r) => r.unb, render: (r) => (r.unb ? `<b style="color:#b45309">${sar(r.unb)}</b>` : '<span class="faint">—</span>') },
+      { key: "adv", label: "رصيد للعميل", value: (r) => r.adv, render: (r) => (r.adv ? `<b style="color:var(--green)">${sar(r.adv)}</b>` : '<span class="faint">—</span>') },
+      { key: "open", label: "", search: false, text: () => "", render: (r) => `<a class="btn sm primary" href="${link(r.c.id)}">${ic("receipt")}إنشاء الكشف</a>` },
+    ],
+    rows,
+    { sort: "unb", rowLink: (r) => link(r.c.id).slice(1), filters: [{ key: "u", label: "الإيجار", options: [["Y", "عليه إيجار لم يُفوتر"], ["N", "مفوتر بالكامل"]], match: (r, v) => (v === "Y" ? r.unb > 0 : r.unb <= 0) }] },
+  )}`;
 });
 
 /* ── pages-reports.js ── */

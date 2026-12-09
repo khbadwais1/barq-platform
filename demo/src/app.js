@@ -304,6 +304,7 @@ function navItems(u) {
   add("السندات والكشوف", "/vouchers", "cashOut", "سند صرف", can(u, "expenses"), u.role === "OWNER" ? S.expenses.filter((e) => e.status === "PENDING").length : 0);
   add("السندات والكشوف", "/cards/steel", "cardSteel", "كرت حساب حديد", u.role !== "WAREHOUSE");
   add("السندات والكشوف", "/cards/timber", "cardTimber", "كرت حساب أخشاب", u.role !== "WAREHOUSE");
+  add("السندات والكشوف", "/acct", "receipt", "كشف حساب عميل", CARD_EDITORS.includes(u.role));
   add("العملاء", "/customers", "users", u.role === "SELLER" ? "عملائي" : "العملاء", true);
   add("العملاء", "/blacklist", "ban", "القائمة السوداء", u.role !== "WAREHOUSE", BL_DECIDERS.includes(u.role) ? (S.blRequests || []).filter((r) => r.status === "PENDING").length : 0);
   add("العملاء", "/reps", "user", u.role === "SELLER" ? "مناديبي ومتابعاتي" : "المناديب والمتابعة", can(u, "reps"));

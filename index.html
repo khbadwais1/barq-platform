@@ -2926,7 +2926,12 @@ function saveManualStatement(input, actor) {
   S.manualStatements ||= [];
   let ms = input.id ? byId(S.manualStatements, input.id) : null;
   if (input.id && !ms) throw new DomainError("الكشف غير موجود");
-  const data = { customerId: c.id, projectId: input.projectId || null, from: input.from, to: input.to, opening, rows: clean, notes: (input.notes || "").trim() };
+  if (!(input.from <= input.to)) throw new DomainError("تاريخ بداية الكشف بعد نهايته");
+  // الاستهلاك الفعلي (خالد 2026-12-09): بعد إصدار الفاتورة منه يُقفل ولا يتغير هو ولا الفترة
+  const billed = !!ms?.invoiceIds?.length;
+  if (billed && (input.from !== ms.from || input.to !== ms.to || (input.projectId || null) !== ms.projectId)) throw new DomainError("صدرت فاتورة من هذا الكشف — لا تتغير فترته ولا مشروعه");
+  const consumption = billed ? ms.consumption : msConsumptionClean(input.consumption, c.id, input.projectId || null, input.from, input.to);
+  const data = { customerId: c.id, projectId: input.projectId || null, from: input.from, to: input.to, opening, rows: clean, notes: (input.notes || "").trim(), consumption };
   if (ms) {
     const before = { opening: ms.opening, rows: ms.rows.length, closing: msClosing(ms) };
     Object.assign(ms, data, { updatedAt: at, updatedBy: actor.id });
@@ -2940,6 +2945,92 @@ function saveManualStatement(input, actor) {
   return ms;
 }
 const msClosing = (ms) => ms.rows.reduce((b, r) => b + r.debit - r.credit, ms.opening);
+/** أسطر «الاستهلاك الفعلي» بنفس أعمدة «فاتورة الحساب» في شيت المؤسسة:
+ *  البيان، العدد، من، إلى، الأيام، الإيجار الشهري، المبلغ = العدد × الشهري ÷ 30 × الأيام، ملاحظات — ولكل سطر عقده */
+const msLineAmount = (l) => Math.round(((l.qty || 0) * (l.monthly || 0) * (l.days || 0)) / 30);
+function msConsumptionClean(lines, cid, pid, from, to) {
+  const out = (lines || []).filter((l) => l.rentalId || (l.desc || "").trim() || l.qty || l.monthly);
+  return out.map((l, i) => {
+    const n = `فاتورة الحساب — السطر ${i + 1}`;
+    const r = byId(S.rentals, l.rentalId);
+    if (!r || r.customerId !== cid || (pid && r.projectId !== pid)) throw new DomainError(`${n}: اختر عقد الإيجار`);
+    if (!(l.desc || "").trim()) throw new DomainError(`${n}: اكتب البيان (الصنف)`);
+    for (const k of ["qty", "days", "monthly"]) if (!Number.isInteger(l[k] || 0) || (l[k] || 0) < 0) throw new DomainError(`${n}: رقم غير صالح`);
+    if (!(l.qty > 0)) throw new DomainError(`${n}: اكتب العدد`);
+    if (!(l.days > 0)) throw new DomainError(`${n}: اكتب الأيام`);
+    if (!(l.fromDay <= l.toDay)) throw new DomainError(`${n}: تاريخ «من» بعد «إلى»`);
+    if (l.fromDay < from || l.toDay > to) throw new DomainError(`${n}: التاريخ خارج فترة الكشف`);
+    const x = { rentalId: r.id, desc: l.desc.trim(), qty: l.qty, fromDay: l.fromDay, toDay: l.toDay, days: l.days, monthly: l.monthly || 0, note: (l.note || "").trim() };
+    return { ...x, amount: msLineAmount(x) };
+  });
+}
+const msConsTotal = (ms) => (ms.consumption || []).reduce((a, l) => a + l.amount, 0);
+/** الاستهلاك المقترح من النظام لفترة الكشف = أسطر «فاتورة إيجارات الفترة» (بعد آخر فوترة)، والمحاسب يعدّلها بالفعلي */
+function msConsumptionSuggest(cid, pid, from, to) {
+  return rentalPeriodRows(cid, pid, from, to)
+    .filter((x) => !["CANCELLED", "PENDING_APPROVAL"].includes(byId(S.rentals, x.rentalId)?.status))
+    .map((x) => ({ rentalId: x.rentalId, desc: x.name, qty: x.qty, fromDay: x.fromDay, toDay: x.toDay, days: x.days, monthly: x.monthly, amount: msLineAmount(x), note: x.ref ? "س رقم " + x.ref : "" }));
+}
+/** إصدار فاتورة الإيجار من الاستهلاك الفعلي في الكشف اليدوي (خالد 2026-12-09: «الكشف يتعبّى من المحاسب بالاستهلاك الفعلي للعميل»).
+ *  فاتورة ضريبية لكل عقد بمبالغ المحاسب، وتُعلَّم أسطر العقد مفوترة حتى نهاية الكشف حتى لا يُفوتر النظام نفس الفترة مرة ثانية. */
+function billManualStatement(msId, actor, at = Date.now()) {
+  if (!CARD_EDITORS.includes(actor.role)) throw new DomainError("إصدار الفاتورة للمالية");
+  const ms = byId(S.manualStatements || [], msId);
+  if (!ms) throw new DomainError("الكشف غير موجود");
+  if (ms.invoiceIds?.length) throw new DomainError("صدرت فاتورة هذا الكشف من قبل");
+  if (!msConsTotal(ms)) throw new DomainError("اكتب الاستهلاك الفعلي (فاتورة الحساب) في الكشف أولًا");
+  if (ms.to > dayNo(at)) throw new DomainError("نهاية الكشف بعد اليوم — لا تُفوتر أيام لم تأتِ");
+  assertOpenPeriod(at);
+  const until = ms.to + 1;
+  const byR = new Map();
+  for (const l of ms.consumption) byR.set(l.rentalId, [...(byR.get(l.rentalId) || []), l]);
+  for (const rid of byR.keys()) {
+    const r = byId(S.rentals, rid);
+    if (!r || ["CANCELLED", "PENDING_APPROVAL"].includes(r.status)) throw new DomainError(`العقد ${r?.no || ""} لا يُفوتر`);
+    const hit = r.lines.find((l) => l.billedThrough && l.billedThrough > ms.from);
+    if (hit) throw new DomainError(`العقد ${r.no} مفوتر حتى ${fmtDate(dayStart(hit.billedThrough - 1))} — يتداخل مع فترة الكشف`);
+  }
+  const invs = [];
+  for (const [rid, lines] of byR) {
+    const r = byId(S.rentals, rid);
+    const gross = lines.reduce((a, l) => a + l.amount, 0);
+    if (!gross) continue; // عقد كل أصنافه بسعر صفر (للمطابقة الكمية فقط) لا تصدر له فاتورة
+    const inv = createInvoice({
+      kind: "RENTAL",
+      refId: r.id,
+      customerId: r.customerId,
+      projectId: r.projectId,
+      sellerId: r.sellerId,
+      at,
+      due: at + 7 * DAY,
+      gross,
+      disc: 0,
+      taxable: gross,
+      rate: S.settings.vatRate,
+      periodFrom: dayStart(ms.from),
+      periodTo: dayStart(until),
+      items: lines.map((l) => ({ desc: `إيجار ${l.desc}: ${l.qty} × ${l.days} يوم (${fmtDate(dayStart(l.fromDay))} — ${fmtDate(dayStart(l.toDay))}) بإيجار شهري ${(l.monthly / 100).toFixed(2)}`, qty: l.qty, price: Math.round((l.monthly * l.days) / 30), disc: 0, net: l.amount })),
+      actor,
+      notes: `من كشف الحساب ${ms.no} — الاستهلاك الفعلي`,
+    });
+    r.lines.forEach((l, i) => {
+      if (lineEvents(r.id, i).some((e) => e.day < until)) l.billedThrough = Math.max(l.billedThrough || 0, until);
+    });
+    audit(actor, "RENTAL_BILL", "Rental", r.id, null, { invoice: inv.no, total: inv.total, statement: ms.no }, at);
+    invs.push(inv);
+  }
+  VER++;
+  const seen = new Set();
+  for (const i of invs) if (!seen.has(i.projectId)) (seen.add(i.projectId), applyAdvances(i.customerId, i.projectId, actor, at));
+  ms.invoiceIds = invs.map((i) => i.id);
+  ms.billedAt = at;
+  ms.billedBy = actor.id;
+  for (const i of invs) ms.rows.push({ day: dayNo(at), desc: `إيجارات الفترة من ${fmtDate(dayStart(ms.from))} إلى ${fmtDate(dayStart(ms.to))}`, no: i.no, debit: i.total, credit: 0 });
+  ms.rows.sort((a, b) => a.day - b.day);
+  audit(actor, "MANUAL_STATEMENT_BILL", "Customer", ms.customerId, null, { no: ms.no, invoices: invs.map((i) => i.no), total: invs.reduce((a, i) => a + i.total, 0) }, at);
+  touch();
+  return invs;
+}
 /** تُستدعى عند دخول المالية/المالك: تنفّذ فوترة الشهر المنتهي مرة واحدة فقط */
 function maybeAutoBill(actor, at = Date.now()) {
   if (S.settings.autoBill === false || !CARD_EDITORS.includes(actor?.role)) return [];
@@ -8311,7 +8402,7 @@ route("/print/acct/:id", [], ({ id }, query) => {
   const sheet = `<div class="print-sheet">${sheetHead(c.fileNo ? "ملف " + c.fileNo : c.code, `كشف حساب الفترة من ${fmtDate(fromT)} إلى ${fmtDate(toT - DAY)}`)}
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>المشروع: <b>${pid ? esc(projName(pid)) : "كل المشاريع"}</b></div></div>
     <table class="ps-table"><thead><tr><th>التاريخ</th><th style="width:40%">البيان</th><th>رقم المستند</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead>
-    <tbody><tr><td></td><td style="text-align:right"><b>رصيد سابق</b></td><td></td><td></td><td></td><td class="num"><b>${nf2.format(opening / 100)}</b></td></tr>${rows.map((r) => `<tr><td class="num">${fmtDate(r.at)}</td><td style="text-align:right">${esc(r.desc)}</td><td class="num">${r.no}</td><td class="num">${r.debit ? nf2.format(r.debit / 100) : ""}</td><td class="num">${r.credit ? nf2.format(r.credit / 100) : ""}</td><td class="num">${nf2.format(r.bal / 100)}</td></tr>`).join("")}${Array.from({ length: Math.max(0, 10 - rows.length) }, () => "<tr>" + "<td></td>".repeat(6) + "</tr>").join("")}</tbody>
+    <tbody><tr><td></td><td style="text-align:right"><b>رصيد الكشف السابق</b></td><td></td><td></td><td></td><td class="num"><b>${nf2.format(opening / 100)}</b></td></tr>${rows.map((r) => `<tr><td class="num">${fmtDate(r.at)}</td><td style="text-align:right">${esc(r.desc)}</td><td class="num">${r.no}</td><td class="num">${r.debit ? nf2.format(r.debit / 100) : ""}</td><td class="num">${r.credit ? nf2.format(r.credit / 100) : ""}</td><td class="num">${nf2.format(r.bal / 100)}</td></tr>`).join("")}${Array.from({ length: Math.max(0, 10 - rows.length) }, () => "<tr>" + "<td></td>".repeat(6) + "</tr>").join("")}</tbody>
     <tfoot><tr><th colspan="3" style="text-align:right">الإجمالي ( ${tafqeet(Math.max(0, bal)).replace("فقط ", "")} )</th><th class="num">${nf2.format(dSum / 100)}</th><th class="num">${nf2.format(cSum / 100)}</th><th class="num">${nf2.format(bal / 100)}</th></tr></tfoot></table>
     ${unb.length ? `<div style="margin-top:10px;font-weight:800;color:#1e3a8a">إيجار مستحق لم تصدر فاتورته حتى ${fmtDate(toT - DAY)}</div>
     <table class="ps-table" style="margin-top:4px"><thead><tr><th>العقد</th><th>المشروع</th><th>قبل الضريبة</th><th>شامل الضريبة</th></tr></thead><tbody>${unb.map((x) => `<tr><td class="num">${x.r.no}</td><td>${esc(projName(x.r.projectId))}</td><td class="num">${nf2.format(x.gross / 100)}</td><td class="num">${nf2.format(x.total / 100)}</td></tr>`).join("")}</tbody>
@@ -8334,9 +8425,9 @@ function manualStatementPage(c, pid, from, to, query) {
   const saved = query.ms ? byId(S.manualStatements || [], query.ms) : null;
   if (query.ms && (!saved || saved.customerId !== c.id)) throw new DomainError("الكشف اليدوي غير موجود");
   if (saved) {
-    if (UI.ms?.id !== saved.id) UI.ms = { id: saved.id, cid: c.id, pid: saved.projectId, from: saved.from, to: saved.to, opening: saved.opening, rows: saved.rows.map((r) => ({ ...r })), notes: saved.notes || "", editing: false };
+    if (UI.ms?.id !== saved.id) UI.ms = { id: saved.id, cid: c.id, pid: saved.projectId, from: saved.from, to: saved.to, opening: saved.opening, rows: saved.rows.map((r) => ({ ...r })), cons: (saved.consumption || []).map((l) => ({ ...l })), notes: saved.notes || "", editing: false };
   } else if (!UI.ms || UI.ms.id || UI.ms.cid !== c.id || UI.ms.pid !== pid) {
-    UI.ms = { id: null, cid: c.id, pid, from, to, opening: 0, rows: [msBlank(), msBlank(), msBlank()], notes: "", editing: true };
+    UI.ms = { id: null, cid: c.id, pid, from, to, opening: 0, rows: [msBlank(), msBlank(), msBlank()], cons: [], notes: "", editing: true };
   }
   const m = UI.ms;
   const ed = m.editing;
@@ -8354,7 +8445,9 @@ function manualStatementPage(c, pid, from, to, query) {
   const dSum = m.rows.reduce((a, r) => a + (r.debit || 0), 0),
     cSum = m.rows.reduce((a, r) => a + (r.credit || 0), 0);
   const sys = acctAutoRows(c.id, m.pid, dayStart(m.from), dayStart(m.to + 1));
-  const sysBal = sys.rows.reduce((b, r) => b + r.debit - r.credit, sys.opening);
+  // فواتير صدرت من هذا الكشف بتاريخ بعد نهاية فترته تُحسب في المقارنة حتى لا يظهر فرق وهمي
+  const msInvLate = (saved?.invoiceIds || []).map((iid) => byId(S.invoices, iid)).filter((i) => i && i.status !== "CANCELLED" && i.at >= dayStart(m.to + 1)).reduce((a, i) => a + i.total, 0);
+  const sysBal = sys.rows.reduce((b, r) => b + r.debit - r.credit, sys.opening) + msInvLate;
   const diff = bal - sysBal;
   const periodTxt = ed
     ? `كشف حساب الفترة من <input type="date" class="ps-in" style="width:175px;min-width:0;font-size:16px" value="${dayToISO(m.from)}" data-act-change="msFrom"> إلى <input type="date" class="ps-in" style="width:175px;min-width:0;font-size:16px" value="${dayToISO(m.to)}" data-act-change="msTo">`
@@ -8362,22 +8455,99 @@ function manualStatementPage(c, pid, from, to, query) {
   const sheet = `<div class="print-sheet${ed ? " ps-editing" : ""}">${sheetHead(saved ? saved.no : "جديد", periodTxt)}
     <div class="ps-fields"><div>اسم العميل: <b>${esc(c.name)}</b></div><div>المشروع: <b>${m.pid ? esc(projName(m.pid)) : "كل المشاريع"}</b></div></div>
     <table class="ps-table"><thead><tr><th>التاريخ</th><th style="width:36%">البيان</th><th>رقم المستند</th><th>مدين</th><th>دائن</th><th>الرصيد</th>${ed ? '<th class="no-print"></th>' : ""}</tr></thead>
-    <tbody><tr><td></td><td style="text-align:right"><b>رصيد سابق</b></td><td></td><td></td><td></td><td class="num">${ed ? `<input class="ps-in num" style="width:110px;min-width:0;text-align:center" id="ms-opening" value="${m.opening ? (m.opening / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-change="msOpen">` : `<b>${nf2.format(m.opening / 100)}</b>`}</td>${ed ? "<td class=\"no-print\"></td>" : ""}</tr>${body}
+    <tbody><tr><td></td><td style="text-align:right"><b>رصيد الكشف السابق</b></td><td></td><td></td><td></td><td class="num">${ed ? `<input class="ps-in num" style="width:110px;min-width:0;text-align:center" id="ms-opening" value="${m.opening ? (m.opening / 100).toFixed(2) : ""}" placeholder="0.00" inputmode="decimal" data-act-change="msOpen">` : `<b>${nf2.format(m.opening / 100)}</b>`}</td>${ed ? "<td class=\"no-print\"></td>" : ""}</tr>${body}
     ${ed ? `<tr class="no-print"><td colspan="7" style="text-align:right"><button class="btn sm" data-act="msAdd">${ic("plus")}إضافة سطر</button></td></tr>` : ""}</tbody>
     <tfoot><tr><th colspan="3" style="text-align:right">الإجمالي ( ${tafqeet(Math.max(0, bal)).replace("فقط ", "")} )</th><th class="num">${nf2.format(dSum / 100)}</th><th class="num">${nf2.format(cSum / 100)}</th><th class="num">${nf2.format(bal / 100)}</th>${ed ? '<th class="no-print"></th>' : ""}</tr></tfoot></table>
+    ${msConsSection(c, m, saved, ed)}
     <div class="ps-line" style="margin-top:8px"><span>ملاحظات :</span><b>${ed ? `<input class="ps-in" id="ms-notes" value="${esc(m.notes)}" placeholder="اختياري" data-act-input="msNotes">` : esc(m.notes || "")}</b></div>
     <div class="small" style="margin-top:12px;color:#0f172a"><b>ملحوظة:</b> كشف الحساب المقدم مطابق ماليًا وكميًا في حالة عدم الاعتراض عليه خلال ثلاثة أيام من توقيعكم بالاستلام.</div>
     <div class="ps-sign"><div>المستلم</div><div>${COMPANY.name}</div></div>${saved && !ed ? tplStamp(saved.updatedAt || saved.at) : ""}${sheetFoot()}</div>`;
   const list = (S.manualStatements || []).filter((x) => x.customerId === c.id).sort((a, b) => b.at - a.at);
   const acts = ed
     ? `<button class="btn" data-act="msFill" title="يملأ الأسطر من حركات النظام للفترة ثم تعدّلها">${ic("refresh")}تعبئة من النظام</button><button class="btn success" data-act="msSave" data-label="حفظ الكشف">${ic("check")}حفظ الكشف</button>${saved ? `<button class="btn" data-act="msCancel">إلغاء</button>` : ""}`
-    : `<button class="btn" data-act="msEdit">${ic("edit")}تعديل الكشف</button><button class="btn" data-go="${msUrl(c.id, m.pid)}" data-act="msReset">${ic("plus")}كشف يدوي جديد</button>${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button>`;
+    : `${saved && msConsTotal(saved) > 0 && !saved.invoiceIds?.length ? `<button class="btn primary" data-act="msBill" data-id="${saved.id}" data-label="إصدار فاتورة الإيجار">${ic("file")}إصدار فاتورة الإيجار من الكشف (${nf2.format(msVat(msConsTotal(saved)).total / 100)})</button>` : ""}<button class="btn" data-act="msEdit">${ic("edit")}تعديل الكشف</button><button class="btn" data-go="${msUrl(c.id, m.pid)}" data-act="msReset">${ic("plus")}كشف يدوي جديد</button>${pdfBtn()}<button class="btn primary" onclick="window.print()">${ic("print")}طباعة</button>`;
   return `<div class="content" style="max-width:1150px">${pageHead("كشف حساب العميل — تعبئة يدوية", `${esc(c.name)} — المالية تكتب الأسطر على الكشف نفسه، والرصيد يُحسب تلقائيًا`, `${acctModeSeg(c.id, m.pid, m.from, m.to, "manual")}${acts}<a class="btn" href="#/customers/${c.id}${m.pid ? "?project=" + m.pid : ""}">رجوع</a>`)}
-  <div class="alert info" style="margin-bottom:14px">${ic("info")}<div><b>كشف يدوي:</b> تكتبه المالية سطرًا سطرًا ويُحفظ ويُطبع بشكل كشف «ك». <b>لا يغيّر أي رصيد في النظام</b> — الأرصدة تتحرك من الفواتير والسندات فقط.${ed ? " «تعبئة من النظام» تملأ الأسطر من حركات الفترة ثم تعدّلها." : ""}</div></div>
+  <div class="alert info" style="margin-bottom:14px">${ic("info")}<div><b>كشف يدوي:</b> تكتبه المالية سطرًا سطرًا ويُحفظ ويُطبع بشكل كشف «ك». <b>لا يغيّر أي رصيد في النظام</b> — الأرصدة تتحرك من الفواتير والسندات فقط.${ed ? " «تعبئة من النظام» تملأ الأسطر من حركات الفترة ثم تعدّلها." : ""}<br><b>الاستهلاك الفعلي:</b> يكتبه المحاسب في «فاتورة الحساب» أسفل الكشف بنفس شيت المؤسسة (أو يعبّيها من النظام ويعدّلها)، وبعد الحفظ يضغط «إصدار فاتورة الإيجار من الكشف» فتصدر فاتورة ضريبية بنفس المبالغ ويُضاف سطرها للكشف.</div></div>
+  ${saved?.invoiceIds?.length ? `<div class="alert ok" style="margin-bottom:14px">${ic("check")}<div>صدرت من هذا الكشف: ${saved.invoiceIds.map((iid) => { const i = byId(S.invoices, iid); return i ? `<a class="link" href="#/invoices/${i.id}">${i.no}</a> (${sar(i.total)})` : ""; }).join("، ")} — الاستهلاك مقفل.</div></div>` : ""}
   ${diff ? `<div class="alert warn" style="margin-bottom:14px">${ic("alert")}<div>رصيد هذا الكشف <b>${sar(bal)}</b> يختلف عن رصيد النظام لنفس الفترة <b>${sar(sysBal)}</b> — الفرق <b>${sar(diff)}</b>.</div></div>` : ""}
   <div class="print-wrap">${sheet}</div>
   ${list.length ? `<div class="section-title">الكشوف اليدوية المحفوظة لهذا العميل</div><div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الرقم</th><th>المشروع</th><th>الفترة</th><th>الأسطر</th><th>الرصيد</th><th>أعدّه</th><th>آخر تعديل</th></tr></thead><tbody>${list.map((x) => `<tr class="click${saved?.id === x.id ? " sel" : ""}" data-go="${msUrl(c.id, x.projectId, x.id)}"><td class="num link">${x.no}</td><td>${x.projectId ? esc(projName(x.projectId)) : "كل المشاريع"}</td><td class="num">${dateNum(dayStart(x.from))} — ${dateNum(dayStart(x.to))}</td><td class="num">${x.rows.length}</td><td>${sar(msClosing(x))}</td><td>${esc(userName(x.by))}</td><td class="num">${fmtDT(x.updatedAt || x.at)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}</div>`;
 }
+const msVat = (g) => { const vat = Math.round((g * S.settings.vatRate) / 100); return { vat, total: g + vat }; };
+/** جدول «الاستهلاك الفعلي للعميل» على الكشف اليدوي — بنفس أعمدة «فاتورة الحساب» في شيت المؤسسة، وهو أساس فاتورة الإيجار */
+function msConsSection(c, m, saved, ed) {
+  const locked = !!saved?.invoiceIds?.length;
+  const edit = ed && !locked;
+  if (!edit && !m.cons.length) return "";
+  const rentals = S.rentals.filter((r) => r.customerId === c.id && (!m.pid || r.projectId === m.pid) && !["CANCELLED", "PENDING_APPROVAL"].includes(r.status));
+  const w = "width:100%;min-width:0;text-align:center";
+  const num = (i, k, v, money) => `<input class="ps-in num" style="${w};min-width:${money ? 78 : k === "days" ? 44 : 56}px" id="msc-${k}-${i}" value="${v ? (money ? (v / 100).toFixed(2) : v) : ""}" placeholder="${money ? "0.00" : "0"}" inputmode="decimal" data-act-change="msCNum" data-i="${i}" data-k="${k}">`;
+  const dIn = (i, k, v) => `<input type="date" class="ps-in" style="width:122px;min-width:0;font-size:12px" value="${v != null ? dayToISO(v) : ""}" data-act-change="msCDay" data-i="${i}" data-k="${k}">`;
+  const rows = m.cons
+    .map((l, i) =>
+      edit
+        ? `<tr><td>${i + 1}</td><td><select class="ps-in" style="width:100%;min-width:0;font-size:12px" data-act-change="msCRental" data-i="${i}"><option value="">— العقد —</option>${rentals.map((r) => `<option value="${r.id}"${r.id === l.rentalId ? " selected" : ""}>${r.no}</option>`).join("")}</select><input class="ps-in" style="width:100%" id="msc-desc-${i}" value="${esc(l.desc)}" placeholder="البيان (الصنف)" data-act-input="msCTxt" data-i="${i}" data-k="desc"></td><td>${num(i, "qty", l.qty)}</td><td>${dIn(i, "fromDay", l.fromDay)}</td><td>${dIn(i, "toDay", l.toDay)}</td><td>${num(i, "days", l.days)}</td><td>${num(i, "monthly", l.monthly, true)}</td><td class="num">${nf2.format(msLineAmount(l) / 100)}</td><td><input class="ps-in" style="width:100%;min-width:0" value="${esc(l.note || "")}" data-act-input="msCTxt" data-i="${i}" data-k="note"></td><td class="no-print"><button class="btn sm ghost danger" data-act="msCDel" data-i="${i}" title="حذف السطر">${ic("x")}</button></td></tr>`
+        : `<tr><td>${i + 1}</td><td style="text-align:right">${esc(l.desc)}<div class="xs" style="color:#64748b">${byId(S.rentals, l.rentalId)?.no || ""}</div></td><td class="num">${nf0.format(l.qty)}</td><td class="num">${fmtDate(dayStart(l.fromDay))}</td><td class="num">${fmtDate(dayStart(l.toDay))}</td><td class="num">${l.days}</td><td class="num">${nf2.format(l.monthly / 100)}</td><td class="num">${nf2.format(l.amount / 100)}</td><td class="small">${esc(l.note || "")}</td></tr>`,
+    )
+    .join("");
+  const g = m.cons.reduce((a, l) => a + msLineAmount(l), 0);
+  const v = msVat(g);
+  const span = edit ? 10 : 9;
+  const tail = edit ? '<th class="no-print"></th>' : "";
+  return `<div style="margin-top:14px;font-weight:800;color:#1e3a8a;text-align:center;font-size:16px">فاتورة الحساب — إيجارات الفترة من ${fmtDate(dayStart(m.from))} إلى ${fmtDate(dayStart(m.to))}${locked ? " (صدرت فاتورتها)" : ""}</div>
+    <table class="ps-table" style="margin-top:4px"><thead><tr><th rowspan="2">م</th><th rowspan="2" style="width:24%">البيان</th><th rowspan="2">العدد</th><th colspan="2">التاريخ</th><th rowspan="2">الأيام</th><th rowspan="2">الإيجار الشهري</th><th rowspan="2">المبلغ</th><th rowspan="2">ملاحظات</th>${edit ? '<th rowspan="2" class="no-print"></th>' : ""}</tr><tr><th>من</th><th>إلى</th></tr></thead>
+    <tbody>${rows || (edit ? `<tr><td colspan="${span}" class="small" style="text-align:center">لا يوجد استهلاك — أضف صنفًا أو عبّئ من النظام</td></tr>` : "")}
+    ${edit ? `<tr class="no-print"><td colspan="${span}" style="text-align:right"><button class="btn sm" data-act="msCAdd">${ic("plus")}إضافة صنف</button> <button class="btn sm" data-act="msCFill" title="يقترح الأسطر من حركات التسليم والرد بعد آخر فوترة ثم تعدّلها بالفعلي">${ic("refresh")}تعبئة الاستهلاك من النظام</button></td></tr>` : ""}</tbody>
+    <tfoot><tr><th colspan="7" style="text-align:right">الإجمالي قبل الضريبة</th><th class="num">${nf2.format(g / 100)}</th><th></th>${tail}</tr><tr><th colspan="7" style="text-align:right">ضريبة القيمة المضافة ${S.settings.vatRate}%</th><th class="num">${nf2.format(v.vat / 100)}</th><th></th>${tail}</tr><tr><th colspan="7" style="text-align:right">الإجمالي :- ${tafqeet(v.total)}</th><th class="num">${nf2.format(v.total / 100)}</th><th></th>${tail}</tr></tfoot></table>
+    <div class="xs" style="margin-top:4px;color:#475569">المبلغ = العدد × الإيجار الشهري ÷ 30 × الأيام — كما في شيت المؤسسة.</div>`;
+}
+const msCBlank = () => ({ rentalId: "", desc: "", qty: 0, fromDay: UI.ms.from, toDay: UI.ms.to, days: UI.ms.to - UI.ms.from + 1, monthly: 0, note: "" });
+Object.assign(ACTIONS, {
+  msCAdd: () => (UI.ms.cons.push(msCBlank()), render()),
+  msCDel: (el) => (UI.ms.cons.splice(+el.dataset.i, 1), render()),
+  msCTxt: (el) => (UI.ms.cons[+el.dataset.i][el.dataset.k] = el.value),
+  msCRental: (el) => ((UI.ms.cons[+el.dataset.i].rentalId = el.value), render()),
+  msCNum: (el) => {
+    const l = UI.ms.cons[+el.dataset.i];
+    const k = el.dataset.k;
+    l[k] = k === "monthly" ? parseMoney(el.value) : Math.max(0, Math.round(+toLatin(String(el.value)).replace(/[^\d.]/g, "") || 0));
+    render();
+  },
+  // تغيير «من/إلى» يعيد حساب الأيام (شاملة يوم البداية والنهاية)، والمحاسب يقدر يعدّل الأيام بيده
+  msCDay: (el) => {
+    if (!el.value) return;
+    const l = UI.ms.cons[+el.dataset.i];
+    l[el.dataset.k] = isoToDay(el.value);
+    if (l.toDay >= l.fromDay) l.days = l.toDay - l.fromDay + 1;
+    render();
+  },
+  msCFill: () => {
+    const m = UI.ms;
+    const x = msConsumptionSuggest(m.cid, m.pid, m.from, m.to);
+    const go2 = () => {
+      m.cons = x;
+      closeModal();
+      render();
+      toast(x.length ? `عُبّئت فاتورة الحساب من النظام: ${x.length} سطر — عدّلها بالفعلي ثم احفظ` : "لا يوجد إيجار غير مفوتر في فترة الكشف");
+    };
+    if (m.cons.some((l) => l.desc || l.qty)) confirmDialog("تعبئة الاستهلاك من النظام", "سيُستبدل المكتوب باقتراح النظام للفترة. متابعة؟", go2, { danger: false, yes: "تعبئة" });
+    else go2();
+  },
+  msBill: (el) => {
+    const ms = byId(S.manualStatements, el.dataset.id);
+    const v = msVat(msConsTotal(ms));
+    confirmDialog(
+      "إصدار فاتورة الإيجار من الكشف",
+      `ستصدر فاتورة ضريبية بالاستهلاك الفعلي المكتوب في الكشف ${ms.no}: ${sar(msConsTotal(ms))} + ضريبة ${sar(v.vat)} = <b>${sar(v.total)}</b>، ويُضاف للكشف سطر «إيجارات الفترة» مدينًا، وتُعلَّم الفترة مفوترة فلا تتكرر. متابعة؟`,
+      () =>
+        runAction(el, () => billManualStatement(ms.id, ME), (out) => {
+          UI.ms = null;
+          return `صدرت ${out.length} فاتورة: ${out.map((i) => i.no).join("، ")}`;
+        }),
+      { danger: false, yes: "إصدار" },
+    );
+  },
+});
 Object.assign(ACTIONS, {
   msReset: (el) => ((UI.ms = null), el.dataset.go && go(el.dataset.go)),
   msTxt: (el) => (UI.ms.rows[+el.dataset.i][el.dataset.k] = el.value),
@@ -8414,7 +8584,7 @@ Object.assign(ACTIONS, {
     const m = UI.ms;
     runAction(
       el,
-      () => saveManualStatement({ id: m.id, customerId: m.cid, projectId: m.pid, from: m.from, to: m.to, opening: m.opening, rows: m.rows, notes: m.notes }, ME),
+      () => saveManualStatement({ id: m.id, customerId: m.cid, projectId: m.pid, from: m.from, to: m.to, opening: m.opening, rows: m.rows, notes: m.notes, consumption: m.cons }, ME),
       (ms) => {
         UI.ms = null;
         setTimeout(() => go(msUrl(ms.customerId, ms.projectId, ms.id)));
@@ -11143,6 +11313,35 @@ function runAcceptance() {
       check(G29, "تعديل الكشف يحفظ نفس الرقم ويُسجّل في التدقيق", byId(S.manualStatements, ms.id).no === ms.no && msClosing(byId(S.manualStatements, ms.id)) === 130000 && S.audit.some((a) => a.action === "MANUAL_STATEMENT_EDIT"));
       const auto = acctAutoRows(cust.id, null, dayStart(today - 30), dayStart(today + 1));
       check(G29, "التعبئة التلقائية: نفس حركات كشف النظام للفترة", Array.isArray(auto.rows) && auto.rows.every((r) => r.at >= dayStart(today - 30)));
+      // قواعد الأعمال: BR-066 — الاستهلاك الفعلي يكتبه المحاسب وتصدر منه الفاتورة (خالد 2026-12-09)
+      const cand = S.rentals
+        .filter((r) => !["CANCELLED", "CLOSED", "PENDING_APPROVAL"].includes(r.status))
+        .map((r) => {
+          const ls = r.lines.map((l, i) => ({ l, ev: lineEvents(r.id, i) })).filter((x) => x.ev.length);
+          const F = Math.max(...ls.map((x) => x.l.billedThrough ?? Math.min(...x.ev.map((e) => e.day))));
+          return { r, F, sug: ls.length && F <= today - 2 ? msConsumptionSuggest(r.customerId, r.projectId, F, today - 1).filter((x) => x.rentalId === r.id) : [] };
+        })
+        .find((x) => x.sug.length);
+      check(G29, "تعبئة الاستهلاك من النظام تقترح قطعة×يوم لكل صنف بعد آخر فوترة", !!cand, cand ? `${cand.r.no} · ${cand.sug.length} صنف` : "لا عقد");
+      if (cand) {
+        const { r, F } = cand;
+        const cons = cand.sug.map((x) => ({ ...x }));
+        const c0 = cons.find((l) => l.monthly > 0);
+        c0.days = Math.max(1, c0.days - 1); // المحاسب يعدّل بالفعلي
+        const gross = cons.reduce((a, l) => a + msLineAmount(l), 0);
+        check(G29, "المبلغ = العدد × الإيجار الشهري ÷ 30 × الأيام (شيت المؤسسة)", msLineAmount({ qty: 125, monthly: 900, days: 119 }) === 446250);
+        const bad = (l) => !!expectErr(() => saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, rows: [{ day: today, desc: "x", debit: 100 }], consumption: [{ rentalId: r.id, desc: "x", qty: 1, days: 1, monthly: 100, fromDay: F, toDay: F, ...l }] }, fin));
+        check(G29, "سطر بلا عقد أو بلا عدد أو بلا أيام أو خارج فترة الكشف يُرفض", bad({ rentalId: "" }) && bad({ qty: 0 }) && bad({ days: 0 }) && bad({ toDay: today + 5 }));
+        const k = saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, opening: 0, rows: [{ day: today - 1, desc: "رصيد", no: "", debit: 1000, credit: 0 }], consumption: cons }, fin);
+        check(G29, "البائع لا يُصدر الفاتورة من الكشف اليدوي", !!expectErr(() => billManualStatement(k.id, s1)));
+        const nInv = S.invoices.length;
+        const out = billManualStatement(k.id, fin);
+        const inv = out[0];
+        check(G29, "الفاتورة تصدر بمبالغ المحاسب نفسها + الضريبة، وفترتها فترة الكشف", out.length === 1 && S.invoices.length === nInv + 1 && inv.kind === "RENTAL" && inv.gross === gross && inv.total === gross + Math.round((gross * S.settings.vatRate) / 100) && inv.periodFrom === dayStart(F) && inv.periodTo === dayStart(today), `${(inv.total / 100).toFixed(2)}`);
+        check(G29, "سطر الفاتورة يُضاف للكشف مدينًا، والاستهلاك يُقفل", k.rows.some((x) => x.no === inv.no && x.debit === inv.total) && k.invoiceIds[0] === inv.id && saveManualStatement({ id: k.id, customerId: k.customerId, projectId: k.projectId, from: k.from, to: k.to, opening: 0, rows: k.rows, consumption: [] }, fin).consumption.length === cons.length);
+        check(G29, "الفترة تُعلَّم مفوترة: لا يُفوترها النظام ولا كشف آخر مرة ثانية", rentalUnbilled(r, today).gross === 0 && !!expectErr(() => billManualStatement(k.id, fin)) && !!expectErr(() => billManualStatement(saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, rows: [{ day: today, desc: "x", debit: 100 }], consumption: [{ rentalId: r.id, desc: "x", qty: 1, days: 1, monthly: 3000, fromDay: F, toDay: F }] }, fin).id, fin)));
+        check(G29, "الدفاتر متطابقة بعد فاتورة الكشف", ledgerReconcile().length === 0, ledgerReconcile().join(" · "));
+      }
     }
 
     /* 14. النسخ الاحتياطي والاستعادة */

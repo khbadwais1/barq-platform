@@ -55,3 +55,53 @@ setInterval(() => { if (ME && !UI.modal && document.visibilityState === "visible
 </html>`;
 writeFileSync("barq-demo.html", html);
 console.log("barq-demo.html", (html.length / 1024).toFixed(0) + " KB");
+
+/* ── نسخة عرض بلا علامة (White-label) لبيع المنصة لشركات ومستودعات التأجير — خالد 2026-12-09: «المنصة ملكي».
+   نفس الكود بالضبط، ويُستبدل فقط اسم المؤسسة وشعارها وبياناتها وأسماء خاصة بها، وتُحفظ بياناتها بمفتاح منفصل. ── */
+const PRODUCT = "عُهدة";
+const GLOGO = "data:image/svg+xml;base64," + readFileSync("assets/generic/logo.svg").toString("base64");
+const swaps = [
+  [/name: "مؤسسة سقالات البرق",/, 'name: "شركتك لتأجير المعدات",'],
+  [/nameEn: "Al-Barq Scaffolding",/, 'nameEn: "Your Rental Co.",'],
+  [/tagline: "بيع - شراء - تأجير - شدات معدنية",/, 'tagline: "تأجير - بيع - سقالات ومعدات",'],
+  [/address: "[^"]*",/, 'address: "عنوان تجريبي — يُكتب عنوان شركتك من الإعدادات",'],
+  [/cr: "\d+",/, 'cr: "1010000000",'],
+  [/phones: "[^"]*",/, 'phones: "0500000000",'],
+  [/<div class="t">سقالات البرق<\/div><div class="s">نظام البيع والتأجير<\/div>/, `<div class="t">${PRODUCT}</div><div class="s">منصة إدارة التأجير</div>`],
+  [/سقــالات البـــرق/g, "شركتك للتأجير"],
+  [/Al-Barq Scaffolding/g, "Your Rental Co."],
+  [/سقالات-البرق/g, "عهدة"],
+  [/شعار سقالات البرق|شعار البرق/g, "الشعار"],
+  [/نظام سقالات البرق/g, "منصة " + PRODUCT],
+  [/برواز البرق/g, "برواز قياسي"],
+  [/ورشة البرق/g, "ورشة الصيانة"],
+  [/سقالات البرق/g, "شركتك للتأجير"],
+  [/سليمان الجربوع/g, "مدير الشركة"],
+  [/sulaiman/g, "owner"],
+  [/قالب RTL مطابق لأوراق المؤسسة الحالية — يُعتمد شكله النهائي بعد مراجعة العميل/g, "نماذج مطبوعة بشكل أوراقك — الشعار وبيانات الشركة من الإعدادات"],
+  [/"المستودع الرئيسي - المدينة"/g, '"المستودع الرئيسي"'],
+  [/<span>المدينة المنورة<\/span>/, "<span>منصة سحابية لشركات ومستودعات التأجير</span>"],
+  [/const STORE_KEY = "barq-demo-state-v6";/, 'const STORE_KEY = "uhda-demo-state-v1";'],
+  [/<div class="alert warn" style="margin-bottom:14px">\$\{ic\("info"\)\}<div>بند اعتماد: [^<]*<\/div><\/div>/, ""],
+];
+let gjs = `const QUALITY = ${JSON.stringify({ gates: [], meta: {} })};\nconst LOGO = ${JSON.stringify(GLOGO)}, LOGO_MARK = ${JSON.stringify(GLOGO)};\n${js}`;
+for (const [re, to] of swaps) {
+  const before = gjs;
+  gjs = gjs.replace(re, to);
+  if (before === gjs) throw new Error("white-label: لم يُطابق " + re);
+}
+const left = gjs.match(/البرق|Barq/g);
+if (left) throw new Error("white-label: بقي اسم البرق " + left.length + " مرة");
+const ghtml = html
+  .replace(/\/\*[^]*?\*\//g, (m) => (/البرق/.test(m) ? "" : m)) // تعليقات CSS تذكر هوية البرق
+  .replace(/<title>[^<]*<\/title>/, `<title>${PRODUCT} — منصة إدارة التأجير (نسخة عرض)</title>`)
+  .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${PRODUCT}: منصة سحابية عربية لشركات ومستودعات التأجير — العقود والتسليم والمرتجع والعهد والفواتير والتحصيل والمستودعات والفوترة الإلكترونية.">`)
+  .replace(/<meta name="application-name" content="[^"]*">/, `<meta name="application-name" content="${PRODUCT}">`)
+  .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${PRODUCT} — منصة إدارة التأجير">`)
+  .replace(/<link rel="icon" type="image\/jpeg" href="[^"]*">/, `<link rel="icon" type="image/svg+xml" href="${GLOGO}">`)
+  .replace(/<script>\nconst QUALITY[\s\S]*?\n\/\* ── التشغيل ── \*\//, () => `<script>\n${gjs}\n/* ── التشغيل ── */`);
+const BARQ_ESC = "\\u0633\\u0642\\u0627\\u0644\\u0627\\u062A \\u0627\\u0644\\u0628\\u0631\\u0642"; // «سقالات البرق» داخل مكتبة PDF المصغّرة
+const ghtml2 = ghtml.split(BARQ_ESC).join(PRODUCT);
+if (/البرق|Barq|logo\.jpg|u0628\\u0631\\u0642/.test(ghtml2)) throw new Error("white-label: بقي اسم البرق في الصفحة");
+writeFileSync("uhda-demo.html", ghtml2);
+console.log("uhda-demo.html", (ghtml2.length / 1024).toFixed(0) + " KB");

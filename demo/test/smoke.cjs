@@ -1,7 +1,7 @@
 // اختبار دخان: يشغّل كود العرض في Node مع DOM وهمي، ويولّد البيانات، ويشغّل اختبارات القبول، ويعرض كل صفحة لكل دور
 const fs = require("fs");
 const vm = require("vm");
-const html = fs.readFileSync(__dirname + "/../barq-demo.html", "utf8");
+const html = fs.readFileSync(__dirname + "/../" + (process.env.DEMO_FILE || "barq-demo.html"), "utf8");
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 const app = scripts.find((x) => x.includes("function seedState")).replace(/\/\* ── التشغيل ── \*\/[\s\S]*$/, "");
 const store = {};

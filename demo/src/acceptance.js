@@ -704,6 +704,67 @@ function runAcceptance() {
       }
     }
 
+    /* 30. الموارد البشرية والسيارات */
+    // قواعد الأعمال: BR-069
+    {
+      const G30 = "30. الموارد البشرية والسيارات: تواريخ الانتهاء والتنبيهات وسجل السفر";
+      ensureHrState();
+      const today = dayNo(Date.now());
+      const iso = (n) => isoDay(dayStart(today + n));
+      const fin0 = JSON.stringify({ acc: S.accounts.map((a) => accountBalance(a.id)), inv: S.invoices.length, cus: S.customers.map((c) => customerSummary(c.id).balance), mv: S.movements.length });
+      check(G30, "الحالة: بلا تاريخ = غير مُدخل، أمس = منتهي، اليوم = قريب (0 يوم)", hrDocStatus(null, today, 30).status === "MISSING" && hrDocStatus(iso(-1), today, 30).status === "EXPIRED" && hrDocStatus(iso(0), today, 30).status === "SOON" && hrDocStatus(iso(0), today, 30).days === 0);
+      check(G30, "حد التنبيه شامل: بعد 30 يوم = قريب، بعد 31 = ساري، وبتنبيه 0 يوم: غدًا ساري", hrDocStatus(iso(30), today, 30).status === "SOON" && hrDocStatus(iso(31), today, 30).status === "OK" && hrDocStatus(iso(1), today, 0).status === "OK");
+      check(G30, "الإعداد الافتراضي 30 يوم", hrAlertDays() === 30);
+      const items = hrItems();
+      const by = (g, st) => items.filter((x) => x.group === g && x.status === st).length;
+      check(G30, "البيانات التجريبية فيها منتهي وقريب وساري وغير مُدخل للموظفين والسيارات", ["EXPIRED", "SOON", "OK"].every((st) => by("emp", st) > 0 && by("veh", st) > 0) && items.some((x) => x.status === "MISSING"), `${items.length} بند`);
+      check(G30, "أرقام الإقامة وهمية: 10 أرقام تبدأ بـ 2 وبلا تكرار", S.hr.employees.every((e) => /^2\d{9}$/.test(e.iqama)) && new Set(S.hr.employees.map((e) => e.iqama)).size === S.hr.employees.length);
+      check(G30, "لكل سيارة 4 تواريخ (الاستمارة، التأمين، الفحص، بطاقة التشغيل) + بطاقة تشغيل سائقها", S.hr.vehicles.every((v) => items.filter((x) => x.holderId === v.id).length === 4) && S.hr.vehicles.filter((v) => v.driverId).every((v) => items.some((x) => x.holderId === v.driverId && x.key === "driverCardExp")));
+      const nOwner = notificationsFor(owner).filter((n) => n.key.startsWith("hr-"));
+      const nFin = notificationsFor(fin).filter((n) => n.key.startsWith("hr-"));
+      const due = items.filter((x) => x.status === "EXPIRED" || x.status === "SOON");
+      check(G30, "التنبيهات تصل للمالك والمالية: أحمر لكل منتهي وكهرماني لكل قريب", nOwner.length === due.length && nFin.length === due.length && nOwner.filter((n) => n.type === "red").length === due.filter((x) => x.status === "EXPIRED").length && nOwner.filter((n) => n.type === "amber").length === due.filter((x) => x.status === "SOON").length, `${nOwner.length} تنبيه`);
+      check(G30, "رابط كل تنبيه يفتح ملف الموظف أو السيارة نفسه", nOwner.every((n) => /^#\/hr\/(employees|vehicles)\/[a-z]+-[a-z0-9]+$/.test(n.link) && !!(byId(S.hr.employees, n.link.split("/").pop()) || byId(S.hr.vehicles, n.link.split("/").pop()))));
+      check(G30, "البائع ومسؤول العدد لا تصلهم تنبيهات الموارد البشرية ولا يفتحون صفحاتها", !notificationsFor(s1).some((n) => n.key.startsWith("hr-")) && !notificationsFor(yard).some((n) => n.key.startsWith("hr-")) && !can(s1, "hr") && !can(yard, "hr") && can(fin, "hr"));
+      S.settings.hrAlertDays = 90;
+      touch();
+      const soon90 = hrItems().filter((x) => x.status === "SOON").length;
+      S.settings.hrAlertDays = 0;
+      touch();
+      const soon0 = hrItems().filter((x) => x.status === "SOON").length;
+      S.settings.hrAlertDays = 30;
+      touch();
+      check(G30, "تغيير أيام التنبيه يغيّر عدد البنود القريبة (90 يوم أكثر، 0 يوم أقل)", soon90 > due.filter((x) => x.status === "SOON").length && soon0 < due.filter((x) => x.status === "SOON").length, `90←${soon90} · 0←${soon0}`);
+      // تجديد إقامة منتهية يزيل التنبيه الأحمر
+      const expEmp = S.hr.employees.find((e) => e.active && hrDocStatus(e.iqamaExp).status === "EXPIRED");
+      const nAud = S.audit.length;
+      hrSaveEmployee({ ...expEmp, iqamaExp: iso(365) }, fin);
+      check(G30, "تجديد الإقامة المنتهية يزيل تنبيهها الأحمر ويُسجّل في التدقيق قبل/بعد", !notificationsFor(owner).some((n) => n.link.endsWith(expEmp.id) && n.type === "red" && n.title.includes("الإقامة")) && S.audit.length === nAud + 1 && S.audit[S.audit.length - 1].action === "HR_EMP_UPDATE" && S.audit[S.audit.length - 1].before.iqamaExp !== S.audit[S.audit.length - 1].after.iqamaExp);
+      check(G30, "رقم إقامة خاطئ أو مكرر يُرفض", !!expectErr(() => hrSaveEmployee({ name: "اختبار", iqama: "1234567890" }, fin)) && !!expectErr(() => hrSaveEmployee({ name: "اختبار", iqama: "21234" }, fin)) && !!expectErr(() => hrSaveEmployee({ name: "اختبار", iqama: S.hr.employees[1].iqama }, fin)));
+      check(G30, "البائع لا يستطيع إضافة موظف أو سيارة", !!expectErr(() => hrSaveEmployee({ name: "اختبار", iqama: "2999999999" }, s1)) && !!expectErr(() => hrSaveVehicle({ plate: "س س س 1" }, s1)));
+      const ne = hrSaveEmployee({ name: "موظف اختبار القبول", iqama: "٢٠٠٠٠٠٠٠٠١", job: "اختبار", iqamaExp: iso(10) }, fin);
+      check(G30, "موظف جديد (الأرقام العربية تُقبل) يظهر في التنبيهات القريبة فورًا", ne.iqama === "2000000001" && notificationsFor(fin).some((n) => n.link.endsWith(ne.id) && n.type === "amber"));
+      // سجل الخروج والدخول
+      check(G30, "لا دخول لموظف داخل المملكة، ولا تاريخ مستقبلي", !!expectErr(() => hrRecordTravel(ne.id, { type: "ENTRY", day: iso(0) }, fin)) && !!expectErr(() => hrRecordTravel(ne.id, { type: "EXIT", day: iso(2) }, fin)));
+      hrRecordTravel(ne.id, { type: "EXIT", day: iso(-5), returnBy: iso(-1), note: "إجازة" }, fin);
+      const t1 = hrTravelState(ne);
+      check(G30, "بعد تسجيل الخروج: خارج المملكة منذ 5 أيام", t1.outside && t1.since === iso(-5) && t1.daysOut === 5);
+      check(G30, "تجاوز مهلة العودة وهو خارج المملكة = تنبيه أحمر", hrItems().some((x) => x.holderId === ne.id && x.key === "returnBy" && x.status === "EXPIRED") && notificationsFor(owner).some((n) => n.link.endsWith(ne.id) && n.type === "red" && n.title.includes("مهلة العودة")));
+      check(G30, "لا خروج ثانٍ قبل الدخول، ولا دخول بتاريخ قبل الخروج", !!expectErr(() => hrRecordTravel(ne.id, { type: "EXIT", day: iso(0) }, fin)) && !!expectErr(() => hrRecordTravel(ne.id, { type: "ENTRY", day: iso(-6) }, fin)));
+      hrRecordTravel(ne.id, { type: "ENTRY", day: iso(0) }, fin);
+      check(G30, "بعد الدخول: داخل المملكة ويختفي تنبيه مهلة العودة، والحركتان في التدقيق", !hrTravelState(ne).outside && !hrItems().some((x) => x.holderId === ne.id && x.key === "returnBy") && S.audit.filter((a) => a.entityId === ne.id && /^HR_TRAVEL_/.test(a.action)).length === 2);
+      hrRecordTravel(ne.id, { type: "EXIT", kind: "FINAL", day: iso(0) }, fin);
+      check(G30, "الخروج النهائي يجعل الموظف غير نشط وتتوقف تنبيهاته", !ne.active && !hrItems().some((x) => x.holderId === ne.id));
+      hrDeleteLastTravel(ne.id, fin);
+      check(G30, "حذف آخر حركة (تصحيح) يعيده نشطًا داخل المملكة", ne.active && !hrTravelState(ne).outside && S.audit.some((a) => a.action === "HR_TRAVEL_DELETE"));
+      // السيارات
+      const nv = hrSaveVehicle({ plate: "ت ت ت 9999", model: "اختبار", driverId: ne.id, regExp: iso(-1), insExp: iso(5), inspExp: iso(200) }, fin);
+      check(G30, "سيارة جديدة: الاستمارة منتهية (أحمر)، التأمين قريب (كهرماني)، بطاقة التشغيل غير مُدخلة، وسائقها صار سائقًا", ne.isDriver && hrItems().find((x) => x.holderId === nv.id && x.key === "regExp").status === "EXPIRED" && hrItems().find((x) => x.holderId === nv.id && x.key === "insExp").status === "SOON" && hrItems().find((x) => x.holderId === nv.id && x.key === "opCardExp").status === "MISSING" && S.audit.some((a) => a.action === "HR_VEH_CREATE" && a.entityId === nv.id));
+      check(G30, "لوحة مكررة تُرفض", !!expectErr(() => hrSaveVehicle({ plate: "ت ت ت 9999" }, fin)));
+      check(G30, "التحويل الهجري: 1/9/1448 ← ميلادي صحيح ويعود لنفس الهجري", (() => { const g = hrParseHijri("1/9/1448"); const h = g && hijriParts(parseDay(g) + 12 * 3600000); return !!g && h.y === 1448 && h.m === 9 && h.d === 1 && hrParseHijri("1448/9/1") === g && hrParseHijri("40/13/1448") === null; })());
+      check(G30, "عمليات الموارد البشرية لا تغيّر أي رصيد مالي أو مخزون", JSON.stringify({ acc: S.accounts.map((a) => accountBalance(a.id)), inv: S.invoices.length, cus: S.customers.map((c) => customerSummary(c.id).balance), mv: S.movements.length }) === fin0);
+    }
+
     /* 14. النسخ الاحتياطي والاستعادة */
     // قواعد الأعمال: BR-045
     const G14 = "14. النسخ الاحتياطي والاستعادة";

@@ -25,6 +25,8 @@ const SETTINGS_DEFAULT = {
   sellerMaxDiscountPct: 5,
   creditDays: 30,
   dueSoonDays: 3,
+  /** CR-017: التنبيه قبل انتهاء وثائق الموظفين والسيارات (أيام) */
+  hrAlertDays: 30,
   /** نسخة العرض: محاكاة انقطاع الهيئة (CR-013) */
   zatcaOffline: false,
   /** CR-016: الربط مع الهيئة جاهز لكنه غير مفعّل في الفترة الحالية (قرار العميل 2026-12-08) */

@@ -34,7 +34,7 @@ const ROLE_LABEL = { OWNER: "المالك", FINANCE: "المالية", SELLER: "
 const ROLE_HOME = { OWNER: "/owner/dashboard", FINANCE: "/finance/dashboard", SELLER: "/seller/dashboard", WAREHOUSE: "/rentals" };
 const PERMS = {
   OWNER: ["*"],
-  FINANCE: ["dash.finance", "sales.viewAll", "rentals.viewAll", "rentals.bill", "invoices", "payments.create", "payments", "accounts", "expenses", "customers.viewAll", "inventory", "reps", "daily", "deposits", "promissory", "rate", "followups", "ledger", "stock.report"],
+  FINANCE: ["dash.finance", "sales.viewAll", "rentals.viewAll", "rentals.bill", "invoices", "payments.create", "payments", "accounts", "expenses", "customers.viewAll", "inventory", "reps", "daily", "deposits", "promissory", "rate", "followups", "ledger", "stock.report", "hr"],
   SELLER: ["dash.seller", "sales.create", "rentals.create", "rentals.deliver", "customers.create", "invoices.own", "payments.own", "payments.request", "inventory", "reps", "rate", "followups"],
   WAREHOUSE: ["rentals.viewAll", "rentals.deliver", "rentals.return", "inventory", "customers.viewAll"],
 };
@@ -224,6 +224,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 function render() {
   ensureToolsState();
   ensureLedgerState();
+  ensureHrState();
   const { path, query } = parseHash();
   ME = currentUser();
   const root = $("#root");
@@ -326,6 +327,11 @@ function navItems(u) {
   add("المحاسبة", "/closing", "shield", "إقفال الفترات", can(u, "ledger"));
   add("المخزون", "/inventory", "box", "المخزون", can(u, "inventory"));
   add("المخزون", "/warehouses", "warehouse", "المستودعات", can(u, "inventory") || u.role === "SELLER");
+  // CR-017: الموارد البشرية والسيارات (المالك والمالية)
+  const hrDue = can(u, "hr") ? hrItems().filter((x) => x.status === "EXPIRED" || x.status === "SOON").length : 0;
+  add("الموارد البشرية", "/hr", "bell", "التواريخ القريبة", can(u, "hr"), hrDue);
+  add("الموارد البشرية", "/hr/employees", "users", "الموظفون", can(u, "hr"));
+  add("الموارد البشرية", "/hr/vehicles", "truck", "السيارات", can(u, "hr"));
   add("الإدارة", "/approvals", "approve", "مركز الموافقات", u.role === "OWNER", pendingAp);
   add("الإدارة", "/users", "shield", "المستخدمون", u.role === "OWNER");
   add("الإدارة", "/settings", "settings", "الإعدادات", u.role === "OWNER");

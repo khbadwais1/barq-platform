@@ -1105,7 +1105,7 @@ jspdf/dist/jspdf.es.min.js:
 <script>"use strict";(()=>{var U=Uint8Array,B=Uint16Array,ur=Int32Array,lr=new U([0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0,0,0,0]),vr=new U([0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,0,0]),wr=new U([16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]),Sr=function(r,n){for(var e=new B(31),t=0;t<31;++t)e[t]=n+=1<<r[t-1];for(var a=new ur(e[30]),t=1;t<30;++t)for(var i=e[t];i<e[t+1];++i)a[i]=i-e[t]<<5|t;return{b:e,r:a}},Ur=Sr(lr,2),Or=Ur.b,or=Ur.r;Or[28]=258,or[258]=28;var Fr=Sr(vr,0),Kr=Fr.b,mr=Fr.r,sr=new B(32768);for(c=0;c<32768;++c)N=(c&43690)>>1|(c&21845)<<1,N=(N&52428)>>2|(N&13107)<<2,N=(N&61680)>>4|(N&3855)<<4,sr[c]=((N&65280)>>8|(N&255)<<8)>>1;var N,c,d=(function(r,n,e){for(var t=r.length,a=0,i=new B(n);a<t;++a)r[a]&&++i[r[a]-1];var s=new B(n);for(a=1;a<n;++a)s[a]=s[a-1]+i[a-1]<<1;var f;if(e){f=new B(1<<n);var v=15-n;for(a=0;a<t;++a)if(r[a])for(var h=a<<4|r[a],o=n-r[a],u=s[r[a]-1]++<<o,g=u|(1<<o)-1;u<=g;++u)f[sr[u]>>v]=h}else for(f=new B(t),a=0;a<t;++a)r[a]&&(f[a]=sr[s[r[a]-1]++]>>15-r[a]);return f}),W=new U(288);for(c=0;c<144;++c)W[c]=8;var c;for(c=144;c<256;++c)W[c]=9;var c;for(c=256;c<280;++c)W[c]=7;var c;for(c=280;c<288;++c)W[c]=8;var c,b=new U(32);for(c=0;c<32;++c)b[c]=5;var c,qr=d(W,9,0);var Lr=d(b,5,0);var Tr=function(r){return(r+7)/8|0},Dr=function(r,n,e){return(n==null||n<0)&&(n=0),(e==null||e>r.length)&&(e=r.length),new U(r.subarray(n,e))};var Pr=["unexpected EOF","invalid block type","invalid length/literal","invalid distance","stream finished","no stream handler",,"no callback","invalid UTF-8 data","extra field too long","date not in range 1980-2099","filename too long","stream finishing","invalid zip data"],rr=function(r,n,e){var t=new Error(n||Pr[r]);if(t.code=r,Error.captureStackTrace&&Error.captureStackTrace(t,rr),!e)throw t;return t};var R=function(r,n,e){e<<=n&7;var t=n/8|0;r[t]|=e,r[t+1]|=e>>8},X=function(r,n,e){e<<=n&7;var t=n/8|0;r[t]|=e,r[t+1]|=e>>8,r[t+2]|=e>>16},ar=function(r,n){for(var e=[],t=0;t<r.length;++t)r[t]&&e.push({s:t,f:r[t]});var a=e.length,i=e.slice();if(!a)return{t:Ir,l:0};if(a==1){var s=new U(e[0].s+1);return s[e[0].s]=1,{t:s,l:1}}e.sort(function(T,D){return T.f-D.f}),e.push({s:-1,f:25001});var f=e[0],v=e[1],h=0,o=1,u=2;for(e[0]={s:-1,f:f.f+v.f,l:f,r:v};o!=a-1;)f=e[e[h].f<e[u].f?h++:u++],v=e[h!=o&&e[h].f<e[u].f?h++:u++],e[o++]={s:-1,f:f.f+v.f,l:f,r:v};for(var g=i[0].s,t=1;t<a;++t)i[t].s>g&&(g=i[t].s);var y=new B(g+1),m=fr(e[o-1],y,0);if(m>n){var t=0,w=0,F=m-n,q=1<<F;for(i.sort(function(D,x){return y[x.s]-y[D.s]||D.f-x.f});t<a;++t){var Z=i[t].s;if(y[Z]>n)w+=q-(1<<m-y[Z]),y[Z]=n;else break}for(w>>=F;w>0;){var L=i[t].s;y[L]<n?w-=1<<n-y[L]++-1:++t}for(;t>=0&&w;--t){var z=i[t].s;y[z]==n&&(--y[z],++w)}m=n}return{t:new U(y),l:m}},fr=function(r,n,e){return r.s==-1?Math.max(fr(r.l,n,e+1),fr(r.r,n,e+1)):n[r.s]=e},xr=function(r){for(var n=r.length;n&&!r[--n];);for(var e=new B(++n),t=0,a=r[0],i=1,s=function(v){e[t++]=v},f=1;f<=n;++f)if(r[f]==a&&f!=n)++i;else{if(!a&&i>2){for(;i>138;i-=138)s(32754);i>2&&(s(i>10?i-11<<5|28690:i-3<<5|12305),i=0)}else if(i>3){for(s(a),--i;i>6;i-=6)s(8304);i>2&&(s(i-3<<5|8208),i=0)}for(;i--;)s(a);i=1,a=r[f]}return{c:e.subarray(0,t),n}},k=function(r,n){for(var e=0,t=0;t<n.length;++t)e+=r[t]*n[t];return e},Cr=function(r,n,e){var t=e.length,a=Tr(n+2);r[a]=t&255,r[a+1]=t>>8,r[a+2]=r[a]^255,r[a+3]=r[a+1]^255;for(var i=0;i<t;++i)r[a+i+4]=e[i];return(a+4+t)*8},zr=function(r,n,e,t,a,i,s,f,v,h,o){R(n,o++,e),++a[256];for(var u=ar(a,15),g=u.t,y=u.l,m=ar(i,15),w=m.t,F=m.l,q=xr(g),Z=q.c,L=q.n,z=xr(w),T=z.c,D=z.n,x=new B(19),p=0;p<Z.length;++p)++x[Z[p]&31];for(var p=0;p<T.length;++p)++x[T[p]&31];for(var l=ar(x,7),C=l.t,Y=l.l,I=19;I>4&&!C[wr[I-1]];--I);var j=h+5<<3,E=k(a,W)+k(i,b)+s,G=k(a,g)+k(i,w)+s+14+3*I+k(x,C)+2*x[16]+3*x[17]+7*x[18];if(v>=0&&j<=E&&j<=G)return Cr(n,o,r.subarray(v,v+h));var P,A,O,V;if(R(n,o,1+(G<E)),o+=2,G<E){P=d(g,y,0),A=g,O=d(w,F,0),V=w;var nr=d(C,Y,0);R(n,o,L-257),R(n,o+5,D-1),R(n,o+10,I-4),o+=14;for(var p=0;p<I;++p)R(n,o+3*p,C[wr[p]]);o+=3*I;for(var $=[Z,T],Q=0;Q<2;++Q)for(var J=$[Q],p=0;p<J.length;++p){var H=J[p]&31;R(n,o,nr[H]),o+=C[H],H>15&&(R(n,o,J[p]>>5&127),o+=J[p]>>12)}}else P=qr,A=W,O=Lr,V=b;for(var p=0;p<f;++p){var S=t[p];if(S>255){var H=S>>18&31;X(n,o,P[H+257]),o+=A[H+257],H>7&&(R(n,o,S>>23&31),o+=lr[H]);var K=S&31;X(n,o,O[K]),o+=V[K],K>3&&(X(n,o,S>>5&8191),o+=vr[K])}else X(n,o,P[S]),o+=A[S]}return X(n,o,P[256]),o+A[256]},$r=new ur([65540,131080,131088,131104,262176,1048704,1048832,2114560,2117632]),Ir=new U(0),Hr=function(r,n,e,t,a,i){var s=i.z||r.length,f=new U(t+s+5*(1+Math.ceil(s/7e3))+a),v=f.subarray(t,f.length-a),h=i.l,o=(i.r||0)&7;if(n){o&&(v[0]=i.r>>3);for(var u=$r[n-1],g=u>>13,y=u&8191,m=(1<<e)-1,w=i.p||new B(32768),F=i.h||new B(m+1),q=Math.ceil(e/3),Z=2*q,L=function(ir){return(r[ir]^r[ir+1]<<q^r[ir+2]<<Z)&m},z=new ur(25e3),T=new B(288),D=new B(32),x=0,p=0,l=i.i||0,C=0,Y=i.w||0,I=0;l+2<s;++l){var j=L(l),E=l&32767,G=F[j];if(w[E]=G,F[j]=E,Y<=l){var P=s-l;if((x>7e3||C>24576)&&(P>423||!h)){o=zr(r,v,0,z,T,D,p,C,I,l-I,o),C=x=p=0,I=l;for(var A=0;A<286;++A)T[A]=0;for(var A=0;A<30;++A)D[A]=0}var O=2,V=0,nr=y,$=E-G&32767;if(P>2&&j==L(l-$))for(var Q=Math.min(g,P)-1,J=Math.min(32767,l),H=Math.min(258,P);$<=J&&--nr&&E!=G;){if(r[l+O]==r[l+O-$]){for(var S=0;S<H&&r[l+S]==r[l+S-$];++S);if(S>O){if(O=S,V=$,S>Q)break;for(var K=Math.min($,S-2),cr=0,A=0;A<K;++A){var tr=l-$+A&32767,Gr=w[tr],pr=tr-Gr&32767;pr>cr&&(cr=pr,G=tr)}}}E=G,G=w[E],$+=E-G&32767}if(V){z[C++]=268435456|or[O]<<18|mr[V];var gr=or[O]&31,yr=mr[V]&31;p+=lr[gr]+vr[yr],++T[257+gr],++D[yr],Y=l+O,++x}else z[C++]=r[l],++T[r[l]]}}for(l=Math.max(l,Y);l<s;++l)z[C++]=r[l],++T[r[l]];o=zr(r,v,h,z,T,D,p,C,I,l-I,o),h||(i.r=o&7|v[o/8|0]<<3,o-=7,i.h=F,i.p=w,i.i=l,i.w=Y)}else{for(var l=i.w||0;l<s+h;l+=65535){var er=l+65535;er>=s&&(v[o/8|0]=h,er=s),o=Cr(v,o+1,r.subarray(l,er))}i.i=s}return Dr(f,0,t+Tr(o)+a)},Nr=(function(){for(var r=new Int32Array(256),n=0;n<256;++n){for(var e=n,t=9;--t;)e=(e&1&&-306674912)^e>>>1;r[n]=e}return r})(),Rr=function(){var r=-1;return{p:function(n){for(var e=r,t=0;t<n.length;++t)e=Nr[e&255^n[t]]^e>>>8;r=e},d:function(){return~r}}};var Vr=function(r,n,e,t,a){if(!a&&(a={l:1},n.dictionary)){var i=n.dictionary.subarray(-32768),s=new U(i.length+r.length);s.set(i),s.set(r,i.length),r=s,a.w=i.length}return Hr(r,n.level==null?6:n.level,n.mem==null?a.l?Math.ceil(Math.max(8,Math.min(13,Math.log(r.length)))*1.5):20:12+n.mem,e,t,a)},Br=function(r,n){var e={};for(var t in r)e[t]=r[t];for(var t in n)e[t]=n[t];return e};var M=function(r,n,e){for(;e;++n)r[n]=e,e>>>=8};function Wr(r,n){return Vr(r,n||{},0,0)}var Zr=function(r,n,e,t){for(var a in r){var i=r[a],s=n+a,f=t;Array.isArray(i)&&(f=Br(t,i[1]),i=i[0]),ArrayBuffer.isView(i)?e[s]=[i,f]:(e[s+="/"]=[new U(0),f],Zr(i,s,e,t))}},Ar=typeof TextEncoder<"u"&&new TextEncoder,Yr=typeof TextDecoder<"u"&&new TextDecoder,jr=0;try{Yr.decode(Ir,{stream:!0}),jr=1}catch{}function _(r,n){if(n){for(var e=new U(r.length),t=0;t<r.length;++t)e[t]=r.charCodeAt(t);return e}if(Ar)return Ar.encode(r);for(var a=r.length,i=new U(r.length+(r.length>>1)),s=0,f=function(o){i[s++]=o},t=0;t<a;++t){if(s+5>i.length){var v=new U(s+8+(a-t<<1));v.set(i),i=v}var h=r.charCodeAt(t);h<128||n?f(h):h<2048?(f(192|h>>6),f(128|h&63)):h>55295&&h<57344?(h=65536+(h&1047552)|r.charCodeAt(++t)&1023,f(240|h>>18),f(128|h>>12&63),f(128|h>>6&63),f(128|h&63)):(f(224|h>>12),f(128|h>>6&63),f(128|h&63))}return Dr(i,0,s)}var hr=function(r){var n=0;if(r)for(var e in r){var t=r[e].length;t>65535&&rr(9),n+=t+4}return n},Mr=function(r,n,e,t,a,i,s,f){var v=t.length,h=e.extra,o=f&&f.length,u=hr(h);M(r,n,s!=null?33639248:67324752),n+=4,s!=null&&(r[n++]=20,r[n++]=e.os),r[n]=20,n+=2,r[n++]=e.flag<<1|(i<0&&8),r[n++]=a&&8,r[n++]=e.compression&255,r[n++]=e.compression>>8;var g=new Date(e.mtime==null?Date.now():e.mtime),y=g.getFullYear()-1980;if((y<0||y>119)&&rr(10),M(r,n,y<<25|g.getMonth()+1<<21|g.getDate()<<16|g.getHours()<<11|g.getMinutes()<<5|g.getSeconds()>>1),n+=4,i!=-1&&(M(r,n,e.crc),M(r,n+4,i<0?-i-2:i),M(r,n+8,e.size)),M(r,n+12,v),M(r,n+14,u),n+=16,s!=null&&(M(r,n,o),M(r,n+6,e.attrs),M(r,n+10,s),n+=14),r.set(t,n),n+=v,u)for(var m in h){var w=h[m],F=w.length;M(r,n,+m),M(r,n+2,F),r.set(w,n+4),n+=4+F}return o&&(r.set(f,n),n+=o),n},Jr=function(r,n,e,t,a){M(r,n,101010256),M(r,n+8,e),M(r,n+10,e),M(r,n+12,t),M(r,n+16,a)};function Er(r,n){n||(n={});var e={},t=[];Zr(r,"",e,n);var a=0,i=0;for(var s in e){var f=e[s],v=f[0],h=f[1],o=h.level==0?0:8,u=_(s),g=u.length,y=h.comment,m=y&&_(y),w=m&&m.length,F=hr(h.extra);g>65535&&rr(11);var q=o?Wr(v,h):v,Z=q.length,L=Rr();L.p(v),t.push(Br(h,{size:v.length,crc:L.d(),c:q,f:u,m,u:g!=s.length||m&&y.length!=w,o:a,compression:o})),a+=30+g+F+Z,i+=76+2*(g+F)+(w||0)+Z}for(var z=new U(i+22),T=a,D=i-a,x=0;x<t.length;++x){var u=t[x];Mr(z,u.o,u,u.f,u.u,u.c.length);var p=30+u.f.length+hr(u.extra);z.set(u.c,u.o+p),Mr(z,a,u,u.f,u.u,u.c.length,u.o,u.m),a+=16+p+(u.m?u.m.length:0)}return Jr(z,a,t.length,D,T),z}window.fflate={zipSync:Er,strToU8:_};})();
 </script>
 <script>
-const QUALITY = {"gates":[{"id":"G01","name":"Build","status":"FAIL","evidence":"✓ Compiled successfully in 9.9s   Running TypeScript ... e2e/rental-add.spec.ts(17,17): error TS2695: Left side of comma operator is unused and has no side effects. e2e/rental-add.spec.ts(39,17): error TS2695: Left side "},{"id":"G02","name":"Lint","status":"FAIL","evidence":" /home/user/barq-platform/scripts/quality-gates.mjs   4:1  warning  Unused eslint-disable directive (no problems were reported from 'security/detect-child-process')  ✖ 5 problems (4 errors, 1 warning)   0 errors and 1 wa"},{"id":"G03","name":"Secret Scan","status":"PASS","evidence":"105 ملفًا متتبعًا بلا أسرار"},{"id":"G04","name":"Dependency Scan","status":"PASS","evidence":"critical 0, high 0, moderate 0, low 1"},{"id":"G05","name":"Type Check","status":"FAIL","evidence":"e2e/rental-add.spec.ts(17,17): error TS2695: Left side of comma operator is unused and has no side effects. e2e/rental-add.spec.ts(39,17): error TS2695: Left side of comma operator is unused and has no side effects. e2e/"},{"id":"G06","name":"Tests","status":"PASS","evidence":"unit 14 passed; demo acceptance 186/186; crawl 1030 pages; fuzz invariant failures 0"},{"id":"G07","name":"Business Rule Coverage","status":"PASS","evidence":"39 قاعدة، لكل منها اختبار"},{"id":"G08","name":"SAST","status":"PASS","evidence":"eslint-plugin-security: 0 errors, 4 warnings (مراجعة في SECURITY.md)"},{"id":"G09","name":"Migration Check","status":"BLOCKED","evidence":"قاعدة الاختبار غير متاحة — شغّل npm run db:start"},{"id":"G10","name":"API Contract","status":"N/A","evidence":"لا توجد واجهات API منشورة بعد"},{"id":"G11","name":"E2E","status":"FAIL","evidence":"Playwright: 30 failed —     [chromium] › e2e/workflow.spec.ts:141:1 › شاشة البيع على الجوال 390 بكسل بلا تمرير أفقي ────────     [chromium] › e2e/zatca.spec.ts:14:1 › انقطاع الهيئة: فاتورة المنشأة لا تُطبع، وبعد عودة الا"},{"id":"G12","name":"AI Eval","status":"N/A","evidence":"لا توجد ميزات ذكاء اصطناعي في النظام"},{"id":"G13","name":"Architecture Plan","status":"PASS","evidence":"المخطط معتمد"}],"meta":{"date":"2026-12-08T17:23:49.417Z","commit":"fb76fd2","tier":"T3"}};
+const QUALITY = {"gates":[{"id":"G01","name":"Build","status":"PASS","evidence":"next build exit 0"},{"id":"G02","name":"Lint","status":"PASS","evidence":"eslint exit 0 (src)؛ نسخة العرض: node --check"},{"id":"G03","name":"Secret Scan","status":"PASS","evidence":"108 ملفًا متتبعًا بلا أسرار"},{"id":"G04","name":"Dependency Scan","status":"PASS","evidence":"critical 0, high 0, moderate 0, low 1"},{"id":"G05","name":"Type Check","status":"PASS","evidence":"tsc --noEmit exit 0"},{"id":"G06","name":"Tests","status":"PASS","evidence":"unit 14 passed; demo acceptance 262/262; crawl 1096 pages; fuzz invariant failures 0"},{"id":"G07","name":"Business Rule Coverage","status":"FAIL","evidence":"بلا اختبار: BR-064, BR-067"},{"id":"G08","name":"SAST","status":"PASS","evidence":"eslint-plugin-security: 0 errors, 4 warnings (مراجعة في SECURITY.md)"},{"id":"G09","name":"Migration Check","status":"BLOCKED","evidence":"قاعدة الاختبار غير متاحة — شغّل npm run db:start"},{"id":"G10","name":"API Contract","status":"N/A","evidence":"لا توجد واجهات API منشورة بعد"},{"id":"G11","name":"E2E","status":"FAIL","evidence":"Playwright: 2 failed —   2 failed     [chromium] › e2e/backup.spec.ts:13:1 › المالك ينزّل Excel ونسخة كاملة ثم يستعيدها ──────────────     [chromium] › e2e/ledger.spec.ts:12:1 › المالية تسجل قيدًا يدويًا والمالك يعتمده و"},{"id":"G12","name":"AI Eval","status":"N/A","evidence":"لا توجد ميزات ذكاء اصطناعي في النظام"},{"id":"G13","name":"Architecture Plan","status":"PASS","evidence":"المخطط معتمد"}],"meta":{"date":"2026-12-09T19:31:06.742Z","commit":"9b7bc85","tier":"T3"}};
 const LOGO = "data:image/jpeg;base64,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", LOGO_MARK = "data:image/jpeg;base64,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";
 /* ── data.js ── */
 /* ═══════════ بيانات العرض — تُولَّد نسبة إلى تاريخ اليوم ═══════════
@@ -1135,6 +1135,8 @@ const SETTINGS_DEFAULT = {
   sellerMaxDiscountPct: 5,
   creditDays: 30,
   dueSoonDays: 3,
+  /** CR-017: التنبيه قبل انتهاء وثائق الموظفين والسيارات (أيام) */
+  hrAlertDays: 30,
   /** نسخة العرض: محاكاة انقطاع الهيئة (CR-013) */
   zatcaOffline: false,
   /** CR-016: الربط مع الهيئة جاهز لكنه غير مفعّل في الفترة الحالية (قرار العميل 2026-12-08) */
@@ -3297,6 +3299,8 @@ function notificationsFor(user) {
     if (user.role === "OWNER") for (const a of S.approvals.filter((a) => a.status === "PENDING")) out.push({ key: "ap-" + a.id, type: "blue", title: "طلب موافقة", body: a.summary, link: "#/approvals", at: a.at });
     if (user.role === "SELLER") for (const a of S.approvals.filter((a) => a.requestedBy === user.id && a.status !== "PENDING" && now - a.decidedAt < 7 * DAY)) out.push({ key: "apd-" + a.id, type: a.status === "APPROVED" ? "green" : "red", title: a.status === "APPROVED" ? "تم اعتماد طلبك" : "تم رفض طلبك", body: a.summary, link: "#/sales", at: a.decidedAt });
     for (const r of (S.reminders || []).filter((r) => r.userId === user.id && !r.done && r.due && dayNo(r.due) <= dayNo(now))) out.push({ key: "rm-" + r.id, type: dayNo(r.due) < dayNo(now) ? "red" : "blue", title: "تذكير", body: r.text, link: r.customerId ? "#/customers/" + r.customerId : "#" + ROLE_HOME[user.role], at: r.due });
+    // CR-017 (BR-069): وثائق الموظفين والسيارات المنتهية والقريبة — للمالك والمالية
+    if (typeof hrNotifications === "function") out.push(...hrNotifications(user));
     for (const f of S.followups.filter((f) => f.userId === user.id && f.next && dayNo(f.next) <= dayNo(now) && !f.done)) out.push({ key: "fu-" + f.id, type: "blue", title: "متابعة مستحقة", body: `${byId(S.customers, f.customerId).name} — ${f.outcome}`, link: "#/customers/" + f.customerId, at: f.next });
     return out.sort((a, b) => b.at - a.at);
   });
@@ -4227,7 +4231,7 @@ const ROLE_LABEL = { OWNER: "المالك", FINANCE: "المالية", SELLER: "
 const ROLE_HOME = { OWNER: "/owner/dashboard", FINANCE: "/finance/dashboard", SELLER: "/seller/dashboard", WAREHOUSE: "/rentals" };
 const PERMS = {
   OWNER: ["*"],
-  FINANCE: ["dash.finance", "sales.viewAll", "rentals.viewAll", "rentals.bill", "invoices", "payments.create", "payments", "accounts", "expenses", "customers.viewAll", "inventory", "reps", "daily", "deposits", "promissory", "rate", "followups", "ledger", "stock.report"],
+  FINANCE: ["dash.finance", "sales.viewAll", "rentals.viewAll", "rentals.bill", "invoices", "payments.create", "payments", "accounts", "expenses", "customers.viewAll", "inventory", "reps", "daily", "deposits", "promissory", "rate", "followups", "ledger", "stock.report", "hr"],
   SELLER: ["dash.seller", "sales.create", "rentals.create", "rentals.deliver", "customers.create", "invoices.own", "payments.own", "payments.request", "inventory", "reps", "rate", "followups"],
   WAREHOUSE: ["rentals.viewAll", "rentals.deliver", "rentals.return", "inventory", "customers.viewAll"],
 };
@@ -4417,6 +4421,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 function render() {
   ensureToolsState();
   ensureLedgerState();
+  ensureHrState();
   const { path, query } = parseHash();
   ME = currentUser();
   const root = $("#root");
@@ -4519,6 +4524,11 @@ function navItems(u) {
   add("المحاسبة", "/closing", "shield", "إقفال الفترات", can(u, "ledger"));
   add("المخزون", "/inventory", "box", "المخزون", can(u, "inventory"));
   add("المخزون", "/warehouses", "warehouse", "المستودعات", can(u, "inventory") || u.role === "SELLER");
+  // CR-017: الموارد البشرية والسيارات (المالك والمالية)
+  const hrDue = can(u, "hr") ? hrItems().filter((x) => x.status === "EXPIRED" || x.status === "SOON").length : 0;
+  add("الموارد البشرية", "/hr", "bell", "التواريخ القريبة", can(u, "hr"), hrDue);
+  add("الموارد البشرية", "/hr/employees", "users", "الموظفون", can(u, "hr"));
+  add("الموارد البشرية", "/hr/vehicles", "truck", "السيارات", can(u, "hr"));
   add("الإدارة", "/approvals", "approve", "مركز الموافقات", u.role === "OWNER", pendingAp);
   add("الإدارة", "/users", "shield", "المستخدمون", u.role === "OWNER");
   add("الإدارة", "/settings", "settings", "الإعدادات", u.role === "OWNER");
@@ -7493,7 +7503,7 @@ route("/users", ["*"], () => {
   <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>آخر دخول</th><th>الحالة</th><th></th></tr></thead><tbody>${S.users.map((u) => `<tr><td class="bold">${esc(u.name)}</td><td class="num">${u.username}</td><td>${ROLE_LABEL[u.role]}</td><td class="num">${fmtDT(u.lastLogin)}</td><td>${u.active ? badge("APPROVED", "نشط") : badge("REJECTED", "معطّل")}</td><td class="row">${u.id !== ME.id ? `<button class="btn sm" data-act="resetPw" data-u="${u.id}">${ic("key")}إعادة تعيين كلمة المرور</button><button class="btn sm ${u.active ? "danger" : ""}" data-act="toggleUser" data-u="${u.id}">${u.active ? "تعطيل" : "تفعيل"}</button>` : '<span class="xs muted">أنت</span>'}</td></tr>`).join("")}</tbody></table></div></div>
   <div class="section-title">سجل محاولات الدخول</div>
   <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الوقت</th><th>المستخدم</th><th>النتيجة</th><th>السبب</th><th>IP</th></tr></thead><tbody>${logins.map((l) => `<tr><td class="num">${fmtDT(l.at)}</td><td class="num">${l.username}</td><td>${l.ok ? badge("APPROVED", "ناجح") : badge("REJECTED", "فاشل")}</td><td>${esc(l.reason || "")}</td><td class="num">${l.ip}</td></tr>`).join("")}</tbody></table></div></div>
-  <div class="card card-b" style="margin-top:14px"><b>مصفوفة الصلاحيات</b><div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>الصلاحية</th>${Object.keys(PERMS).map((r) => `<th>${ROLE_LABEL[r]}</th>`).join("")}</tr></thead><tbody>${[["dash.finance", "لوحة المالية"], ["sales.create", "إنشاء بيع/إيجار"], ["sales.viewAll", "رؤية مبيعات كل البائعين"], ["payments.create", "تسجيل تحصيل"], ["accounts", "أرصدة الصندوق والبنوك"], ["expenses", "المصروفات"], ["rentals.return", "تسجيل كشف دخول"], ["customers.viewAll", "رؤية كل العملاء"], ["stock.report", "المخزون: العدد الكلي والمؤجر وكما في تاريخ"]].map(([p, l]) => `<tr><td>${l}</td>${Object.keys(PERMS).map((r) => `<td>${can({ role: r }, p) ? "✔" : "—"}</td>`).join("")}</tr>`).join("")}${[["سند استلام مواد", (r) => r !== "WAREHOUSE"], ["كشف دخول حديد / أخشاب", () => true], ["تعديل الكميات على سند الإيجار وكشف الدخول", (r) => ["OWNER", "FINANCE", "WAREHOUSE"].includes(r)], ["كرت حساب حديد / أخشاب", (r) => r !== "WAREHOUSE"], ["إنشاء كشف حساب عميل وإصدار فاتورة الإيجار منه", (r) => CARD_EDITORS.includes(r)]].map(([l, f]) => `<tr><td>${l}</td>${Object.keys(PERMS).map((r) => `<td>${f(r) ? (r === "SELLER" && l.startsWith("كرت") ? "✔ عملاؤه" : r === "SELLER" && l.startsWith("تعديل") ? "سنداته" : "✔") : "—"}</td>`).join("")}</tr>`).join("")}<tr><td>إدارة الأصناف والأسعار</td><td>✔</td><td>—</td><td>—</td><td>—</td></tr><tr><td>الموافقات والمستخدمون والإعدادات</td><td>✔</td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div></div>`;
+  <div class="card card-b" style="margin-top:14px"><b>مصفوفة الصلاحيات</b><div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>الصلاحية</th>${Object.keys(PERMS).map((r) => `<th>${ROLE_LABEL[r]}</th>`).join("")}</tr></thead><tbody>${[["dash.finance", "لوحة المالية"], ["sales.create", "إنشاء بيع/إيجار"], ["sales.viewAll", "رؤية مبيعات كل البائعين"], ["payments.create", "تسجيل تحصيل"], ["accounts", "أرصدة الصندوق والبنوك"], ["expenses", "المصروفات"], ["rentals.return", "تسجيل كشف دخول"], ["customers.viewAll", "رؤية كل العملاء"], ["stock.report", "المخزون: العدد الكلي والمؤجر وكما في تاريخ"], ["hr", "الموارد البشرية والسيارات وتنبيهات التواريخ"]].map(([p, l]) => `<tr><td>${l}</td>${Object.keys(PERMS).map((r) => `<td>${can({ role: r }, p) ? "✔" : "—"}</td>`).join("")}</tr>`).join("")}${[["سند استلام مواد", (r) => r !== "WAREHOUSE"], ["كشف دخول حديد / أخشاب", () => true], ["تعديل الكميات على سند الإيجار وكشف الدخول", (r) => ["OWNER", "FINANCE", "WAREHOUSE"].includes(r)], ["كرت حساب حديد / أخشاب", (r) => r !== "WAREHOUSE"], ["إنشاء كشف حساب عميل وإصدار فاتورة الإيجار منه", (r) => CARD_EDITORS.includes(r)]].map(([l, f]) => `<tr><td>${l}</td>${Object.keys(PERMS).map((r) => `<td>${f(r) ? (r === "SELLER" && l.startsWith("كرت") ? "✔ عملاؤه" : r === "SELLER" && l.startsWith("تعديل") ? "سنداته" : "✔") : "—"}</td>`).join("")}</tr>`).join("")}<tr><td>إدارة الأصناف والأسعار</td><td>✔</td><td>—</td><td>—</td><td>—</td></tr><tr><td>الموافقات والمستخدمون والإعدادات</td><td>✔</td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div></div>`;
 });
 ACTIONS.resetPw = (el) => {
   const u = byId(S.users, el.dataset.u);
@@ -7544,6 +7554,7 @@ route("/settings", ["*"], () => {
     <div class="field"><label>حد خصم البائع %</label><input class="input" id="st-disc" value="${s.sellerMaxDiscountPct}" data-act-input="stSet" data-k="sellerMaxDiscountPct"></div>
     <div class="field"><label>أيام الاستحقاق الافتراضية للآجل</label><input class="input" id="st-cd" value="${s.creditDays}" data-act-input="stSet" data-k="creditDays"></div>
     <div class="field"><label>التنبيه قبل الاستحقاق (أيام)</label><input class="input" id="st-ds" value="${s.dueSoonDays}" data-act-input="stSet" data-k="dueSoonDays"></div>
+    <div class="field"><label>التنبيه قبل انتهاء وثائق الموظفين والسيارات (أيام)</label><input class="input" id="st-hr" value="${s.hrAlertDays ?? 30}" data-act-input="stSet" data-k="hrAlertDays"><span class="hint">الإقامة، كارت العمل، التأمين، الاستمارة، الفحص، بطاقات التشغيل — افتراضي 30</span></div>
     <label class="row small field full" style="gap:8px"><input type="checkbox" data-act-change="stBool" data-k="autoBill" ${(UI.stf || s).autoBill !== false ? "checked" : ""}> الفوترة الشهرية الآلية للإيجارات (موقوفة بطلب المؤسسة — الفاتورة تصدر من كشف الحساب)</label>
     <label class="row small field full" style="gap:8px"><input type="checkbox" data-act-change="stBool" data-k="whRule" ${(UI.stf || s).whRule ? "checked" : ""}> موظف المبيعات يبيع من مستودع المبيعات المخصص له فقط</label>
     <div class="field full xs muted">الربط مع هيئة الزكاة: <b>${zatcaLinked() ? "مفعّل" : "غير مفعّل (النظام جاهز)"}</b> — يُدار من <a class="link" href="#/zatca">صفحة الفوترة الإلكترونية</a></div>
@@ -10793,6 +10804,813 @@ Object.assign(ACTIONS, {
   },
 });
 
+/* ── hr.js ── */
+/* ═══════════ الموارد البشرية والسيارات (CR-017) — قاعدة الأعمال BR-069 ═══════════
+   ملف لكل موظف (الإقامة، كارت العمل، التأمين الطبي، بطاقة تشغيل السائق، سجل الخروج والدخول)
+   وملف لكل سيارة (الاستمارة، التأمين، الفحص الدوري، بطاقة التشغيل) + تنبيهات قبل انتهاء أي تاريخ.
+   لا يغيّر أي رصيد مالي أو مخزون. */
+"use strict";
+
+/* ─── التعريفات ─── */
+const HR_EMP_DOCS = [
+  ["iqamaExp", "الإقامة"],
+  ["workCardExp", "كارت العمل"],
+  ["insuranceExp", "التأمين الطبي"],
+];
+const HR_DRIVER_DOC = ["driverCardExp", "بطاقة تشغيل السائق"];
+const HR_VEH_DOCS = [
+  ["regExp", "الاستمارة"],
+  ["insExp", "تأمين السيارة"],
+  ["inspExp", "الفحص الدوري"],
+  ["opCardExp", "بطاقة التشغيل"],
+];
+const HR_ST = {
+  EXPIRED: ["منتهي", "b-red"],
+  SOON: ["قريب الانتهاء", "b-amber"],
+  OK: ["ساري", "b-green"],
+  MISSING: ["غير مُدخل", "b-gray"],
+};
+const HR_RANK = { EXPIRED: 0, SOON: 1, MISSING: 2, OK: 3 };
+const HR_DEFAULT_DAYS = 30;
+
+/* ─── دوال نقية (مختبرة في سيناريوهات القبول — المجموعة 30) ─── */
+
+/** أيام التنبيه المعتمدة (افتراضي 30، بين 0 و 365) */
+function hrAlertDays() {
+  const v = S?.settings?.hrAlertDays;
+  return Number.isFinite(v) ? Math.max(0, Math.min(365, Math.round(v))) : HR_DEFAULT_DAYS;
+}
+
+/** حالة تاريخ انتهاء: منتهي (قبل اليوم)، قريب (اليوم حتى N يوم)، ساري، أو غير مُدخل — BR-069 */
+function hrDocStatus(iso, today = dayNo(Date.now()), alertDays = hrAlertDays()) {
+  if (!iso) return { status: "MISSING", days: null };
+  const days = dayNo(parseDay(iso)) - today;
+  if (days < 0) return { status: "EXPIRED", days };
+  if (days <= alertDays) return { status: "SOON", days };
+  return { status: "OK", days };
+}
+function hrDaysText(st) {
+  if (st.status === "MISSING") return "التاريخ غير مُدخل";
+  if (st.days < 0) return `منتهي منذ ${-st.days} يوم`;
+  if (st.days === 0) return "ينتهي اليوم";
+  return `باقي ${st.days} يوم`;
+}
+/** أسوأ حالة بين عدة حالات (للعمود العام في الجدول) */
+const hrWorst = (sts) => sts.reduce((a, s) => (HR_RANK[s] < HR_RANK[a] ? s : a), "OK");
+
+/** حالة السفر من سجل الحركات: آخر حركة «خروج» = الموظف خارج المملكة */
+function hrTravelState(emp, today = dayNo(Date.now())) {
+  const ev = [...(emp.travel || [])].sort((a, b) => a.day.localeCompare(b.day) || a.at - b.at);
+  const last = ev[ev.length - 1] || null;
+  const outside = !!last && last.type === "EXIT";
+  return {
+    outside,
+    last,
+    since: outside ? last.day : null,
+    daysOut: outside ? today - dayNo(parseDay(last.day)) : 0,
+    returnBy: outside ? last.returnBy || null : null,
+    finalExit: outside && last.kind === "FINAL",
+    count: ev.length,
+  };
+}
+
+/** كل البنود ذات التاريخ للموظفين النشطين والسيارات النشطة، مع حالتها */
+function hrItems(today = dayNo(Date.now()), alertDays = hrAlertDays()) {
+  ensureHrState();
+  return cached(`hrItems|${today}|${alertDays}`, () => {
+    const out = [];
+    const mk = (kind, group, holder, sub, link, key, label, iso) => {
+      const st = hrDocStatus(iso, today, alertDays);
+      out.push({ kind, group, holderId: holder.id, holder: holder.name || holder.plate, sub, link, key, label, date: iso || null, ...st });
+    };
+    for (const e of S.hr.employees.filter((e) => e.active)) {
+      for (const [k, label] of HR_EMP_DOCS) mk("emp", "emp", e, `الإقامة ${e.iqama}`, "#/hr/employees/" + e.id, k, label, e[k]);
+      if (e.isDriver) {
+        const v = S.hr.vehicles.find((x) => x.active && x.driverId === e.id);
+        mk("emp", "veh", e, v ? `سائق ${v.plate}` : "سائق", "#/hr/employees/" + e.id, HR_DRIVER_DOC[0], HR_DRIVER_DOC[1], e[HR_DRIVER_DOC[0]]);
+      }
+      const tr = hrTravelState(e, today);
+      if (tr.outside && tr.returnBy) mk("emp", "emp", e, `خارج المملكة منذ ${fmtDate(parseDay(tr.since))}`, "#/hr/employees/" + e.id, "returnBy", "مهلة العودة (خروج وعودة)", tr.returnBy);
+    }
+    for (const v of S.hr.vehicles.filter((v) => v.active)) {
+      const holder = { id: v.id, name: v.plate };
+      for (const [k, label] of HR_VEH_DOCS) mk("veh", "veh", holder, v.model || "", "#/hr/vehicles/" + v.id, k, label, v[k]);
+      // موعد الصيانة القادمة: من آخر صيانة مسجّلة فقط (الصيانة الأحدث تلغي موعد ما قبلها)
+      const ns = hrNextService(v);
+      if (ns) mk("veh", "veh", holder, `آخر صيانة ${fmtDate(parseDay(ns.rec.day))} · ${ns.rec.desc}`, "#/hr/vehicles/" + v.id, "nextService", "موعد الصيانة القادمة", ns.day);
+      // الضمانات: تنبيه قبل انتهائها فقط — الضمان المنتهي يبقى في السجل ولا يُنبَّه عليه
+      for (const r of v.records || []) {
+        if (!r.warrantyUntil || dayNo(parseDay(r.warrantyUntil)) < today) continue;
+        mk("veh", "veh", holder, `${r.vendor ? r.vendor + " · " : ""}فاتورة ${fmtDate(parseDay(r.day))}`, "#/hr/vehicles/" + v.id, "war-" + r.id, "ضمان: " + r.desc, r.warrantyUntil);
+      }
+    }
+    const ord = (x) => (x.status === "MISSING" ? 1e6 : x.days);
+    return out.sort((a, b) => ord(a) - ord(b) || a.holder.localeCompare(b.holder, "ar"));
+  });
+}
+
+/** تنبيهات الموارد البشرية: أحمر للمنتهي، كهرماني للقريب — للمالك والمالية فقط */
+function hrNotifications(user) {
+  if (!user || !can(user, "hr")) return [];
+  const now = Date.now();
+  return hrItems()
+    .filter((x) => x.status === "EXPIRED" || x.status === "SOON")
+    .map((x) => ({
+      key: `hr-${x.holderId}-${x.key}-${x.date}-${x.status}`,
+      type: x.status === "EXPIRED" ? "red" : "amber",
+      title: `${x.status === "EXPIRED" ? "انتهى" : "قرب الانتهاء"}: ${x.label} — ${x.holder}`,
+      body: `${fmtDate(parseDay(x.date))} م · ${fmtHijri(parseDay(x.date))} — ${hrDaysText(x)}`,
+      link: x.link,
+      // الأقرب انتهاءً يظهر أولًا ضمن التنبيهات
+      at: now - (x.days + 400) * 1000,
+    }));
+}
+
+/* ─── الحالة (لا تمسح بيانات المستخدم) ─── */
+function ensureHrState() {
+  if (!S) return;
+  if (S.settings && S.settings.hrAlertDays === undefined) S.settings.hrAlertDays = HR_DEFAULT_DAYS;
+  if (!S.hr) {
+    S.hr = { employees: [], vehicles: [] };
+    seedHr();
+    VER++;
+  }
+}
+
+/** بيانات تجريبية بأسماء وأرقام وهمية، وتواريخ نسبية لليوم (منتهي وقريب وسليم وناقص) */
+function seedHr() {
+  const today = dayNo(Date.now());
+  const d = (n) => (n === null ? null : isoDay(dayStart(today + n)));
+  const sys = { id: "system" };
+  const E = [
+    // الاسم، الإقامة، الجنسية، المهنة، الجوال، الإقامة، كارت العمل، التأمين، سائق؟ بطاقة السائق
+    ["محمد رفيق خان", "2391045671", "باكستان", "فني تركيب سقالات", "0551000101", -6, 120, 200, false, null],
+    ["راجيش كومار", "2410387752", "الهند", "سائق", "0551000102", 18, 18, 95, true, 9],
+    ["عبدالرحمن حسين", "2287719043", "مصر", "محاسب", "0551000103", 240, 240, 25, false, null],
+    ["جمال الدين أحمد", "2356621984", "بنغلاديش", "عامل مستودع", "0551000104", 75, -2, 160, false, null],
+    ["سانتوش ثابا", "2442190365", "نيبال", "فني تركيب سقالات", "0551000105", 300, 300, -12, false, null],
+    ["عمران علي", "2378804126", "باكستان", "سائق", "0551000106", 140, 140, 140, true, -4],
+    ["أنور حسين", "2465530817", "بنغلاديش", "حداد", "0551000107", 28, 210, 210, false, null],
+    ["محمود عبدالعزيز", "2319946258", "مصر", "مشرف موقع", "0551000108", 365, null, 330, false, null],
+    ["سليم أختر", "2483371599", "باكستان", "فني تركيب سقالات", "0551000109", 190, 190, 6, false, null],
+    ["ديليب سينغ", "2407752830", "الهند", "سائق", "0551000110", 260, 260, 260, true, 150],
+  ];
+  E.forEach(([name, iqama, nationality, job, mobile, iq, wc, ins, isDriver, dc], i) => {
+    S.hr.employees.push({
+      id: "emp-" + String(i + 1).padStart(6, "0"),
+      code: "EMP-" + String(i + 1).padStart(3, "0"),
+      name, iqama, nationality, job, mobile,
+      iqamaExp: d(iq), workCardExp: d(wc), insuranceExp: d(ins),
+      isDriver, driverCardExp: isDriver ? d(dc) : null,
+      active: true, travel: [], createdAt: Date.now(), createdBy: sys.id,
+    });
+  });
+  const ev = (type, n, extra = {}) => ({ id: uid("tr"), type, day: d(n), note: "", by: "system", at: dayStart(today + n) + 9 * 3600000, ...extra });
+  const emp = (i) => S.hr.employees[i];
+  // سافر وعاد (إجازة سنوية)
+  emp(0).travel.push(ev("EXIT", -150, { kind: "REENTRY", returnBy: d(-90), note: "إجازة سنوية" }), ev("ENTRY", -95));
+  // خارج المملكة الآن ومهلة العودة قريبة
+  emp(4).travel.push(ev("EXIT", -21, { kind: "REENTRY", returnBy: d(14), note: "إجازة سنوية" }));
+  // خارج المملكة وتجاوز مهلة العودة
+  emp(6).travel.push(ev("EXIT", -200, { kind: "REENTRY", returnBy: d(-160), note: "إجازة" }), ev("ENTRY", -165), ev("EXIT", -50, { kind: "REENTRY", returnBy: d(-3), note: "ظرف عائلي" }));
+  emp(2).travel.push(ev("EXIT", -40, { kind: "REENTRY", returnBy: d(20) }), ev("ENTRY", -30, { note: "عاد قبل المهلة" }));
+  const V = [
+    // اللوحة، النوع والموديل، السائق، الاستمارة، التأمين، الفحص، بطاقة التشغيل
+    ["أ ب ج 4821", "تويوتا هايلكس 2022", 1, 210, 22, 160, 210],
+    ["ر س ط 1937", "إيسوزو دينا 2020", 5, -9, 180, 40, 180],
+    ["ك ل م 7340", "هينو شاحنة 2019", 9, 330, 330, 11, -1],
+    ["ه و ي 2655", "نيسان ونيت 2021", null, 95, 95, 95, null],
+  ];
+  V.forEach(([plate, model, drv, reg, ins, insp, op], i) => {
+    S.hr.vehicles.push({ id: "veh-" + String(i + 1).padStart(6, "0"), plate, model, driverId: drv === null ? null : S.hr.employees[drv].id, regExp: d(reg), insExp: d(ins), inspExp: d(insp), opCardExp: d(op), notes: "", active: true, createdAt: Date.now(), records: [] });
+  });
+  // سجل الصيانات والفواتير والضمانات (مبالغ للسجل فقط — بالهللة)
+  const rec = (vi, n, type, desc, vendor, invoiceNo, amount, extra = {}) =>
+    S.hr.vehicles[vi].records.push({ id: "vr-" + String(S.hr.vehicles[vi].records.length + 1 + vi * 100).padStart(6, "0"), type, day: d(n), desc, vendor, invoiceNo, amount, odometer: extra.odometer || null, warrantyUntil: extra.war === undefined ? null : d(extra.war), nextDue: extra.next === undefined ? null : d(extra.next), note: extra.note || "", attachment: null, by: "system", at: dayStart(today + n) + 10 * 3600000 });
+  rec(0, -120, "PART", "بطارية 70 أمبير", "محل الأمانة لقطع الغيار", "1452", 42000, { war: 20 });
+  rec(0, -40, "MAINT", "تغيير زيت وفلاتر", "ورشة النخبة", "3381", 35000, { odometer: 84200, next: 10 });
+  rec(1, -200, "PART", "4 كفرات جديدة", "مركز الإطارات الحديث", "A-778", 260000, { war: 300 });
+  rec(1, -90, "MAINT", "صيانة الفرامل وتغيير الفحمات", "ورشة النخبة", "3122", 78000, { odometer: 151000, next: -5 });
+  rec(2, -400, "PART", "دينمو كهرباء", "محل الأمانة لقطع الغيار", "1009", 95000, { war: -30 });
+  rec(2, -15, "MAINT", "إصلاح تسريب الرديتر", "ورشة الشاحنات", "W-552", 120000, { odometer: 302400, next: 75, note: "تم تغيير الخرطوم العلوي" });
+  rec(2, -15, "OTHER", "غسيل وتشحيم", "محطة الطريق", "", 8000);
+}
+
+/* ─── العمليات (تُسجَّل كلها في سجل التدقيق) ─── */
+const hrIso = (s) => {
+  const v = toLatin(String(s || "")).trim();
+  if (!v) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(parseDay(v))) throw new DomainError("تاريخ غير صحيح: " + v);
+  return v;
+};
+function hrGuard(actor) {
+  if (!actor || !can(actor, "hr")) throw new DomainError("الموارد البشرية للمالك والمالية فقط");
+}
+const HR_EMP_FIELDS = ["name", "iqama", "nationality", "job", "mobile", "iqamaExp", "workCardExp", "insuranceExp", "isDriver", "driverCardExp", "active"];
+
+function hrSaveEmployee(f, actor) {
+  hrGuard(actor);
+  ensureHrState();
+  const name = String(f.name || "").trim();
+  const iqama = toLatin(String(f.iqama || "")).replace(/\s/g, "");
+  if (!name) throw new DomainError("اكتب اسم الموظف");
+  if (!/^2\d{9}$/.test(iqama)) throw new DomainError("رقم الإقامة 10 أرقام ويبدأ بـ 2");
+  if (S.hr.employees.some((e) => e.iqama === iqama && e.id !== f.id)) throw new DomainError("رقم الإقامة مسجّل لموظف آخر");
+  const data = {
+    name,
+    iqama,
+    nationality: String(f.nationality || "").trim(),
+    job: String(f.job || "").trim(),
+    mobile: toLatin(String(f.mobile || "")).trim(),
+    iqamaExp: hrIso(f.iqamaExp),
+    workCardExp: hrIso(f.workCardExp),
+    insuranceExp: hrIso(f.insuranceExp),
+    isDriver: !!f.isDriver,
+    driverCardExp: f.isDriver ? hrIso(f.driverCardExp) : null,
+    active: f.active !== false,
+  };
+  let e = f.id ? byId(S.hr.employees, f.id) : null;
+  if (f.id && !e) throw new DomainError("الموظف غير موجود");
+  if (e) {
+    const before = Object.fromEntries(HR_EMP_FIELDS.map((k) => [k, e[k]]));
+    Object.assign(e, data);
+    audit(actor, "HR_EMP_UPDATE", "Employee", e.id, before, data);
+    // سائق غير نشط أو لم يعد سائقًا: تُفك السيارة المسندة له
+    if (!e.isDriver || !e.active) for (const v of S.hr.vehicles.filter((v) => v.driverId === e.id)) v.driverId = null;
+  } else {
+    S.hr.seq = (S.hr.seq || S.hr.employees.length) + 1;
+    e = { id: uid("emp"), code: "EMP-" + String(S.hr.seq).padStart(3, "0"), ...data, travel: [], createdAt: Date.now(), createdBy: actor.id };
+    S.hr.employees.push(e);
+    audit(actor, "HR_EMP_CREATE", "Employee", e.id, null, data);
+  }
+  touch();
+  return e;
+}
+
+/** تسجيل خروج أو دخول — BR-069: لا خروج لمن هو خارج، ولا دخول لمن هو داخل، ولا تاريخ مستقبلي أو قبل آخر حركة */
+function hrRecordTravel(empId, f, actor) {
+  hrGuard(actor);
+  const e = byId(S.hr.employees, empId);
+  if (!e) throw new DomainError("الموظف غير موجود");
+  const today = dayNo(Date.now());
+  const day = hrIso(f.day);
+  if (!day) throw new DomainError("اختر تاريخ الحركة");
+  if (dayNo(parseDay(day)) > today) throw new DomainError("لا يُسجّل خروج أو دخول بتاريخ مستقبلي");
+  const st = hrTravelState(e, today);
+  const type = f.type === "ENTRY" ? "ENTRY" : "EXIT";
+  if (type === "EXIT" && st.outside) throw new DomainError("الموظف مسجّل خارج المملكة — سجّل دخوله أولًا");
+  if (type === "ENTRY" && !st.outside) throw new DomainError("الموظف مسجّل داخل المملكة — لا يوجد خروج لتسجيل الدخول بعده");
+  if (st.last && day < st.last.day) throw new DomainError(`التاريخ قبل آخر حركة مسجّلة (${fmtDate(parseDay(st.last.day))})`);
+  const ev = { id: uid("tr"), type, day, note: String(f.note || "").trim(), by: actor.id, at: Date.now() };
+  if (type === "EXIT") {
+    ev.kind = f.kind === "FINAL" ? "FINAL" : "REENTRY";
+    if (ev.kind === "REENTRY") {
+      ev.returnBy = hrIso(f.returnBy);
+      if (ev.returnBy && ev.returnBy < day) throw new DomainError("آخر موعد للعودة قبل تاريخ الخروج");
+    }
+  }
+  e.travel.push(ev);
+  audit(actor, type === "EXIT" ? "HR_TRAVEL_EXIT" : "HR_TRAVEL_ENTRY", "Employee", e.id, null, ev);
+  // الخروج النهائي: يصير الموظف غير نشط فتتوقف تنبيهات وثائقه، وتُفك سيارته
+  if (ev.kind === "FINAL") {
+    e.active = false;
+    for (const v of S.hr.vehicles.filter((v) => v.driverId === e.id)) v.driverId = null;
+    audit(actor, "HR_EMP_UPDATE", "Employee", e.id, { active: true }, { active: false, reason: "خروج نهائي" });
+  }
+  touch();
+  return ev;
+}
+
+/** تصحيح: حذف آخر حركة فقط (حتى لا يختل التسلسل) */
+function hrDeleteLastTravel(empId, actor) {
+  hrGuard(actor);
+  const e = byId(S.hr.employees, empId);
+  const st = e && hrTravelState(e);
+  if (!st || !st.last) throw new DomainError("لا توجد حركات");
+  e.travel = e.travel.filter((x) => x.id !== st.last.id);
+  if (st.last.kind === "FINAL") e.active = true;
+  audit(actor, "HR_TRAVEL_DELETE", "Employee", e.id, st.last, null);
+  touch();
+  return st.last;
+}
+
+function hrSaveVehicle(f, actor) {
+  hrGuard(actor);
+  ensureHrState();
+  const plate = String(f.plate || "").trim().replace(/\s+/g, " ");
+  if (!plate) throw new DomainError("اكتب رقم اللوحة");
+  if (S.hr.vehicles.some((v) => v.plate === plate && v.id !== f.id)) throw new DomainError("رقم اللوحة مسجّل لسيارة أخرى");
+  const drv = f.driverId ? byId(S.hr.employees, f.driverId) : null;
+  if (f.driverId && (!drv || !drv.active)) throw new DomainError("السائق غير موجود أو غير نشط");
+  const data = { plate, model: String(f.model || "").trim(), driverId: drv ? drv.id : null, regExp: hrIso(f.regExp), insExp: hrIso(f.insExp), inspExp: hrIso(f.inspExp), opCardExp: hrIso(f.opCardExp), notes: String(f.notes || "").trim(), active: f.active !== false };
+  let v = f.id ? byId(S.hr.vehicles, f.id) : null;
+  if (f.id && !v) throw new DomainError("السيارة غير موجودة");
+  if (drv && !drv.isDriver) {
+    // إسناد سيارة لموظف يجعله سائقًا (حتى تُتابع بطاقة تشغيل السائق)
+    audit(actor, "HR_EMP_UPDATE", "Employee", drv.id, { isDriver: false }, { isDriver: true });
+    drv.isDriver = true;
+  }
+  if (v) {
+    const before = { ...v };
+    Object.assign(v, data);
+    audit(actor, "HR_VEH_UPDATE", "Vehicle", v.id, before, data);
+  } else {
+    v = { id: uid("veh"), ...data, records: [], createdAt: Date.now(), createdBy: actor.id };
+    S.hr.vehicles.push(v);
+    audit(actor, "HR_VEH_CREATE", "Vehicle", v.id, null, data);
+  }
+  touch();
+  return v;
+}
+
+/* ─── سجل السيارة: الصيانات والفواتير والضمانات — BR-070 ─── */
+const HR_REC_TYPES = { MAINT: ["صيانة", "b-blue"], PART: ["شراء قطعة", "b-green"], OTHER: ["فاتورة أخرى", "b-gray"] };
+const hrVehRecords = (v) => [...(v.records || [])].sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at);
+/** موعد الصيانة القادمة = موعد آخر صيانة مسجّلة (إن كُتب) */
+function hrNextService(v) {
+  const last = hrVehRecords(v).find((r) => r.type === "MAINT");
+  return last && last.nextDue ? { day: last.nextDue, rec: last } : null;
+}
+/** إجمالي مبالغ السجل (للمتابعة فقط — لا يُرحّل للصندوق أو الدفاتر) */
+function hrVehSpend(v, fromIso = null) {
+  return (v.records || []).filter((r) => !fromIso || r.day >= fromIso).reduce((a, r) => a + (r.amount || 0), 0);
+}
+function hrSaveRecord(vehId, f, actor) {
+  hrGuard(actor);
+  const v = byId(S.hr.vehicles, vehId);
+  if (!v) throw new DomainError("السيارة غير موجودة");
+  v.records ||= [];
+  const type = HR_REC_TYPES[f.type] ? f.type : "MAINT";
+  const desc = String(f.desc || "").trim();
+  if (!desc) throw new DomainError(type === "PART" ? "اكتب اسم القطعة" : "اكتب وصف الصيانة أو الفاتورة");
+  const day = hrIso(f.day);
+  if (!day) throw new DomainError("اختر تاريخ الفاتورة");
+  if (dayNo(parseDay(day)) > dayNo(Date.now())) throw new DomainError("تاريخ الفاتورة لا يكون في المستقبل");
+  const amount = typeof f.amount === "number" ? Math.round(f.amount) : parseMoney(f.amount || "0");
+  if (!(amount >= 0)) throw new DomainError("المبلغ غير صحيح");
+  const warrantyUntil = hrIso(f.warrantyUntil);
+  if (warrantyUntil && warrantyUntil < day) throw new DomainError("نهاية الضمان قبل تاريخ الفاتورة");
+  const nextDue = type === "MAINT" ? hrIso(f.nextDue) : null;
+  if (nextDue && nextDue <= day) throw new DomainError("موعد الصيانة القادمة يكون بعد تاريخ الصيانة");
+  const odo = parseInt(toLatin(String(f.odometer ?? "")).replace(/[^0-9]/g, ""), 10);
+  const data = { type, day, desc, vendor: String(f.vendor || "").trim(), invoiceNo: toLatin(String(f.invoiceNo || "")).trim(), amount, odometer: Number.isFinite(odo) ? odo : null, warrantyUntil, nextDue, note: String(f.note || "").trim(), attachment: f.attachment || null };
+  let r = f.id ? v.records.find((x) => x.id === f.id) : null;
+  if (f.id && !r) throw new DomainError("السجل غير موجود");
+  const slim = (o) => ({ ...o, attachment: o.attachment ? o.attachment.name : null });
+  if (r) {
+    const before = slim(r);
+    Object.assign(r, data);
+    audit(actor, "HR_VEH_RECORD_UPDATE", "Vehicle", v.id, before, slim(r));
+  } else {
+    r = { id: uid("vr"), ...data, by: actor.id, at: Date.now() };
+    v.records.push(r);
+    audit(actor, "HR_VEH_RECORD_CREATE", "Vehicle", v.id, null, slim(r));
+  }
+  touch();
+  return r;
+}
+function hrDeleteRecord(vehId, recId, actor) {
+  hrGuard(actor);
+  const v = byId(S.hr.vehicles, vehId);
+  const r = v && (v.records || []).find((x) => x.id === recId);
+  if (!r) throw new DomainError("السجل غير موجود");
+  v.records = v.records.filter((x) => x !== r);
+  audit(actor, "HR_VEH_RECORD_DELETE", "Vehicle", v.id, { ...r, attachment: r.attachment ? r.attachment.name : null }, null);
+  touch();
+  return r;
+}
+
+/* ─── مكونات العرض ─── */
+const hrBadge = (st, label) => `<span class="badge ${HR_ST[st][1]}">${label || HR_ST[st][0]}</span>`;
+const hrG = (iso) => (iso ? fmtDate(parseDay(iso)) : "—");
+const hrH = (iso) => (iso ? fmtHijri(parseDay(iso)) : "");
+/** خلية تاريخ ملوّنة: الميلادي في الشارة والهجري تحته */
+function hrDateCell(iso) {
+  const st = hrDocStatus(iso);
+  if (!iso) return `<span class="badge b-gray">غير مُدخل</span>`;
+  return `<div class="col" style="gap:2px;align-items:flex-start"><span class="badge ${HR_ST[st.status][1]} num" title="${hrDaysText(st)}">${hrG(iso)}</span><span class="xs muted num">${hrH(iso)}</span></div>`;
+}
+/** سطر وثيقة في ملف الموظف أو السيارة */
+function hrDocRow(label, iso, extra = "") {
+  const st = hrDocStatus(iso);
+  return `<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--border);gap:10px"><div class="col" style="gap:2px"><b>${label}</b>${extra}</div><div class="row" style="gap:12px;text-align:left"><div class="col" style="gap:0;align-items:flex-end"><b class="num">${iso ? hrG(iso) + " م" : "—"}</b><span class="xs muted num">${hrH(iso)}</span></div><div class="col" style="gap:2px;align-items:flex-end;min-width:104px">${hrBadge(st.status)}<span class="xs muted">${hrDaysText(st)}</span></div></div></div>`;
+}
+function hrTravelChip(e) {
+  const t = hrTravelState(e);
+  if (!t.outside) return `<span class="badge b-green">داخل المملكة</span>`;
+  if (t.finalExit) return `<span class="badge b-gray">خروج نهائي ${hrG(t.since)}</span>`;
+  return `<span class="badge b-blue" title="منذ ${hrG(t.since)}">خارج المملكة · ${t.daysOut} يوم</span>`;
+}
+function hrEmpWorst(e) {
+  const its = hrItems().filter((x) => x.holderId === e.id);
+  return its.length ? hrWorst(its.map((x) => x.status)) : "OK";
+}
+const hrEmpName = (id) => byId(S.hr.employees, id)?.name || "—";
+function hrSeg(path, cur, opts) {
+  return `<div class="seg">${opts.map(([v, l]) => `<a class="${cur === v ? "on" : ""}" href="#${path}${v}">${l}</a>`).join("")}</div>`;
+}
+const hrTabs = (on) =>
+  `<div class="tabs">${[
+    ["/hr", "التواريخ القريبة", "bell"],
+    ["/hr/employees", "الموظفون", "users"],
+    ["/hr/vehicles", "السيارات", "truck"],
+  ]
+    .map(([h, l, i]) => `<a class="btn ${on === h ? "primary" : "ghost"} sm" style="width:auto;margin-inline-end:6px" href="#${h}">${ic(i)}${l}</a>`)
+    .join("")}</div>`;
+
+/* ─── لوحة التواريخ القريبة ─── */
+route("/hr", ["hr"], (_, q) => {
+  ensureHrState();
+  const days = hrAlertDays();
+  const all = hrItems();
+  const k = ["emp", "veh"].includes(q.k) ? q.k : "";
+  const st = ["EXPIRED", "SOON", "MISSING", "all"].includes(q.st) ? q.st : "due";
+  const inK = all.filter((x) => !k || x.group === k);
+  const rows = inK.filter((x) => (st === "all" ? true : st === "due" ? x.status === "EXPIRED" || x.status === "SOON" : x.status === st));
+  const cnt = (s) => inK.filter((x) => x.status === s).length;
+  const outside = S.hr.employees.filter((e) => e.active && hrTravelState(e).outside);
+  const qs = (o) => "?" + new URLSearchParams(Object.entries({ k, st, ...o }).filter(([key, v]) => v && !(key === "st" && v === "due"))).toString();
+  const daysCtl = can(ME, "*")
+    ? `<label class="row small" style="gap:6px">التنبيه قبل <input class="input num" style="width:70px;height:32px" id="hr-days" inputmode="numeric" value="${days}" data-act-change="hrDays" aria-label="أيام التنبيه"> يوم</label>`
+    : `<span class="chip">${ic("bell")}<span>التنبيه قبل ${days} يوم</span></span>`;
+  return `${pageHead("التواريخ القريبة", `كل وثائق الموظفين والسيارات المنتهية أو التي تنتهي خلال ${days} يوم — مرتبة بالأقرب، بالميلادي والهجري`, `${daysCtl}${can(ME, "hr") ? `<button class="btn primary" data-act="hrEmpNew">${ic("plus")}موظف</button><button class="btn" data-act="hrVehNew">${ic("plus")}سيارة</button>` : ""}`)}
+  ${hrTabs("/hr")}
+  <div class="grid g4" style="margin-bottom:14px">
+    ${kpi({ label: "منتهية", value: int(cnt("EXPIRED")), icon: "alert", color: "#dc2626", sub: "تحتاج تجديدًا فورًا", link: "/hr" + qs({ st: "EXPIRED" }) })}
+    ${kpi({ label: `تنتهي خلال ${days} يوم`, value: int(cnt("SOON")), icon: "clock", color: "#d97706", sub: "ابدأ التجديد", link: "/hr" + qs({ st: "SOON" }) })}
+    ${kpi({ label: "تواريخ غير مُدخلة", value: int(cnt("MISSING")), icon: "edit", color: "#64748b", sub: "أكمل بيانات الملف", link: "/hr" + qs({ st: "MISSING" }) })}
+    ${kpi({ label: "موظفون خارج المملكة", value: int(outside.length), icon: "map", color: "#2563eb", sub: outside.length ? outside.map((e) => e.name.split(" ")[0]).slice(0, 3).join("، ") : "الكل داخل المملكة", link: "/hr/employees?out=1" })}
+  </div>
+  <div class="row wrap" style="margin-bottom:12px;gap:10px">
+    ${hrSeg("/hr", qs({}), [[qs({ k: "" }), "الكل"], [qs({ k: "emp" }), "الموظفون"], [qs({ k: "veh" }), "السيارات والسائقون"]])}
+    ${hrSeg("/hr", qs({}), [[qs({ st: "" }), "منتهي وقريب"], [qs({ st: "EXPIRED" }), "منتهي"], [qs({ st: "SOON" }), "قريب"], [qs({ st: "MISSING" }), "غير مُدخل"], [qs({ st: "all" }), "كل البنود"]])}
+  </div>
+  ${table(
+    "hr-due",
+    [
+      { key: "s", label: "الحالة", value: (x) => HR_RANK[x.status], render: (x) => hrBadge(x.status) },
+      { key: "l", label: "البند", text: (x) => x.label, render: (x) => `<b>${esc(x.label)}</b>` },
+      { key: "h", label: "الموظف / السيارة", text: (x) => x.holder + " " + x.sub, render: (x) => `<div class="col" style="gap:2px;align-items:flex-start"><a class="link bold" href="${x.link}">${esc(x.holder)}</a><span class="xs muted num">${esc(x.sub)}</span></div>` },
+      { key: "g", label: "تاريخ الانتهاء", value: (x) => (x.date ? parseDay(x.date) : 0), text: (x) => hrG(x.date), render: (x) => `<span class="num">${hrG(x.date)}</span>` },
+      { key: "hj", label: "بالهجري", text: (x) => hrH(x.date), render: (x) => `<span class="num">${hrH(x.date) || "—"}</span>` },
+      { key: "d", label: "المتبقي", value: (x) => (x.status === "MISSING" ? 1e6 : x.days), text: (x) => hrDaysText(x), render: (x) => `<span class="${x.status === "EXPIRED" ? "bold" : ""}" style="color:${x.status === "EXPIRED" ? "var(--red)" : x.status === "SOON" ? "var(--amber)" : "inherit"}">${hrDaysText(x)}</span>` },
+    ],
+    rows,
+    { sort: "d", dir: "asc", size: 25, rowLink: (x) => x.link.slice(1), empty: st === "due" ? "لا توجد وثائق منتهية أو قريبة الانتهاء — كل شيء ساري" : "لا توجد بنود" },
+  )}
+  ${chartSource("تصل التنبيهات للمالك والمالية في جرس التنبيهات: أحمر للمنتهي وكهرماني لما يقترب. عدد الأيام يُعدّل من هنا أو من الإعدادات.")}`;
+});
+
+/* ─── جدول الموظفين ─── */
+route("/hr/employees", ["hr"], (_, q) => {
+  ensureHrState();
+  const showInactive = q.all === "1";
+  let list = S.hr.employees.filter((e) => showInactive || e.active);
+  if (q.out === "1") list = list.filter((e) => hrTravelState(e).outside);
+  const dc = (k, label) => ({ key: k, label, value: (e) => (e[k] ? parseDay(e[k]) : 0), text: (e) => hrG(e[k]), render: (e) => hrDateCell(e[k]) });
+  return `${pageHead("الموظفون", "ملف لكل موظف: الإقامة، كارت العمل، التأمين الطبي، وسجل الخروج والدخول — ابحث بالاسم أو رقم الإقامة", `<button class="btn primary" data-act="hrEmpNew">${ic("plus")}موظف جديد</button>`)}
+  ${hrTabs("/hr/employees")}
+  <div class="row wrap" style="margin-bottom:12px;gap:10px">${hrSeg("/hr/employees", q.out === "1" ? "?out=1" : showInactive ? "?all=1" : "", [["", "الموظفون النشطون"], ["?out=1", "خارج المملكة الآن"], ["?all=1", "الكل مع غير النشطين"]])}</div>
+  ${table(
+    "hr-emps",
+    [
+      { key: "n", label: "الموظف", text: (e) => e.name, render: (e) => `<div class="col" style="gap:2px;align-items:flex-start"><span><b>${esc(e.name)}</b>${e.active ? "" : ' <span class="badge b-gray">غير نشط</span>'}</span><span class="xs muted">${esc(e.job || "")}${e.nationality ? " · " + esc(e.nationality) : ""}</span></div>` },
+      { key: "iq", label: "رقم الإقامة", text: (e) => e.iqama, render: (e) => `<span class="num">${e.iqama}</span>` },
+      dc("iqamaExp", "الإقامة"),
+      dc("workCardExp", "كارت العمل"),
+      dc("insuranceExp", "التأمين الطبي"),
+      { key: "dc", label: "بطاقة السائق", value: (e) => (e.isDriver && e.driverCardExp ? parseDay(e.driverCardExp) : 0), text: (e) => (e.isDriver ? hrG(e.driverCardExp) : ""), render: (e) => (e.isDriver ? hrDateCell(e.driverCardExp) : '<span class="faint">—</span>') },
+      { key: "tr", label: "السفر", value: (e) => (hrTravelState(e).outside ? 1 : 0), text: (e) => (hrTravelState(e).outside ? "خارج المملكة" : "داخل المملكة"), render: (e) => hrTravelChip(e) },
+      { key: "w", label: "الحالة العامة", value: (e) => HR_RANK[hrEmpWorst(e)], text: (e) => HR_ST[hrEmpWorst(e)][0], render: (e) => hrBadge(hrEmpWorst(e)) },
+    ],
+    list,
+    {
+      sort: "w",
+      dir: "asc",
+      size: 25,
+      rowLink: (e) => "/hr/employees/" + e.id,
+      empty: "لا يوجد موظفون",
+      filters: [
+        { key: "w", label: "الحالة", options: Object.entries(HR_ST).map(([k, v]) => [k, v[0]]), match: (e, v) => hrEmpWorst(e) === v },
+        { key: "j", label: "المهنة", options: [...new Set(S.hr.employees.map((e) => e.job).filter(Boolean))].map((j) => [j, j]), match: (e, v) => e.job === v },
+      ],
+    },
+  )}`;
+});
+
+/* ─── ملف الموظف ─── */
+route("/hr/employees/:id", ["hr"], ({ id }) => {
+  ensureHrState();
+  const e = byId(S.hr.employees, id);
+  if (!e) throw new DomainError("الموظف غير موجود");
+  const t = hrTravelState(e);
+  const veh = S.hr.vehicles.filter((v) => v.active && v.driverId === e.id);
+  const ret = t.returnBy ? hrDocStatus(t.returnBy) : null;
+  const evs = [...e.travel].sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at);
+  const travelRows = evs
+    .map((x, i) => {
+      const exitOf = x.type === "ENTRY" ? evs.slice(i + 1).find((y) => y.type === "EXIT") : null;
+      const dur = exitOf ? dayNo(parseDay(x.day)) - dayNo(parseDay(exitOf.day)) : null;
+      return `<tr><td>${x.type === "EXIT" ? `<span class="badge b-blue">خروج${x.kind === "FINAL" ? " نهائي" : ""}</span>` : '<span class="badge b-green">دخول</span>'}</td><td class="num">${hrG(x.day)}</td><td class="num">${hrH(x.day)}</td><td class="num">${x.type === "EXIT" && x.returnBy ? hrG(x.returnBy) : x.type === "EXIT" && x.kind === "FINAL" ? "—" : dur !== null ? `<span class="muted">قضى ${dur} يوم خارج المملكة</span>` : "—"}</td><td>${esc(x.note || "")}</td><td class="xs muted">${x.by === "system" ? "بيانات العرض" : esc(userName(x.by))}</td></tr>`;
+    })
+    .join("");
+  const statusBox = t.outside
+    ? `<div class="alert ${t.finalExit ? "info" : ret && ret.status === "EXPIRED" ? "danger" : "warn"}">${ic(t.finalExit ? "info" : "map")}<div><b>${t.finalExit ? "خروج نهائي" : "خارج المملكة حاليًا"}</b> — خرج بتاريخ <span class="num">${hrG(t.since)}</span> م (<span class="num">${hrH(t.since)}</span>)، منذ <b class="num">${t.daysOut}</b> يوم.${t.returnBy ? `<br>آخر موعد للعودة: <b class="num">${hrG(t.returnBy)}</b> م (<span class="num">${hrH(t.returnBy)}</span>) — ${hrDaysText(ret)}` : ""}</div></div>`
+    : `<div class="alert ok">${ic("checkc")}<div><b>داخل المملكة</b>${t.last ? ` — آخر دخول <span class="num">${hrG(t.last.day)}</span> م (<span class="num">${hrH(t.last.day)}</span>)` : " — لا توجد حركات سفر مسجّلة"}</div></div>`;
+  return `${pageHead(esc(e.name), `<span class="num">${esc(e.code || "")}</span> · رقم الإقامة <b class="num">${e.iqama}</b>${e.job ? " · " + esc(e.job) : ""}${e.nationality ? " · " + esc(e.nationality) : ""}${e.mobile ? ` · <span class="num">${esc(e.mobile)}</span>` : ""}${e.active ? "" : ' · <span class="badge b-gray">غير نشط</span>'}`, `<button class="btn primary" data-act="hrEmpEdit" data-id="${e.id}">${ic("edit")}تعديل البيانات والتواريخ</button>${e.active || t.outside ? `<button class="btn" data-act="hrTravel" data-id="${e.id}">${ic(t.outside ? "home" : "map")}${t.outside ? "تسجيل دخول للمملكة" : "تسجيل خروج من المملكة"}</button>` : ""}`, `<a href="#/hr">الموارد البشرية</a> / <a href="#/hr/employees">الموظفون</a>`)}
+  <div class="grid g2">
+    <div class="card"><div class="card-h"><h3>${ic("calendar")} الوثائق والتواريخ</h3><span class="chip">التنبيه قبل ${hrAlertDays()} يوم</span></div><div class="card-b" style="padding-top:0">
+      ${hrDocRow("الإقامة", e.iqamaExp, `<span class="xs muted num">رقم ${e.iqama}</span>`)}
+      ${hrDocRow("كارت العمل", e.workCardExp)}
+      ${hrDocRow("التأمين الطبي", e.insuranceExp)}
+      ${e.isDriver ? hrDocRow("بطاقة تشغيل السائق", e.driverCardExp, veh.length ? `<span class="xs muted">${veh.map((v) => `<a class="link" href="#/hr/vehicles/${v.id}">${esc(v.plate)}</a>`).join("، ")}</span>` : '<span class="xs muted">لا سيارة مسندة</span>') : ""}
+    </div></div>
+    <div class="card"><div class="card-h"><h3>${ic("map")} الخروج والدخول</h3><span class="chip"><span class="num">${t.count}</span> حركة</span></div><div class="card-b col" style="gap:12px">
+      ${statusBox}
+      ${e.active || t.outside ? `<button class="btn ${t.outside ? "success" : ""}" data-act="hrTravel" data-id="${e.id}">${ic(t.outside ? "home" : "map")}${t.outside ? "تسجيل دخول للمملكة" : "تسجيل خروج من المملكة"}</button>` : ""}
+    </div></div>
+  </div>
+  <div class="section-title">${ic("history")} سجل حركات الخروج والدخول</div>
+  <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>الحركة</th><th>التاريخ</th><th>بالهجري</th><th>آخر موعد للعودة / المدة</th><th>ملاحظة</th><th>سجّلها</th></tr></thead><tbody>${travelRows || `<tr><td colspan="6">${emptyBox("لا توجد حركات سفر", "map")}</td></tr>`}</tbody></table></div>
+  ${t.last ? `<div class="card-b row between"><span class="xs muted">للتصحيح يمكن حذف آخر حركة فقط حتى لا يختل التسلسل.</span><button class="btn sm danger" data-act="hrTravelDel" data-id="${e.id}">${ic("undo")}حذف آخر حركة</button></div>` : ""}</div>`;
+});
+
+/* ─── السيارات ─── */
+route("/hr/vehicles", ["hr"], () => {
+  ensureHrState();
+  const dc = (k, label) => ({ key: k, label, value: (v) => (v[k] ? parseDay(v[k]) : 0), text: (v) => hrG(v[k]), render: (v) => hrDateCell(v[k]) });
+  const drv = (v) => byId(S.hr.employees, v.driverId);
+  const worst = (v) => hrWorst(hrItems().filter((x) => x.holderId === v.id || (v.driverId && x.holderId === v.driverId && x.key === HR_DRIVER_DOC[0])).map((x) => x.status));
+  return `${pageHead("السيارات", "لكل سيارة: الاستمارة، التأمين، الفحص الدوري، بطاقة التشغيل، وبطاقة تشغيل السائق المسند", `<button class="btn primary" data-act="hrVehNew">${ic("plus")}سيارة جديدة</button>`)}
+  ${hrTabs("/hr/vehicles")}
+  ${table(
+    "hr-vehs",
+    [
+      { key: "p", label: "اللوحة", text: (v) => v.plate, render: (v) => `<div class="col" style="gap:2px;align-items:flex-start"><b class="num">${esc(v.plate)}</b><span class="xs muted">${esc(v.model || "")}</span></div>` },
+      { key: "d", label: "السائق", text: (v) => (drv(v) ? drv(v).name : "—"), render: (v) => (drv(v) ? `<a class="link" href="#/hr/employees/${v.driverId}">${esc(drv(v).name)}</a>` : '<span class="faint">غير مسند</span>') },
+      dc("regExp", "الاستمارة"),
+      dc("insExp", "التأمين"),
+      dc("inspExp", "الفحص الدوري"),
+      dc("opCardExp", "بطاقة التشغيل"),
+      { key: "dc", label: "بطاقة تشغيل السائق", value: (v) => (drv(v)?.driverCardExp ? parseDay(drv(v).driverCardExp) : 0), text: (v) => hrG(drv(v)?.driverCardExp), render: (v) => (drv(v) ? hrDateCell(drv(v).driverCardExp) : '<span class="faint">—</span>') },
+      { key: "r", label: "الصيانات والفواتير", value: (v) => hrVehSpend(v), text: (v) => (hrVehSpend(v) / 100).toFixed(2), render: (v) => ((v.records || []).length ? `<div class="col" style="gap:2px;align-items:flex-start">${sar(hrVehSpend(v))}<span class="xs muted">${v.records.length} سجل${hrNextService(v) ? ` · الصيانة القادمة <span class="num">${hrG(hrNextService(v).day)}</span>` : ""}</span></div>` : '<span class="faint">لا سجلات</span>') },
+      { key: "w", label: "الحالة العامة", value: (v) => HR_RANK[worst(v)], text: (v) => HR_ST[worst(v)][0], render: (v) => hrBadge(worst(v)) },
+    ],
+    S.hr.vehicles.filter((v) => v.active),
+    { sort: "w", dir: "asc", size: 25, rowLink: (v) => "/hr/vehicles/" + v.id, empty: "لا توجد سيارات" },
+  )}`;
+});
+route("/hr/vehicles/:id", ["hr"], ({ id }) => {
+  ensureHrState();
+  const v = byId(S.hr.vehicles, id);
+  if (!v) throw new DomainError("السيارة غير موجودة");
+  const d = byId(S.hr.employees, v.driverId);
+  return `${pageHead(`<span class="num">${esc(v.plate)}</span>`, `${esc(v.model || "")}${v.active ? "" : ' · <span class="badge b-gray">غير نشطة</span>'}`, `<button class="btn primary" data-act="hrVehEdit" data-id="${v.id}">${ic("edit")}تعديل البيانات والتواريخ</button>`, `<a href="#/hr">الموارد البشرية</a> / <a href="#/hr/vehicles">السيارات</a>`)}
+  <div class="grid g2">
+    <div class="card"><div class="card-h"><h3>${ic("truck")} وثائق السيارة</h3><span class="chip">التنبيه قبل ${hrAlertDays()} يوم</span></div><div class="card-b" style="padding-top:0">${HR_VEH_DOCS.map(([k, l]) => hrDocRow(l, v[k])).join("")}</div></div>
+    <div class="card"><div class="card-h"><h3>${ic("user")} السائق المسند</h3></div><div class="card-b" style="padding-top:${d ? 0 : 14}px">${d ? `${hrDocRow(`<a class="link" href="#/hr/employees/${d.id}">${esc(d.name)}</a>`, d.driverCardExp, `<span class="xs muted">بطاقة تشغيل السائق · إقامة <span class="num">${d.iqama}</span></span>`)}<div style="margin-top:10px">${hrTravelChip(d)}</div>` : `${emptyBox("لا يوجد سائق مسند لهذه السيارة", "user")}`}${v.notes ? `<div class="hint" style="margin-top:10px">${esc(v.notes)}</div>` : ""}</div></div>
+  </div>
+  ${hrRecordsSection(v)}`;
+});
+
+/** قسم «الصيانات والفواتير والضمانات» في ملف السيارة */
+function hrRecordsSection(v) {
+  const recs = hrVehRecords(v);
+  const today = dayNo(Date.now());
+  const yearStart = isoDay(Date.UTC(new Date(Date.now() + RIYADH).getUTCFullYear(), 0, 1) - RIYADH);
+  const ns = hrNextService(v);
+  const nsSt = ns ? hrDocStatus(ns.day) : null;
+  const wars = recs.filter((r) => r.warrantyUntil && dayNo(parseDay(r.warrantyUntil)) >= today);
+  const warCell = (r) => {
+    if (!r.warrantyUntil) return '<span class="faint">—</span>';
+    const st = hrDocStatus(r.warrantyUntil);
+    return `<div class="col" style="gap:2px;align-items:flex-start"><span class="badge ${HR_ST[st.status][1]} num">${hrG(r.warrantyUntil)}</span><span class="xs muted">${st.status === "EXPIRED" ? "انتهى الضمان" : hrDaysText(st)}</span></div>`;
+  };
+  const rows = recs
+    .map(
+      (r) => `<tr><td class="num">${hrG(r.day)}<div class="xs muted">${hrH(r.day)}</div></td><td><span class="badge ${HR_REC_TYPES[r.type][1]}">${HR_REC_TYPES[r.type][0]}</span></td><td><b>${esc(r.desc)}</b>${r.note ? `<div class="xs muted">${esc(r.note)}</div>` : ""}${r.type === "MAINT" && r.nextDue ? `<div class="xs muted">الصيانة القادمة <span class="num">${hrG(r.nextDue)}</span></div>` : ""}</td><td>${esc(r.vendor || "—")}</td><td class="num">${esc(r.invoiceNo || "—")}</td><td>${sar(r.amount)}</td><td class="num">${r.odometer ? nf0.format(r.odometer) + " كم" : "—"}</td><td>${warCell(r)}</td><td>${r.attachment?.data ? `<a class="btn sm" href="${r.attachment.data}" download="${esc(r.attachment.name)}" title="${esc(r.attachment.name)}">${ic("clip")}المرفق</a>` : r.attachment ? `<span class="xs muted">${esc(r.attachment.name)}</span>` : '<span class="faint">—</span>'}</td><td><div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm ghost" data-act="hrRecEdit" data-v="${v.id}" data-id="${r.id}" title="تعديل">${ic("edit")}</button><button class="btn sm ghost" data-act="hrRecDel" data-v="${v.id}" data-id="${r.id}" title="حذف">${ic("x")}</button></div></td></tr>`,
+    )
+    .join("");
+  return `<div class="section-title">${ic("tools")} الصيانات والفواتير والضمانات</div>
+  <div class="grid g3" style="margin-bottom:12px">
+    ${kpi({ label: "مصروف السيارة هذه السنة", value: sar(hrVehSpend(v, yearStart)), icon: "receipt", sub: `الإجمالي ${nf2.format(hrVehSpend(v) / 100)} ر.س في ${recs.length} سجل` })}
+    ${kpi({ label: "موعد الصيانة القادمة", value: ns ? `<span class="num">${hrG(ns.day)}</span>` : "—", icon: "calendar", color: nsSt ? (nsSt.status === "EXPIRED" ? "#dc2626" : nsSt.status === "SOON" ? "#d97706" : "#059669") : undefined, sub: ns ? hrDaysText(nsSt).replace("منتهي منذ", "متأخرة منذ") : "يُحدَّد عند تسجيل الصيانة" })}
+    ${kpi({ label: "ضمانات سارية", value: int(wars.length), icon: "shield", color: "#2563eb", sub: wars.length ? wars.slice(0, 2).map((r) => r.desc).join("، ") : "لا ضمانات سارية" })}
+  </div>
+  <div class="card"><div class="card-h"><h3>سجل السيارة</h3><div class="row" style="gap:6px"><button class="btn sm primary" data-act="hrRecNew" data-v="${v.id}" data-t="MAINT">${ic("plus")}صيانة</button><button class="btn sm" data-act="hrRecNew" data-v="${v.id}" data-t="PART">${ic("plus")}شراء قطعة / ضمان</button><button class="btn sm" data-act="hrRecNew" data-v="${v.id}" data-t="OTHER">${ic("plus")}فاتورة أخرى</button></div></div>
+  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>التاريخ</th><th>النوع</th><th>الوصف</th><th>الورشة / المورد</th><th>رقم الفاتورة</th><th>المبلغ</th><th>العداد</th><th>الضمان حتى</th><th>الفاتورة</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="10">${emptyBox("لا توجد صيانات أو فواتير مسجّلة لهذه السيارة", "tools")}</td></tr>`}</tbody></table></div>
+  <div class="card-b xs muted">${ic("info").replace("<svg", '<svg style="width:12px;height:12px;vertical-align:-2px"')} المبالغ هنا للمتابعة فقط ولا تُسجَّل في الصندوق أو الحسابات — لصرف المبلغ استخدم سند الصرف. يصل تنبيه قبل انتهاء أي ضمان وقبل موعد الصيانة القادمة.</div></div>`;
+}
+
+/* ─── النماذج ─── */
+/** حقل تاريخ بالميلادي مع إدخال/عرض الهجري (الإقامات تُتابع بالهجري عادة) */
+function hrDateField(form, k, label, withStatus = true) {
+  const f = UI[form];
+  const h = f[k] ? hijriParts(parseDay(f[k]) + 12 * 3600000) : null;
+  return `<div class="field"><label>${label}</label><div class="row" style="gap:6px"><input type="date" class="input" style="flex:1.3" value="${esc(f[k] || "")}" data-act-change="hrFDate" data-f="${form}" data-k="${k}" aria-label="${label} ميلادي"><input class="input num" style="flex:1" id="${form}-h-${k}" dir="ltr" placeholder="يوم/شهر/1448" value="${h ? `${h.d}/${h.m}/${h.y}` : ""}" data-act-change="hrFHijri" data-f="${form}" data-k="${k}" aria-label="${label} هجري"></div><span class="hint">${f[k] && withStatus ? `${hrDaysText(hrDocStatus(f[k]))} — ` : ""}اكتب بالميلادي أو بالهجري (يوم/شهر/سنة)</span></div>`;
+}
+function hrEmpForm() {
+  const f = UI.hrE;
+  const fld = (k, label, ph = "", attrs = "") => `<div class="field"><label>${label}</label><input class="input" id="hrE-${k}" value="${esc(f[k] || "")}" placeholder="${ph}" data-act-input="hrFSet" data-f="hrE" data-k="${k}" ${attrs}></div>`;
+  return `<div class="form-grid">
+    ${fld("name", "اسم الموظف *")}
+    ${fld("iqama", "رقم الإقامة *", "2xxxxxxxxx", 'inputmode="numeric" dir="ltr" maxlength="10"')}
+    ${fld("nationality", "الجنسية")}
+    ${fld("job", "المهنة", "مثال: فني تركيب سقالات")}
+    ${fld("mobile", "الجوال", "05XXXXXXXX", 'inputmode="tel" dir="ltr"')}
+    <label class="row small field" style="gap:8px;align-self:end"><input type="checkbox" data-act-change="hrFBool" data-f="hrE" data-k="isDriver" ${f.isDriver ? "checked" : ""}> سائق (يحمل بطاقة تشغيل سائق)</label>
+  </div>
+  <div class="section-title">${ic("calendar")} تواريخ الانتهاء</div>
+  <div class="form-grid">
+    ${hrDateField("hrE", "iqamaExp", "انتهاء الإقامة")}
+    ${hrDateField("hrE", "workCardExp", "انتهاء كارت العمل")}
+    ${hrDateField("hrE", "insuranceExp", "انتهاء التأمين الطبي")}
+    ${f.isDriver ? hrDateField("hrE", "driverCardExp", "انتهاء بطاقة تشغيل السائق") : ""}
+  </div>
+  ${f.id ? `<label class="row small" style="gap:8px;margin-top:12px"><input type="checkbox" data-act-change="hrFBool" data-f="hrE" data-k="active" ${f.active !== false ? "checked" : ""}> على رأس العمل (غير النشط لا تصل تنبيهات وثائقه)</label>` : ""}`;
+}
+function hrVehForm() {
+  const f = UI.hrV;
+  const drivers = S.hr.employees.filter((e) => e.active);
+  return `<div class="form-grid">
+    <div class="field"><label>رقم اللوحة *</label><input class="input" id="hrV-plate" value="${esc(f.plate || "")}" placeholder="مثال: أ ب ج 1234" data-act-input="hrFSet" data-f="hrV" data-k="plate"></div>
+    <div class="field"><label>النوع والموديل</label><input class="input" id="hrV-model" value="${esc(f.model || "")}" placeholder="مثال: تويوتا هايلكس 2022" data-act-input="hrFSet" data-f="hrV" data-k="model"></div>
+    <div class="field full"><label>السائق المسند</label><select class="select" data-act-change="hrFSet" data-f="hrV" data-k="driverId"><option value="">— بدون سائق —</option>${drivers.map((e) => `<option value="${e.id}" ${f.driverId === e.id ? "selected" : ""}>${esc(e.name)} — ${e.iqama}${e.isDriver ? "" : " (سيُعلَّم سائقًا)"}</option>`).join("")}</select><span class="hint">تاريخ بطاقة تشغيل السائق يُدخل في ملف الموظف ويظهر هنا تلقائيًا</span></div>
+  </div>
+  <div class="section-title">${ic("calendar")} تواريخ الانتهاء</div>
+  <div class="form-grid">${HR_VEH_DOCS.map(([k, l]) => hrDateField("hrV", k, "انتهاء " + l)).join("")}</div>
+  <div class="field" style="margin-top:12px"><label>ملاحظات</label><input class="input" id="hrV-notes" value="${esc(f.notes || "")}" data-act-input="hrFSet" data-f="hrV" data-k="notes"></div>
+  ${f.id ? `<label class="row small" style="gap:8px;margin-top:12px"><input type="checkbox" data-act-change="hrFBool" data-f="hrV" data-k="active" ${f.active !== false ? "checked" : ""}> السيارة في الخدمة (غير النشطة لا تصل تنبيهاتها)</label>` : ""}`;
+}
+function hrTravelForm() {
+  const f = UI.hrT;
+  const e = byId(S.hr.employees, f.empId);
+  const t = hrTravelState(e);
+  return `<div class="alert ${f.type === "EXIT" ? "info" : "ok"}" style="margin-bottom:12px">${ic(f.type === "EXIT" ? "map" : "home")}<div>${f.type === "EXIT" ? `تسجيل <b>خروج</b> ${esc(e.name)} من المملكة` : `تسجيل <b>دخول</b> ${esc(e.name)} للمملكة — خرج بتاريخ <span class="num">${hrG(t.since)}</span> (منذ ${t.daysOut} يوم)`}</div></div>
+  ${f.type === "EXIT" ? `<div class="field" style="margin-bottom:12px"><label>نوع الخروج</label><div class="seg"><button class="${f.kind !== "FINAL" ? "on" : ""}" data-act="hrTKind" data-k="REENTRY">خروج وعودة</button><button class="${f.kind === "FINAL" ? "on" : ""}" data-act="hrTKind" data-k="FINAL">خروج نهائي</button></div>${f.kind === "FINAL" ? '<span class="hint" style="color:var(--red)">الخروج النهائي يجعل الموظف غير نشط وتتوقف تنبيهات وثائقه</span>' : ""}</div>` : ""}
+  <div class="form-grid">
+    ${hrDateField("hrT", "day", f.type === "EXIT" ? "تاريخ الخروج *" : "تاريخ الدخول *", false)}
+    ${f.type === "EXIT" && f.kind !== "FINAL" ? hrDateField("hrT", "returnBy", "آخر موعد للعودة (التأشيرة)") : ""}
+    <div class="field full"><label>ملاحظة</label><input class="input" id="hrT-note" value="${esc(f.note || "")}" placeholder="مثال: إجازة سنوية" data-act-input="hrFSet" data-f="hrT" data-k="note"></div>
+  </div>`;
+}
+function hrRecForm() {
+  const f = UI.hrR;
+  const fld = (k, label, ph = "", attrs = "") => `<div class="field"><label>${label}</label><input class="input" id="hrR-${k}" value="${esc(f[k] ?? "")}" placeholder="${ph}" data-act-input="hrFSet" data-f="hrR" data-k="${k}" ${attrs}></div>`;
+  return `<div class="field" style="margin-bottom:12px"><label>النوع</label><div class="seg">${Object.entries(HR_REC_TYPES).map(([k, [l]]) => `<button class="${f.type === k ? "on" : ""}" data-act="hrRType" data-k="${k}">${l}</button>`).join("")}</div></div>
+  <div class="form-grid">
+    ${fld("desc", f.type === "PART" ? "القطعة *" : f.type === "MAINT" ? "وصف الصيانة *" : "البيان *", f.type === "PART" ? "مثال: بطارية 70 أمبير" : f.type === "MAINT" ? "مثال: تغيير زيت وفلاتر" : "مثال: غسيل وتشحيم")}
+    ${fld("vendor", f.type === "MAINT" ? "الورشة" : "المورد / المحل")}
+    ${hrDateField("hrR", "day", "تاريخ الفاتورة *", false)}
+    ${fld("invoiceNo", "رقم الفاتورة", "", 'dir="ltr"')}
+    ${fld("amount", "المبلغ (ر.س)", "0.00", 'inputmode="decimal" dir="ltr"')}
+    ${fld("odometer", "قراءة العداد (كم)", "اختياري", 'inputmode="numeric" dir="ltr"')}
+    ${hrDateField("hrR", "warrantyUntil", "الضمان حتى (إن وُجد ضمان)")}
+    ${f.type === "MAINT" ? hrDateField("hrR", "nextDue", "موعد الصيانة القادمة") : ""}
+    <div class="field full"><label>ملاحظة</label><input class="input" id="hrR-note" value="${esc(f.note || "")}" data-act-input="hrFSet" data-f="hrR" data-k="note"></div>
+    <div class="field full"><label>صورة الفاتورة أو الضمان</label><div class="row wrap" style="gap:8px"><label class="btn sm">${ic("clip")}إرفاق صورة أو PDF<input type="file" accept="image/*,application/pdf" style="display:none" data-act-change="hrRFile"></label>${f.attachment ? `<span class="chip">${esc(f.attachment.name)}</span><button class="btn sm ghost" data-act="hrRFileDel">${ic("x")}</button>` : ""}</div></div>
+  </div>
+  <div class="hint" style="margin-top:10px">للمتابعة فقط — المبلغ لا يُسجَّل في الصندوق أو الحسابات.</div>`;
+}
+const hrSaveBtn = (act, label) => `<button class="btn primary" data-act="${act}" data-label="${label}">${ic("check")}${label}</button><button class="btn" data-act="closeModal">إلغاء</button>`;
+
+/** يحوّل نصًا هجريًا (يوم/شهر/سنة أو سنة/شهر/يوم) إلى تاريخ ميلادي ISO */
+function hrParseHijri(s) {
+  const p = toLatin(String(s || ""))
+    .split(/[^\d]+/)
+    .filter(Boolean)
+    .map(Number);
+  if (p.length !== 3) return null;
+  const [y, m, d] = p[0] > 31 ? p : [p[2], p[1], p[0]];
+  if (m < 1 || m > 12 || d < 1 || d > 30 || y < 1300 || y > 1600) return null;
+  const t = hijriToGregorian(y, m, d);
+  return t === null ? null : isoDay(t);
+}
+
+Object.assign(ACTIONS, {
+  hrEmpNew: () => {
+    UI.hrE = { name: "", iqama: "", nationality: "", job: "", mobile: "", isDriver: false, active: true };
+    openModal("موظف جديد", hrEmpForm, hrSaveBtn("hrEmpSave", "حفظ الموظف"), "wide");
+  },
+  hrEmpEdit: (el) => {
+    const e = byId(S.hr.employees, el.dataset.id);
+    UI.hrE = JSON.parse(JSON.stringify(e));
+    openModal("تعديل ملف الموظف — " + esc(e.name), hrEmpForm, hrSaveBtn("hrEmpSave", "حفظ التعديلات"), "wide");
+  },
+  hrEmpSave: (el) =>
+    runAction(el, () => {
+      const e = hrSaveEmployee(UI.hrE, ME);
+      closeModal();
+      if (!UI.hrE.id) setTimeout(() => go("/hr/employees/" + e.id), 0);
+    }, "تم حفظ ملف الموظف"),
+  hrVehNew: () => {
+    UI.hrV = { plate: "", model: "", driverId: "", notes: "", active: true };
+    openModal("سيارة جديدة", hrVehForm, hrSaveBtn("hrVehSave", "حفظ السيارة"), "wide");
+  },
+  hrVehEdit: (el) => {
+    const v = byId(S.hr.vehicles, el.dataset.id);
+    UI.hrV = JSON.parse(JSON.stringify(v));
+    openModal("تعديل السيارة — " + esc(v.plate), hrVehForm, hrSaveBtn("hrVehSave", "حفظ التعديلات"), "wide");
+  },
+  hrVehSave: (el) =>
+    runAction(el, () => {
+      const v = hrSaveVehicle(UI.hrV, ME);
+      closeModal();
+      if (!UI.hrV.id) setTimeout(() => go("/hr/vehicles/" + v.id), 0);
+    }, "تم حفظ بيانات السيارة"),
+  hrTravel: (el) => {
+    const e = byId(S.hr.employees, el.dataset.id);
+    const t = hrTravelState(e);
+    UI.hrT = { empId: e.id, type: t.outside ? "ENTRY" : "EXIT", kind: "REENTRY", day: isoDay(Date.now()), returnBy: "", note: "" };
+    openModal(t.outside ? "تسجيل دخول للمملكة" : "تسجيل خروج من المملكة", hrTravelForm, hrSaveBtn("hrTravelSave", t.outside ? "تسجيل الدخول" : "تسجيل الخروج"));
+  },
+  hrRecNew: (el) => {
+    UI.hrR = { vehId: el.dataset.v, type: el.dataset.t || "MAINT", day: isoDay(Date.now()), desc: "", vendor: "", invoiceNo: "", amount: "", odometer: "", warrantyUntil: "", nextDue: "", note: "", attachment: null };
+    openModal("إضافة للسجل — " + esc(byId(S.hr.vehicles, el.dataset.v).plate), hrRecForm, hrSaveBtn("hrRecSave", "حفظ"), "wide");
+  },
+  hrRecEdit: (el) => {
+    const v = byId(S.hr.vehicles, el.dataset.v);
+    const r = v.records.find((x) => x.id === el.dataset.id);
+    UI.hrR = { ...JSON.parse(JSON.stringify(r)), vehId: v.id, amount: (r.amount / 100).toFixed(2), odometer: r.odometer ?? "", warrantyUntil: r.warrantyUntil || "", nextDue: r.nextDue || "" };
+    openModal("تعديل السجل — " + esc(v.plate), hrRecForm, hrSaveBtn("hrRecSave", "حفظ التعديلات"), "wide");
+  },
+  hrRType: (el) => ((UI.hrR.type = el.dataset.k), rerenderModal()),
+  hrRFile: (el) => {
+    const file = el.files && el.files[0];
+    if (!file) return;
+    const meta = { name: file.name, size: file.size, type: file.type };
+    if (file.size > 400 * 1024) {
+      UI.hrR.attachment = meta;
+      toast("الملف كبير — حُفظ اسمه فقط في نسخة العرض", "warn");
+      return rerenderModal();
+    }
+    const rd = new FileReader();
+    rd.onload = () => ((UI.hrR.attachment = { ...meta, data: rd.result }), rerenderModal());
+    rd.readAsDataURL(file);
+  },
+  hrRFileDel: () => ((UI.hrR.attachment = null), rerenderModal()),
+  hrRecSave: (el) =>
+    runAction(el, () => {
+      hrSaveRecord(UI.hrR.vehId, UI.hrR, ME);
+      closeModal();
+    }, "تم الحفظ في سجل السيارة"),
+  hrRecDel: (el) => {
+    const v = byId(S.hr.vehicles, el.dataset.v);
+    const r = v.records.find((x) => x.id === el.dataset.id);
+    confirmDialog("حذف من سجل السيارة", `سيُحذف «${esc(r.desc)}» بتاريخ <span class="num">${hrG(r.day)}</span>. يُسجَّل الحذف في سجل التدقيق.`, () => {
+      try {
+        hrDeleteRecord(v.id, r.id, ME);
+        toast("تم الحذف");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+      render();
+    });
+  },
+  hrTKind: (el) => ((UI.hrT.kind = el.dataset.k), rerenderModal()),
+  hrTravelSave: (el) =>
+    runAction(el, () => {
+      hrRecordTravel(UI.hrT.empId, UI.hrT, ME);
+      closeModal();
+    }, () => (UI.hrT?.type === "ENTRY" ? "تم تسجيل الدخول" : "تم تسجيل الخروج")),
+  hrTravelDel: (el) => {
+    const e = byId(S.hr.employees, el.dataset.id);
+    const last = hrTravelState(e).last;
+    confirmDialog("حذف آخر حركة", `سيُحذف ${last.type === "EXIT" ? "الخروج" : "الدخول"} بتاريخ <span class="num">${hrG(last.day)}</span> من سجل ${esc(e.name)}. يُسجَّل الحذف في سجل التدقيق.`, () => {
+      try {
+        hrDeleteLastTravel(e.id, ME);
+        toast("تم حذف آخر حركة");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+      render();
+    });
+  },
+  hrFSet: (el) => (UI[el.dataset.f][el.dataset.k] = el.value),
+  hrFBool: (el) => ((UI[el.dataset.f][el.dataset.k] = el.checked), rerenderModal()),
+  hrFDate: (el) => ((UI[el.dataset.f][el.dataset.k] = el.value), rerenderModal()),
+  hrFHijri: (el) => {
+    if (!el.value.trim()) {
+      UI[el.dataset.f][el.dataset.k] = "";
+      return rerenderModal();
+    }
+    const iso = hrParseHijri(el.value);
+    if (!iso) return toast("تاريخ هجري غير صحيح — اكتبه يوم/شهر/سنة مثل 15/9/1448", "err");
+    UI[el.dataset.f][el.dataset.k] = iso;
+    rerenderModal();
+  },
+  hrDays: (el) => {
+    const n = parseInt(toLatin(el.value), 10);
+    if (!Number.isFinite(n) || n < 0 || n > 365) return toast("أيام التنبيه بين 0 و 365", "err");
+    const before = S.settings.hrAlertDays;
+    S.settings.hrAlertDays = n;
+    audit(ME, "SETTINGS_UPDATE", "Setting", "hrAlertDays", { hrAlertDays: before }, { hrAlertDays: n });
+    touch();
+    toast(`التنبيه قبل ${n} يوم`);
+    render();
+  },
+});
+
 /* ── acceptance.js ── */
 /* ═══════════ سيناريوهات القبول: تُنفَّذ آليًا على نسخة معزولة من البيانات ═══════════ */
 "use strict";
@@ -11498,6 +12316,83 @@ function runAcceptance() {
         check(G29, "الفترة تُعلَّم مفوترة: لا يُفوترها النظام ولا كشف آخر مرة ثانية", rentalUnbilled(r, today).gross === 0 && !!expectErr(() => billManualStatement(k.id, fin)) && !!expectErr(() => billManualStatement(saveManualStatement({ customerId: r.customerId, projectId: r.projectId, from: F, to: today - 1, rows: [{ day: today, desc: "x", debit: 100 }], consumption: [{ rentalId: r.id, desc: "x", qty: 1, days: 1, monthly: 3000, fromDay: F, toDay: F }] }, fin).id, fin)));
         check(G29, "الدفاتر متطابقة بعد فاتورة الكشف", ledgerReconcile().length === 0, ledgerReconcile().join(" · "));
       }
+    }
+
+    /* 30. الموارد البشرية والسيارات */
+    // قواعد الأعمال: BR-069
+    {
+      const G30 = "30. الموارد البشرية والسيارات: تواريخ الانتهاء والتنبيهات وسجل السفر";
+      ensureHrState();
+      const today = dayNo(Date.now());
+      const iso = (n) => isoDay(dayStart(today + n));
+      const fin0 = JSON.stringify({ acc: S.accounts.map((a) => accountBalance(a.id)), inv: S.invoices.length, cus: S.customers.map((c) => customerSummary(c.id).balance), mv: S.movements.length });
+      check(G30, "الحالة: بلا تاريخ = غير مُدخل، أمس = منتهي، اليوم = قريب (0 يوم)", hrDocStatus(null, today, 30).status === "MISSING" && hrDocStatus(iso(-1), today, 30).status === "EXPIRED" && hrDocStatus(iso(0), today, 30).status === "SOON" && hrDocStatus(iso(0), today, 30).days === 0);
+      check(G30, "حد التنبيه شامل: بعد 30 يوم = قريب، بعد 31 = ساري، وبتنبيه 0 يوم: غدًا ساري", hrDocStatus(iso(30), today, 30).status === "SOON" && hrDocStatus(iso(31), today, 30).status === "OK" && hrDocStatus(iso(1), today, 0).status === "OK");
+      check(G30, "الإعداد الافتراضي 30 يوم", hrAlertDays() === 30);
+      const items = hrItems();
+      const by = (g, st) => items.filter((x) => x.group === g && x.status === st).length;
+      check(G30, "البيانات التجريبية فيها منتهي وقريب وساري وغير مُدخل للموظفين والسيارات", ["EXPIRED", "SOON", "OK"].every((st) => by("emp", st) > 0 && by("veh", st) > 0) && items.some((x) => x.status === "MISSING"), `${items.length} بند`);
+      check(G30, "أرقام الإقامة وهمية: 10 أرقام تبدأ بـ 2 وبلا تكرار", S.hr.employees.every((e) => /^2\d{9}$/.test(e.iqama)) && new Set(S.hr.employees.map((e) => e.iqama)).size === S.hr.employees.length);
+      check(G30, "لكل سيارة 4 تواريخ (الاستمارة، التأمين، الفحص، بطاقة التشغيل) + بطاقة تشغيل سائقها", S.hr.vehicles.every((v) => items.filter((x) => x.holderId === v.id && HR_VEH_DOCS.some(([k]) => k === x.key)).length === 4) && S.hr.vehicles.filter((v) => v.driverId).every((v) => items.some((x) => x.holderId === v.driverId && x.key === "driverCardExp")));
+      const nOwner = notificationsFor(owner).filter((n) => n.key.startsWith("hr-"));
+      const nFin = notificationsFor(fin).filter((n) => n.key.startsWith("hr-"));
+      const due = items.filter((x) => x.status === "EXPIRED" || x.status === "SOON");
+      check(G30, "التنبيهات تصل للمالك والمالية: أحمر لكل منتهي وكهرماني لكل قريب", nOwner.length === due.length && nFin.length === due.length && nOwner.filter((n) => n.type === "red").length === due.filter((x) => x.status === "EXPIRED").length && nOwner.filter((n) => n.type === "amber").length === due.filter((x) => x.status === "SOON").length, `${nOwner.length} تنبيه`);
+      check(G30, "رابط كل تنبيه يفتح ملف الموظف أو السيارة نفسه", nOwner.every((n) => /^#\/hr\/(employees|vehicles)\/[a-z]+-[a-z0-9]+$/.test(n.link) && !!(byId(S.hr.employees, n.link.split("/").pop()) || byId(S.hr.vehicles, n.link.split("/").pop()))));
+      check(G30, "البائع ومسؤول العدد لا تصلهم تنبيهات الموارد البشرية ولا يفتحون صفحاتها", !notificationsFor(s1).some((n) => n.key.startsWith("hr-")) && !notificationsFor(yard).some((n) => n.key.startsWith("hr-")) && !can(s1, "hr") && !can(yard, "hr") && can(fin, "hr"));
+      S.settings.hrAlertDays = 90;
+      touch();
+      const soon90 = hrItems().filter((x) => x.status === "SOON").length;
+      S.settings.hrAlertDays = 0;
+      touch();
+      const soon0 = hrItems().filter((x) => x.status === "SOON").length;
+      S.settings.hrAlertDays = 30;
+      touch();
+      check(G30, "تغيير أيام التنبيه يغيّر عدد البنود القريبة (90 يوم أكثر، 0 يوم أقل)", soon90 > due.filter((x) => x.status === "SOON").length && soon0 < due.filter((x) => x.status === "SOON").length, `90←${soon90} · 0←${soon0}`);
+      // تجديد إقامة منتهية يزيل التنبيه الأحمر
+      const expEmp = S.hr.employees.find((e) => e.active && hrDocStatus(e.iqamaExp).status === "EXPIRED");
+      const nAud = S.audit.length;
+      hrSaveEmployee({ ...expEmp, iqamaExp: iso(365) }, fin);
+      check(G30, "تجديد الإقامة المنتهية يزيل تنبيهها الأحمر ويُسجّل في التدقيق قبل/بعد", !notificationsFor(owner).some((n) => n.link.endsWith(expEmp.id) && n.type === "red" && n.title.includes("الإقامة")) && S.audit.length === nAud + 1 && S.audit[S.audit.length - 1].action === "HR_EMP_UPDATE" && S.audit[S.audit.length - 1].before.iqamaExp !== S.audit[S.audit.length - 1].after.iqamaExp);
+      check(G30, "رقم إقامة خاطئ أو مكرر يُرفض", !!expectErr(() => hrSaveEmployee({ name: "اختبار", iqama: "1234567890" }, fin)) && !!expectErr(() => hrSaveEmployee({ name: "اختبار", iqama: "21234" }, fin)) && !!expectErr(() => hrSaveEmployee({ name: "اختبار", iqama: S.hr.employees[1].iqama }, fin)));
+      check(G30, "البائع لا يستطيع إضافة موظف أو سيارة", !!expectErr(() => hrSaveEmployee({ name: "اختبار", iqama: "2999999999" }, s1)) && !!expectErr(() => hrSaveVehicle({ plate: "س س س 1" }, s1)));
+      const ne = hrSaveEmployee({ name: "موظف اختبار القبول", iqama: "٢٠٠٠٠٠٠٠٠١", job: "اختبار", iqamaExp: iso(10) }, fin);
+      check(G30, "موظف جديد (الأرقام العربية تُقبل) يظهر في التنبيهات القريبة فورًا", ne.iqama === "2000000001" && notificationsFor(fin).some((n) => n.link.endsWith(ne.id) && n.type === "amber"));
+      // سجل الخروج والدخول
+      check(G30, "لا دخول لموظف داخل المملكة، ولا تاريخ مستقبلي", !!expectErr(() => hrRecordTravel(ne.id, { type: "ENTRY", day: iso(0) }, fin)) && !!expectErr(() => hrRecordTravel(ne.id, { type: "EXIT", day: iso(2) }, fin)));
+      hrRecordTravel(ne.id, { type: "EXIT", day: iso(-5), returnBy: iso(-1), note: "إجازة" }, fin);
+      const t1 = hrTravelState(ne);
+      check(G30, "بعد تسجيل الخروج: خارج المملكة منذ 5 أيام", t1.outside && t1.since === iso(-5) && t1.daysOut === 5);
+      check(G30, "تجاوز مهلة العودة وهو خارج المملكة = تنبيه أحمر", hrItems().some((x) => x.holderId === ne.id && x.key === "returnBy" && x.status === "EXPIRED") && notificationsFor(owner).some((n) => n.link.endsWith(ne.id) && n.type === "red" && n.title.includes("مهلة العودة")));
+      check(G30, "لا خروج ثانٍ قبل الدخول، ولا دخول بتاريخ قبل الخروج", !!expectErr(() => hrRecordTravel(ne.id, { type: "EXIT", day: iso(0) }, fin)) && !!expectErr(() => hrRecordTravel(ne.id, { type: "ENTRY", day: iso(-6) }, fin)));
+      hrRecordTravel(ne.id, { type: "ENTRY", day: iso(0) }, fin);
+      check(G30, "بعد الدخول: داخل المملكة ويختفي تنبيه مهلة العودة، والحركتان في التدقيق", !hrTravelState(ne).outside && !hrItems().some((x) => x.holderId === ne.id && x.key === "returnBy") && S.audit.filter((a) => a.entityId === ne.id && /^HR_TRAVEL_/.test(a.action)).length === 2);
+      hrRecordTravel(ne.id, { type: "EXIT", kind: "FINAL", day: iso(0) }, fin);
+      check(G30, "الخروج النهائي يجعل الموظف غير نشط وتتوقف تنبيهاته", !ne.active && !hrItems().some((x) => x.holderId === ne.id));
+      hrDeleteLastTravel(ne.id, fin);
+      check(G30, "حذف آخر حركة (تصحيح) يعيده نشطًا داخل المملكة", ne.active && !hrTravelState(ne).outside && S.audit.some((a) => a.action === "HR_TRAVEL_DELETE"));
+      // السيارات
+      const nv = hrSaveVehicle({ plate: "ت ت ت 9999", model: "اختبار", driverId: ne.id, regExp: iso(-1), insExp: iso(5), inspExp: iso(200) }, fin);
+      check(G30, "سيارة جديدة: الاستمارة منتهية (أحمر)، التأمين قريب (كهرماني)، بطاقة التشغيل غير مُدخلة، وسائقها صار سائقًا", ne.isDriver && hrItems().find((x) => x.holderId === nv.id && x.key === "regExp").status === "EXPIRED" && hrItems().find((x) => x.holderId === nv.id && x.key === "insExp").status === "SOON" && hrItems().find((x) => x.holderId === nv.id && x.key === "opCardExp").status === "MISSING" && S.audit.some((a) => a.action === "HR_VEH_CREATE" && a.entityId === nv.id));
+      check(G30, "لوحة مكررة تُرفض", !!expectErr(() => hrSaveVehicle({ plate: "ت ت ت 9999" }, fin)));
+      check(G30, "التحويل الهجري: 1/9/1448 ← ميلادي صحيح ويعود لنفس الهجري", (() => { const g = hrParseHijri("1/9/1448"); const h = g && hijriParts(parseDay(g) + 12 * 3600000); return !!g && h.y === 1448 && h.m === 9 && h.d === 1 && hrParseHijri("1448/9/1") === g && hrParseHijri("40/13/1448") === null; })());
+      // سجل السيارة: الصيانات والفواتير والضمانات (BR-070)
+      const nr = S.audit.length;
+      const part = hrSaveRecord(nv.id, { type: "PART", desc: "بطارية", vendor: "محل", day: iso(-10), amount: "450.50", warrantyUntil: iso(15) }, fin);
+      check(G30, "شراء قطعة بضمان: المبلغ بالهللة، وتنبيه كهرماني قبل انتهاء الضمان مع رابط السيارة", part.amount === 45050 && notificationsFor(owner).some((n) => n.key.includes("war-" + part.id) && n.type === "amber" && n.link.endsWith(nv.id)) && S.audit.length === nr + 1 && S.audit[nr].action === "HR_VEH_RECORD_CREATE");
+      hrSaveRecord(nv.id, { type: "PART", desc: "قطعة قديمة", day: iso(-400), amount: 1000, warrantyUntil: iso(-30) }, fin);
+      check(G30, "الضمان المنتهي يبقى في السجل بلا تنبيه", !hrItems().some((x) => x.holderId === nv.id && x.label === "ضمان: قطعة قديمة") && nv.records.length === 2);
+      const m1 = hrSaveRecord(nv.id, { type: "MAINT", desc: "صيانة 1", day: iso(-60), amount: 20000, nextDue: iso(-2) }, fin);
+      check(G30, "موعد صيانة فات = تنبيه أحمر «موعد الصيانة القادمة»", hrItems().find((x) => x.holderId === nv.id && x.key === "nextService")?.status === "EXPIRED");
+      hrSaveRecord(nv.id, { type: "MAINT", desc: "صيانة 2", day: iso(-1), amount: 30000, odometer: "١٢٠٠٠", nextDue: iso(90) }, fin);
+      check(G30, "الصيانة الأحدث تلغي موعد ما قبلها، والعداد بالأرقام العربية يُقبل", hrNextService(nv).day === iso(90) && hrItems().find((x) => x.holderId === nv.id && x.key === "nextService").status === "OK" && nv.records.find((r) => r.desc === "صيانة 2").odometer === 12000);
+      check(G30, "إجمالي مصروف السيارة = مجموع مبالغ السجل", hrVehSpend(nv) === 45050 + 1000 + 20000 + 30000);
+      check(G30, "يُرفض: بلا وصف، تاريخ مستقبلي، ضمان قبل الفاتورة، موعد صيانة قبل الصيانة، والبائع", !!expectErr(() => hrSaveRecord(nv.id, { type: "MAINT", day: iso(0) }, fin)) && !!expectErr(() => hrSaveRecord(nv.id, { desc: "x", day: iso(3) }, fin)) && !!expectErr(() => hrSaveRecord(nv.id, { desc: "x", day: iso(-1), warrantyUntil: iso(-5) }, fin)) && !!expectErr(() => hrSaveRecord(nv.id, { type: "MAINT", desc: "x", day: iso(-1), nextDue: iso(-1) }, fin)) && !!expectErr(() => hrSaveRecord(nv.id, { desc: "x", day: iso(-1) }, s1)));
+      hrSaveRecord(nv.id, { ...part, warrantyUntil: iso(200) }, fin);
+      hrDeleteRecord(nv.id, m1.id, fin);
+      check(G30, "تعديل وحذف السجل يُسجّلان في التدقيق", nv.records.length === 3 && hrItems().find((x) => x.key === "war-" + part.id).status === "OK" && S.audit.some((a) => a.action === "HR_VEH_RECORD_UPDATE") && S.audit.some((a) => a.action === "HR_VEH_RECORD_DELETE"));
+      check(G30, "البيانات التجريبية فيها ضمان قريب وصيانة متأخرة لسيارات", hrItems().some((x) => x.key.startsWith("war-") && x.status === "SOON") && hrItems().some((x) => x.key === "nextService" && x.status === "EXPIRED"));
+      check(G30, "عمليات الموارد البشرية لا تغيّر أي رصيد مالي أو مخزون", JSON.stringify({ acc: S.accounts.map((a) => accountBalance(a.id)), inv: S.invoices.length, cus: S.customers.map((c) => customerSummary(c.id).balance), mv: S.movements.length }) === fin0);
     }
 
     /* 14. النسخ الاحتياطي والاستعادة */

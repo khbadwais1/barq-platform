@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-11-25T07:48:49.962Z",
         "reason": "Claude: 9px ALBARQ caption under the logo in print templates replicates the lettering on the company's scanned paper forms (docs/forms)"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "demo/marketing/index.html"
+        ],
+        "createdAt": "2026-12-10T21:53:55.774Z",
+        "reason": "Claude: full-width bands (.strip/.who/.sheet wrappers) inset text via .band/.in padding and 10-12px cell padding; verified in desktop and 390px screenshots"
       }
     ]
   }

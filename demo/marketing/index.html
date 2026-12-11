@@ -4,27 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>عُهدة لإدارة التأجير</title>
-<meta name="claude:search" content="صفحة تعريفية عربية لمنصة عُهدة لإدارة مستودعات تأجير المعدات والسقالات والشدات. تعرض المميزات: عقود بالقطعة واليوم، سندات تسليم وإرجاع، كرت العهدة لكل مشروع، فاتورة الحساب، الفواتير المتوافقة مع الزكاة، والمستودعات، مع رابط للنسخة التجريبية. تصميم بالحبر الداكن والسماوي (هوية ألف تيك) مع رسم سقالة.">
+<meta name="claude:search" content="صفحة تعريفية عربية لمنصة عُهدة لإدارة مستودعات تأجير المعدات والسقالات والشدات. تعرض المميزات: عقود بالقطعة واليوم، سندات تسليم وإرجاع، كرت العهدة لكل مشروع، فاتورة الحساب، الفواتير المتوافقة مع الزكاة، والمستودعات، مع رابط للنسخة التجريبية. تصميم بلون الأصفر التحذيري والفولاذ الداكن مع رسم سقالة.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Readex+Pro:wght@500;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE occasion: a sales page for rental-yard owners, confident and practical
    IDEA the yard's custody card: what went out, what came back, what is still on site
    PICTURE a scaffold tower drawn in steel with a live custody card pinned beside it
-   COLOUR Alef Tech: ink #0B151A field, cyan #0891B2 for large shapes, #087E9B for small coloured text, white
-   TYPE IBM Plex Sans Arabic 600 headings + 400 text (Alef Tech type)
+   COLOUR steel-dark field, safety yellow #ffc21a, white; tag red for balance changes
+   TYPE Readex Pro display + IBM Plex Sans Arabic text
    LAYOUT laptop: title band top, scaffold+card picture full width; phone: title, picture, buttons */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0B151A);--ink:light-dark(#0B151A,#eef0f2);--steel:#0B151A;--steel2:#212A2F;--y:#0891B2;--mut:light-dark(#5E6568,#AEB2B3);--line:light-dark(#EDEDEE,#212A2F);--soft:light-dark(#F3FAFB,#121B20);--red:#d83a2b}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121518);--ink:light-dark(#15181b,#eef0f2);--steel:#1d2227;--steel2:#2a3138;--y:#ffc21a;--mut:light-dark(#555d66,#a8b0b8);--line:light-dark(#e3e5e8,#2a3036);--soft:light-dark(#f4f5f6,#191d21);--red:#d83a2b}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.7 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip}
-h1,h2,h3{font-weight:600;font-family:"IBM Plex Sans Arabic",sans-serif;line-height:1.2;margin:0;text-wrap:balance}
+h1,h2,h3{font-family:"Readex Pro","IBM Plex Sans Arabic",sans-serif;line-height:1.2;margin:0;text-wrap:balance}
 a{color:inherit}
 .band{padding-block:clamp(36px,5vw,72px);padding-inline:max(5vw,16px)}
 .in{max-width:1180px;margin-inline:auto}
 nav{background:var(--steel);color:#fff;padding:12px max(5vw,16px)}
 nav .in{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px;font:600 20px "IBM Plex Sans Arabic",sans-serif;text-decoration:none}
+.brand{display:flex;align-items:center;gap:10px;font:700 20px "Readex Pro",sans-serif;text-decoration:none}
 .brand svg{width:34px;height:34px}
 nav .links{display:flex;gap:18px;flex-wrap:wrap;margin-inline-start:auto;font-size:15px}
 nav .links a{text-decoration:none;opacity:.85}
@@ -32,31 +32,31 @@ nav .links a:hover{opacity:1;color:var(--y)}
 .hero{background:var(--steel);color:#fff;padding-top:clamp(24px,4vw,56px);padding-bottom:0}
 .hero .top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:32px;align-items:end}
 .hero h1{font-size:clamp(32px,4.6vw,52px)}
-.hero h1 b{color:#5AB5CB;font-weight:600}
-.hero p{font-size:18px;color:#D9DBDC;max-width:36em;margin:16px 0 0}
+.hero h1 b{color:var(--y);font-weight:700}
+.hero p{font-size:18px;color:#cfd5db;max-width:36em;margin:16px 0 0}
 .ctas{display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:10px;font:600 16px "IBM Plex Sans Arabic",sans-serif;text-decoration:none;border:2px solid transparent}
-.btn.y{background:#096981;color:#fff}
-.btn.y:hover{background:#087E9B}
-.btn.o{border-color:#3C4448;color:#fff}
+.btn.y{background:var(--y);color:#15181b}
+.btn.y:hover{background:#ffd34d}
+.btn.o{border-color:#59636d;color:#fff}
 .btn.o:hover{border-color:var(--y)}
 .btn:focus-visible{outline:3px solid var(--y);outline-offset:3px}
 .stage{margin-top:32px;position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:end}
 .stage svg.tower{width:100%;height:auto;display:block}
-.card{background:#fff;color:#0B151A;border-radius:14px 14px 0 0;padding:18px 20px 22px;box-shadow:0 -1px 0 #0002;font-size:14.5px}
+.card{background:#fff;color:#15181b;border-radius:14px 14px 0 0;padding:18px 20px 22px;box-shadow:0 -1px 0 #0002;font-size:14.5px}
 .card .ct{font-size:17px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.card .ct small{font:500 13px "IBM Plex Sans Arabic",sans-serif;color:#5E6568}
+.card .ct small{font:500 13px "IBM Plex Sans Arabic",sans-serif;color:#66707a}
 .card table{width:100%;border-collapse:collapse;margin-top:12px}
 .card th,.card td{padding:7px 6px;border-bottom:1px solid #e6e8ea;text-align:start}
-.card th{font-size:13px;color:#5E6568;font-weight:600}
+.card th{font-size:13px;color:#66707a;font-weight:600}
 .card td.n,.card th.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
-.card tr.on td{background:#E1F2F6}
+.card tr.on td{background:#fff6d6}
 .card .tot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;font-weight:700}
 .card .tot span:last-child{white-space:nowrap}
 .tag{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12.5px;font-weight:600}
 .tag.g{background:#e3f4e6;color:#1d6b2c}.tag.r{background:#fde8e6;color:#a32418}.tag.k{background:#eef0f2;color:#3b434b}
 .sample{font-size:13px;color:#5f6973;margin-top:8px}
-.strip{background:var(--y);color:#0B151A;padding-block:18px}
+.strip{background:var(--y);color:#15181b;padding-block:18px}
 .strip .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:12px 28px;font-weight:600}
 .strip .in div{display:flex;gap:10px;align-items:center}
 .strip svg{flex:none;width:22px;height:22px}
@@ -65,7 +65,7 @@ h2{font-size:clamp(26px,3.2vw,36px)}
 .flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin-top:32px;counter-reset:s}
 .flow div{padding:18px 16px 18px 20px;border-top:4px solid var(--y);position:relative}
 .flow div:not(:last-child){border-inline-end:1px solid var(--line)}
-.flow b{display:block;font:700 17px "IBM Plex Sans Arabic",sans-serif;margin-bottom:6px}
+.flow b{display:block;font:700 17px "Readex Pro",sans-serif;margin-bottom:6px}
 .flow p{margin:0;color:var(--mut);font-size:15px}
 .feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:32px}
 .feats div{background:var(--bg);padding:22px}
@@ -85,16 +85,15 @@ h2{font-size:clamp(26px,3.2vw,36px)}
 .sheet th{background:var(--soft);font-size:13.5px;color:var(--mut)}
 .sheet td.n,.sheet th.n{text-align:end;font-variant-numeric:tabular-nums}
 .sheet tfoot td{font-weight:700;border-bottom:0}
-.formula{font:600 20px "IBM Plex Sans Arabic",sans-serif;background:var(--steel);color:#fff;padding:14px 18px;border-radius:10px;display:inline-block;margin-top:16px}
-.formula span{color:#5AB5CB}
+.formula{font:600 20px "Readex Pro",sans-serif;background:var(--steel);color:#fff;padding:14px 18px;border-radius:10px;display:inline-block;margin-top:16px}
+.formula span{color:var(--y)}
 .close{background:var(--steel);color:#fff}
 .close .in{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;align-items:center}
-.close p{color:#D9DBDC;margin:12px 0 0}
+.close p{color:#cfd5db;margin:12px 0 0}
 .close ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .close li{display:flex;gap:10px;align-items:flex-start}
 .close li::before{content:"";flex:none;width:10px;height:10px;margin-top:9px;background:var(--y);border-radius:2px}
-footer{background:#060D10;color:#AEB2B3;font-size:14px;padding:22px max(5vw,16px)}
-footer .by{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}footer .by .m{height:20px}footer .by .w{height:11px}
+footer{background:#0f1215;color:#9aa3ac;font-size:14px;padding:22px max(5vw,16px)}
 footer .in{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 @media(max-width:900px){.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow div{border-inline-end:0!important}.feats,.who .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.hero .top,.stage,.calc,.close .in{grid-template-columns:minmax(0,1fr)}.ctas{justify-content:flex-start}.stage svg.tower{max-width:340px;margin-inline:auto}nav .links{display:none}}
@@ -104,7 +103,7 @@ footer .in{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 </head>
 <body>
 <nav><div class="in">
-  <a class="brand" href="#top"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#212A2F"/><g stroke="#0891B2" stroke-width="4" stroke-linecap="round"><path d="M18 12v40M46 12v40M18 22h28M18 37h28M18 52h28M18 22l28 15"/></g></svg>عُهدة</a>
+  <a class="brand" href="#top"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#2a3138"/><g stroke="#ffc21a" stroke-width="4" stroke-linecap="round"><path d="M18 12v40M46 12v40M18 22h28M18 37h28M18 52h28M18 22l28 15"/></g></svg>عُهدة</a>
   <div class="links"><a href="#flow">كيف تشتغل</a><a href="#features">المميزات</a><a href="#who">لمن</a><a href="#sheet">فاتورة الحساب</a></div>
 </div></nav>
 
@@ -122,22 +121,22 @@ footer .in{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
   <div class="stage">
     <svg class="tower" viewBox="0 0 420 330" role="img" aria-label="رسم سقالة عليها قطع مؤجرة">
       <defs>
-        <linearGradient id="pole" x1="0" x2="1"><stop offset="0" stop-color="#D9DBDC"/><stop offset=".5" stop-color="#858A8D"/><stop offset="1" stop-color="#3C4448"/></linearGradient>
-        <g id="frame"><rect x="-4" y="0" width="8" height="100" fill="url(#pole)"/><rect x="116" y="0" width="8" height="100" fill="url(#pole)"/><rect x="0" y="0" width="120" height="7" fill="#AEB2B3"/><path d="M4 96L116 8" stroke="#5E6568" stroke-width="5"/></g>
-        <g id="plank"><rect x="-10" y="-10" width="140" height="10" rx="2" fill="#0891B2"/><rect x="-10" y="-3" width="140" height="3" fill="#087E9B"/></g>
+        <linearGradient id="pole" x1="0" x2="1"><stop offset="0" stop-color="#c9d0d6"/><stop offset=".5" stop-color="#8d979f"/><stop offset="1" stop-color="#5d666e"/></linearGradient>
+        <g id="frame"><rect x="-4" y="0" width="8" height="100" fill="url(#pole)"/><rect x="116" y="0" width="8" height="100" fill="url(#pole)"/><rect x="0" y="0" width="120" height="7" fill="#9aa3ab"/><path d="M4 96L116 8" stroke="#7a848c" stroke-width="5"/></g>
+        <g id="plank"><rect x="-10" y="-10" width="140" height="10" rx="2" fill="#ffc21a"/><rect x="-10" y="-3" width="140" height="3" fill="#c8930a"/></g>
       </defs>
-      <rect x="0" y="312" width="420" height="18" fill="#212A2F"/>
+      <rect x="0" y="312" width="420" height="18" fill="#2a3138"/>
       <ellipse cx="210" cy="314" rx="190" ry="8" fill="#0006"/>
       <g transform="translate(90 12)">
         <use href="#frame" y="0"/><use href="#frame" y="100"/><use href="#frame" y="200"/>
         <use href="#frame" x="120" y="100"/><use href="#frame" x="120" y="200"/>
         <use href="#plank" y="100"/><use href="#plank" y="200"/><use href="#plank" x="120" y="200"/><use href="#plank" y="0"/><use href="#plank" x="120" y="100"/>
-        <rect x="-14" y="296" width="24" height="8" fill="#3C4448"/><rect x="106" y="296" width="24" height="8" fill="#3C4448"/><rect x="226" y="296" width="24" height="8" fill="#3C4448"/>
-        <g class="tok"><rect x="248" y="240" width="56" height="34" rx="6" fill="#fff"/><text x="276" y="262" text-anchor="middle" font-size="14" font-weight="700" fill="#0B151A" font-family="IBM Plex Sans Arabic,sans-serif" direction="ltr">+24</text></g>
+        <rect x="-14" y="296" width="24" height="8" fill="#5d666e"/><rect x="106" y="296" width="24" height="8" fill="#5d666e"/><rect x="226" y="296" width="24" height="8" fill="#5d666e"/>
+        <g class="tok"><rect x="248" y="240" width="56" height="34" rx="6" fill="#fff"/><text x="276" y="262" text-anchor="middle" font-size="14" font-weight="700" fill="#15181b" font-family="Readex Pro,sans-serif" direction="ltr">+24</text></g>
       </g>
     </svg>
     <div class="card" aria-label="مثال كرت عهدة">
-      <div class="ct" style="font:700 17px IBM Plex Sans Arabic,sans-serif">كرت عهدة: مشروع برج الواحة <small>العميل: شركة الأفق للمقاولات</small></div>
+      <div class="ct" style="font:700 17px Readex Pro,sans-serif">كرت عهدة: مشروع برج الواحة <small>العميل: شركة الأفق للمقاولات</small></div>
       <table>
         <thead><tr><th>الصنف</th><th class="n">مُسلّم</th><th class="n">مُرجع</th><th class="n">في الموقع</th></tr></thead>
         <tbody>
@@ -225,7 +224,7 @@ footer .in{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 </div></section>
 
 <footer><div class="in">
-  <span class="by">عُهدة: منصة إدارة التأجير، من <img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjU0IDggNTAgMTM2IiB3aWR0aD0iNTAwIiBoZWlnaHQ9IjEzNjAiPjxyZWN0IHg9IjY4IiB5PSI0NiIgd2lkdGg9IjI0IiBoZWlnaHQ9IjkwIiByeD0iMTIiIGZpbGw9IiNGRkZGRkYiLz48cGF0aCBkPSJNNjAgMzQgTDgyIDE0IEw5OCAxNCBMNzggMzQgWiIgZmlsbD0iIzA4OTFCMiIvPjwvc3ZnPgo=" alt="" class="m"><img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii01IC0xMDUgNjczIDExMCIgd2lkdGg9IjEzNDYiIGhlaWdodD0iMjIwIj48ZyBmaWxsPSIjRkZGRkZGIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwLjAsMCkiPjxwb2x5Z29uIHBvaW50cz0iMzAsLTEwMCA0NiwtMTAwIDE2LDAgMCwwIi8+PHBvbHlnb24gcG9pbnRzPSIzMCwtMTAwIDQ2LC0xMDAgNzYsMCA2MCwwIi8+PHBvbHlnb24gcG9pbnRzPSIxOCwtNDQgNTgsLTQ0IDU4LC0yNiAxOCwtMjYiLz48L2c+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoOTMuMCwwKSI+PHBvbHlnb24gcG9pbnRzPSIwLC04NiAxNCwtMTAwIDE0LC0xNCA1NCwtMTQgNTQsMCAwLDAiLz48L2c+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTY0LjAsMCkiPjxwb2x5Z29uIHBvaW50cz0iMCwtNzggMjIsLTEwMCA1NCwtMTAwIDU0LC04NiAxNCwtODYgMTQsLTU3IDQ0LC01NyA0NCwtNDMgMTQsLTQzIDE0LC0xNCA1NCwtMTQgNTQsMCAwLDAiLz48L2c+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjM1LjAsMCkiPjxwb2x5Z29uIHBvaW50cz0iMCwtNzggMjIsLTEwMCA1NCwtMTAwIDU0LC04NiAxNCwtODYgMTQsLTU3IDQ0LC01NyA0NCwtNDMgMTQsLTQzIDE0LDAgMCwwIi8+PC9nPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDM0MC4wLDApIj48cG9seWdvbiBwb2ludHM9IjAsLTc4IDIyLC0xMDAgNjYsLTEwMCA2NiwtODYgNDAsLTg2IDQwLDAgMjYsMCAyNiwtODYgMCwtODYiLz48L2c+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDIzLjAsMCkiPjxwb2x5Z29uIHBvaW50cz0iMCwtNzggMjIsLTEwMCA1NCwtMTAwIDU0LC04NiAxNCwtODYgMTQsLTU3IDQ0LC01NyA0NCwtNDMgMTQsLTQzIDE0LC0xNCA1NCwtMTQgNTQsMCAwLDAiLz48L2c+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDk0LjAsMCkiPjxwYXRoIGQ9Ik0wLC03MCBMMzAsLTEwMCBMNjAsLTEwMCBMNzYsLTg0IEw3NiwtNjYgTDYyLC02NiBMNjIsLTc0IEw1MiwtODYgTDI4LC04NiBMMTQsLTcwIEwxNCwtMzAgTDI4LC0xNCBMNTIsLTE0IEw2MiwtMjYgTDYyLC0zNCBMNzYsLTM0IEw3NiwtMTYgTDYwLDAgTDMwLDAgTDAsLTMwIFoiLz48L2c+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTg3LjAsMCkiPjxwb2x5Z29uIHBvaW50cz0iMCwtODYgMTQsLTEwMCAxNCwwIDAsMCIvPjxwb2x5Z29uIHBvaW50cz0iNjIsLTEwMCA3NiwtMTAwIDc2LDAgNjIsMCIvPjxwb2x5Z29uIHBvaW50cz0iMTQsLTU3IDYyLC01NyA2MiwtNDMgMTQsLTQzIi8+PC9nPjwvZz48L3N2Zz4K" alt="ALEF TECH" class="w"> ألف تيك</span>
+  <span>عُهدة: منصة إدارة التأجير، من ألف تيك</span>
   <span>للتواصل: خالد بادويس، <span dir="ltr">0596344464</span></span>
 </div></footer>
 

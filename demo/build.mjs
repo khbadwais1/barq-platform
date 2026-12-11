@@ -101,7 +101,12 @@ const ghtml = html
   .replace(/<link rel="icon" type="image\/jpeg" href="[^"]*">/, `<link rel="icon" type="image/svg+xml" href="${GLOGO}">`)
   .replace(/<script>\nconst QUALITY[\s\S]*?\n\/\* ── التشغيل ── \*\//, () => `<script>\n${gjs}\n/* ── التشغيل ── */`);
 const BARQ_ESC = "\\u0633\\u0642\\u0627\\u0644\\u0627\\u062A \\u0627\\u0644\\u0628\\u0631\\u0642"; // «سقالات البرق» داخل مكتبة PDF المصغّرة
-const ghtml2 = ghtml.split(BARQ_ESC).join(PRODUCT);
+let ghtml2 = ghtml.split(BARQ_ESC).join(PRODUCT);
+/* هوية ألف تيك (دليل الهوية v1.0): الحبر #0B151A والسماوي #0891B2 بدل ألوان البرق (البني والأصفر) */
+const ALEF = { "#2b2727": "#0B151A", "#4a4343": "#212A2F", "#feb808": "#0891B2", "#e0a100": "#087E9B", "#f5c400": "#0891B2", "#fcd34d": "#5AB5CB", "#fff4d4": "#F3FAFB", "#f6e2b5": "#C1E4EC", "#d9d3cb": "#D9DBDC", "#857c72": "#858A8D", "#f6f3ee": "#F8F8F8", "#2b2210": "#0B151A", "rgba(30,27,27,.92)": "rgba(11,21,26,.92)" };
+for (const [a, b] of Object.entries(ALEF)) ghtml2 = ghtml2.split(a).join(b).split(a.toUpperCase()).join(b);
+const ALEF_CSS = `.brand .s{color:#5AB5CB}.demo-banner{background:#F3FAFB;color:#095163;border-bottom-color:#C1E4EC}.demo-banner button{border-color:#97D1DF;color:#095163}.demo-banner .skin-pick button.on{background:#096981;border-color:#096981;color:#fff}:root[data-theme="dark"] .demo-banner{border-color:#212A2F}`;
+ghtml2 = ghtml2.replace("</style>", ALEF_CSS + "</style>");
 if (/البرق|Barq|logo\.jpg|u0628\\u0631\\u0642/.test(ghtml2)) throw new Error("white-label: بقي اسم البرق في الصفحة");
 writeFileSync("uhda-demo.html", ghtml2);
 console.log("uhda-demo.html", (ghtml2.length / 1024).toFixed(0) + " KB");

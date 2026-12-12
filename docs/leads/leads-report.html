@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>عملاء محتملون لعُهدة</title>
+<meta name="claude:search" content="تقرير عملاء محتملين لمنصة عُهدة لإدارة تأجير السقالات والمعدات، داخل المدينة المنورة وخارجها. جداول بأسماء المؤسسات ومدنها وطريقة التواصل ومصدر كل معلومة، مع الأولويات والمنافسين البرمجيين وخطة التواصل. تصميم تقرير عمل أبيض بالحبر الداكن والسماوي.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a sales prospect report for one owner, clear and checkable
+   IDEA a field sales sheet: who to call, where, why, and where each fact came from
+   PICTURE a tier bar: how many prospects sit in each priority, inside and outside Madinah
+   COLOUR white paper, ink #0B151A, cyan #0891B2 for large marks, #087E9B for small coloured text
+   TYPE IBM Plex Sans Arabic 600/400, numbers in IBM Plex Mono
+   LAYOUT finding and tier picture first, then tables per region, then plan; phone stacks tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0B151A);--ink:light-dark(#0B151A,#EDEDEE);--mut:light-dark(#5E6568,#AEB2B3);--line:light-dark(#EDEDEE,#212A2F);--soft:light-dark(#F3FAFB,#0f1f26);--acc:#0891B2;--acct:light-dark(#087E9B,#5AB5CB);--warn:light-dark(#fff6e5,#2a2213);--warnb:light-dark(#f0c36d,#6b5321)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:600;line-height:1.3;margin:0;text-wrap:balance}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.in{max-width:1080px;margin-inline:auto}
+.mono{font-family:"IBM Plex Mono",monospace;font-weight:500}
+header{border-bottom:2px solid var(--ink)}
+h1{font-size:clamp(28px,4vw,40px)}
+.lead{font-size:18px;margin:12px 0 0;max-width:46em}
+.sub{color:var(--mut);font-size:14px;margin-top:8px}
+nav.scroll{display:flex;gap:18px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);font-size:14.5px;white-space:nowrap}
+nav.scroll a{color:var(--acct);text-decoration:none;flex:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+html{scroll-padding-top:60px}
+.tiers{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:24px}
+.tier h3{font-size:16px;margin-bottom:10px}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 2.2em;gap:10px;align-items:center;margin:8px 0;font-size:14.5px}
+.bar{height:16px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc)}
+.bar i.l{background:#97D1DF}
+.row b{text-align:end}
+.warn{background:var(--warn);border:1px solid var(--warnb);border-radius:12px;padding:16px 20px;margin-top:24px}
+.warn b{display:block;margin-bottom:4px}
+h2{font-size:clamp(22px,2.6vw,28px);margin-bottom:6px}
+h2::after{content:"";display:block;width:62px;height:3px;background:var(--acc);margin-top:8px}
+.sec+.sec{margin-top:40px}
+p{margin:8px 0;max-width:62em}
+.scrollx{overflow-x:auto;margin-top:14px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+th{background:var(--ink);color:var(--bg);font-weight:500;font-size:13.5px}
+td.ph{white-space:nowrap}
+.tag{display:inline-block;font-size:12.5px;padding:1px 8px;border-radius:6px;background:var(--soft);color:var(--acct);white-space:nowrap}
+.tag.h{background:var(--acc);color:#0B151A}
+a{color:var(--acct)}
+.src{font-size:13px}
+.plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:16px}
+.plan div{border-top:3px solid var(--acc);padding-top:10px}
+.plan b{display:block}
+.plan span{color:var(--mut);font-size:15px}
+.msg{background:var(--soft);border-radius:12px;padding:16px 20px;margin-top:14px;white-space:pre-line}
+.copy{margin-top:10px;min-height:44px;padding:0 18px;border-radius:10px;border:0;background:#096981;color:#fff;font:500 15px "IBM Plex Sans Arabic",sans-serif;cursor:pointer}
+.copy:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+footer{border-top:1px solid var(--line);color:var(--mut);font-size:13.5px}
+@media(max-width:700px){.tiers,.plan{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="in">
+  <h1>عملاء عُهدة المحتملون: ابدأ من خارج المدينة، وفي المدينة بعد ما تكلم سليمان</h1>
+  <p class="lead">لقيت نحو <b class="mono">20</b> جهة تؤجر سقالات أو شدات أو معدات. الأنسب لعُهدة هي المؤسسات المتوسطة والصغيرة اللي تؤجر بالقطعة واليوم، لأنها ما عندها نظام يتابع العهدة في المواقع. أما الشركات الكبيرة فغالبًا عندها أنظمة خاصة بها.</p>
+  <p class="sub">بحث على الإنترنت بتاريخ 12 ديسمبر 2026. الأرقام والعناوين منقولة من صفحات الجهات نفسها أو من أدلة وإعلانات، ولم أتحقق منها بالاتصال.</p>
+</div></header>
+
+<nav class="scroll" aria-label="أقسام التقرير"><a href="#madinah">داخل المدينة</a><a href="#outside">خارج المدينة</a><a href="#big">الشركات الكبيرة</a><a href="#rivals">البرامج المنافسة</a><a href="#plan">خطة التواصل</a><a href="#sources">المصادر</a></nav>
+
+<section class="band"><div class="in">
+  <div class="tiers" id="tiers"></div>
+  <div class="warn"><b>تنبيه قبل ما تكلم أي أحد في المدينة</b>مؤسسات السقالات في المدينة المنورة منافسة مباشرة لسقالات البرق. والنظام بُني بنماذجهم وملاحظاتهم، وقدّمته لهم «بسعر تشاركي». لو باعه سليمان لمنافسه في نفس المدينة بدون علمه، ممكن تخسر العلاقة. اقتراحي: ابدأ بالمدن الثانية، وكلّم سليمان قبل ما تعرض على أحد في المدينة. أو اتفق معه على مدة حصرية في المدينة (مثلاً سنة).</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in">
+  <div class="sec" id="madinah">
+    <h2>داخل المدينة المنورة</h2>
+    <p>نوعين: مؤسسات سقالات وشدات (الأنسب)، ومؤسسات تأجير رافعات وسقالات كهربائية (مناسبة بدرجة أقل، لأن معداتها تتأجر بالوحدة مع مشغّل).</p>
+    <div class="scrollx"><table class="stack"><thead><tr><th>الجهة</th><th>النشاط</th><th>العنوان</th><th>التواصل</th><th>الأولوية</th></tr></thead><tbody id="tMad"></tbody></table></div>
+  </div>
+
+  <div class="sec" id="outside">
+    <h2>خارج المدينة</h2>
+    <p>ينبع أقرب سوق، ثم جدة ومكة والرياض. القائمة هنا أقل اكتمالًا: أغلب المؤسسات الصغيرة في هذي المدن تعلن في حراج وقوقل ماب، وتحتاج بحث يدوي.</p>
+    <div class="scrollx"><table class="stack"><thead><tr><th>الجهة</th><th>المدن</th><th>النشاط</th><th>التواصل</th><th>الأولوية</th></tr></thead><tbody id="tOut"></tbody></table></div>
+  </div>
+
+  <div class="sec" id="big">
+    <h2>الشركات الكبيرة: ليست هدفًا أوليًا</h2>
+    <p>هذي شركات بأساطيل ضخمة وفروع في أكثر من دولة، وغالبًا تشتغل بأنظمة عالمية. أذكرها للمعرفة، ولا أنصح تبدأ فيها.</p>
+    <div class="scrollx"><table class="stack"><thead><tr><th>الجهة</th><th>ملاحظة</th></tr></thead><tbody id="tBig"></tbody></table></div>
+    <p class="src">حجم سوق تأجير معدات البناء في السعودية: التقديرات تختلف كثير، من نحو <span class="mono">415</span> مليون دولار إلى <span class="mono">2.3</span> مليار دولار لسنة 2025 حسب الجهة. ما لقيت رقمًا خاصًا بالسقالات.</p>
+  </div>
+
+  <div class="sec" id="rivals">
+    <h2>البرامج المنافسة، ونقطة قوتك</h2>
+    <div class="scrollx"><table class="stack"><thead><tr><th>البرنامج</th><th>وش يسوي</th><th>وش ينقصه مقارنة بعُهدة</th></tr></thead><tbody id="tRiv"></tbody></table></div>
+    <p><b>نقطة قوتك في البيع:</b> عُهدة يتابع كل قطعة في كل موقع (كرت العهدة)، ويحسب الإيجار بأيام التقويم الفعلية من الكميات، ويطلع الفاتورة والقيد من نفس الحركة. البرامج المحاسبية العامة ما تسوي هذا.</p>
+  </div>
+
+  <div class="sec" id="plan">
+    <h2>خطة التواصل المقترحة</h2>
+    <div class="plan">
+      <div><b>الأسبوع الأول</b><span>ينبع وجدة: اتصال أو واتساب للمؤسسات ذات الأولوية العالية، وإرسال رابط الصفحة التعريفية والنسخة التجريبية.</span></div>
+      <div><b>الأسبوع الثاني</b><span>بحث يدوي في حراج وقوقل ماب عن «سقالات» و«شدات معدنية» في ينبع وجدة ومكة وتبوك، وإضافة الأسماء لنفس الجدول.</span></div>
+      <div><b>بعد كلام سليمان</b><span>المدينة المنورة: زيارة المؤسسات في العزيزية والهجرة وشوران، وعرض النظام على الجوال مباشرة.</span></div>
+    </div>
+    <p style="margin-top:18px"><b>رسالة واتساب مقترحة:</b></p>
+    <div class="msg" id="msg">السلام عليكم، معك خالد بادويس من ألف تيك.
+عندنا نظام عربي لمستودعات تأجير السقالات والشدات اسمه «عُهدة»: يتابع كل قطعة في كل موقع، ويحسب الإيجار بالأيام الفعلية، ويطلع الفاتورة الضريبية لحاله.
+النظام شغّال فعليًا عند مؤسسة سقالات في المدينة.
+تحب أرسل لك رابط تجربة تشوفه بنفسك؟</div>
+    <button class="copy" id="cp" type="button">نسخ الرسالة</button>
+    <p class="src">سطر «شغّال فعليًا عند مؤسسة سقالات في المدينة» اكتبه بس بعد ما يبدأ التشغيل عند البرق وبعد موافقة سليمان على ذكره.</p>
+  </div>
+</div></section>
+
+<footer class="band" id="sources"><div class="in">
+  <h2 style="font-size:20px">المصادر</h2>
+  <ul class="src" id="srcs"></ul>
+  <p class="src">لم أقدر أفتح صفحة دليل المدينة ولا موقع سقالات الأفق مباشرة، فالمعلومات عنهم من نتائج البحث فقط. موقع سقالات الأفق ما عرفت مدينته.</p>
+</div></footer>
+
+<script>
+{
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const P={h:'<span class="tag h">عالية</span>',m:'<span class="tag">متوسطة</span>',l:'<span class="tag">منخفضة</span>'};
+  const mad=[
+    ["سقالات الأبراج، فرع المدينة","سقالات حديد وشدات: تأجير وبيع","حي شوران","0555964450 (صفحة فيسبوك)","h"],
+    ["مؤسسة المنافذ الأولى","سقالات وشدات معدنية","شارع الإمام البخاري، حي العزيزية","من دليل مدينة","h"],
+    ["منار العمران","سقالات وشدات معدنية","مقابل مسجد الميقات، حي الهجرة","من دليل مدينة (قد تكون فرعًا لشركة منار العمران الكبيرة)","m"],
+    ["مؤسسة الأفضل","تأجير وتركيب سقالات معدنية وألمنيوم","المدينة (بدون حي)","0569607972 (من موقعهم)","h"],
+    ["سقالات الفارس","كب لوك وأنابيب ومرابط، يخدم المدينة والرياض وجدة والدمام ومكة","غير مذكور","من موقعهم","m"],
+    ["رافعات الشموخ المتقدمة","سقالات كهربائية ومعدات ثقيلة، المدينة وينبع والقصيم","أحياء الدفاع والعوالي والعريض","0536474839","l"],
+    ["نيو هيفيك","سقالات كهربائية ومعدات ثقيلة","أحياء الأزهري والدفاع","0546175291","l"],
+    ["روافع نماء","رافعات مقصية وسقالات كهربائية، المدينة وتبوك","غير مذكور","0530677958","l"],
+  ];
+  const out=[
+    ["سقالات الرواد","جدة، مكة، الرياض، الدمام","سقالات وشدات معدنية وفورم ورك، فنيون بشهادات TUV","موقعهم rowadsc.com.sa","h"],
+    ["سقالات أطياف","جدة","سقالات وشدات معدنية (إعلانات)","حراج","m"],
+    ["أبو حميد للسقالات والشدات","الرياض","سقالات وشدات (إعلانات)","حراج","m"],
+    ["شركة الأولى","الرياض","سقالات وشدات (إعلانات)","حراج","m"],
+    ["رافعات الشموخ المتقدمة","ينبع، القصيم","سقالات كهربائية ومعدات","0536474839","l"],
+    ["روافع نماء","تبوك","سقالات كهربائية","0530677958","l"],
+    ["Rafe Global","الرياض، جدة، الدمام","سقالات وشدات بالإيجار اليومي والشهري","موقعهم rafeglobal.com","m"],
+    ["Wosol","الرياض، جدة، الدمام","سقالات إطارات وأنظمة وأنابيب","موقعهم wosolksa.com","m"],
+    ["Gulf Orbit","الرياض، جدة","تأجير وتركيب سقالات للمشاريع والصيانة الصناعية","موقعهم gulforbit.sa","m"],
+    ["ARMCO","السعودية","سقالات Ringlock وCuplock وأنابيب","موقعهم armco-ksa.com","m"],
+    ["CDHORIZON","الرياض، جدة","تأجير معدات مع سقالات Ringlock","موقعهم cdhorizon-sa.com","l"],
+  ];
+  const big=[
+    ["منار العمران (MAO)","تأجير سقالات وشدات وأخشاب منذ 1974 حسب مقال تصنيف 2026."],
+    ["ALTRAD SPAR","مذكورة ضمن أكبر شركات السقالات في السعودية."],
+    ["Byrne Equipment Rental","أكثر من 16,000 معدة في الإمارات والسعودية وعُمان والبحرين."],
+    ["زاهد للتراكتورات","فرع تأجير في الرياض، ومعها منصة «إيجار»."],
+  ];
+  const riv=[
+    ["قيود","محاسبة وفواتير إلكترونية معتمدة","صفحتهم نفسها تقول إنه ما يتابع خروج المعدة ورجوعها في المواقع"],
+    ["دفترة","محاسبة مع وحدة لإدارة المعدات والإيجارات","عام لكل الأنشطة، وما فيه كرت عهدة لكل مشروع بالكميات"],
+    ["Odoo (وحدة التأجير)","نظام شامل بالمحاسبة والمخزون","يحتاج تخصيص وتكلفة تنفيذ، وغير مبني على طريقة مستودعات السقالات"],
+  ];
+  const srcs=[
+    ["سقالات الأبراج، فرع المدينة (فيسبوك)","https://www.facebook.com/scaffolding.mad"],
+    ["دليل مدينة: سقالات وشدات معدنية في المدينة","https://www.dalilmadina.com/prov_cnt.aspx?i=%D8%A7%D9%84%D9%85%D8%AF%D9%8A%D9%86%D8%A9+%D8%A7%D9%84%D9%85%D9%86%D9%88%D8%B1%D8%A9&drop=%D8%B3%D9%82%D8%A7%D9%84%D8%A7%D8%AA+%D9%88%D8%B4%D8%AF%D8%A7%D8%AA+%D9%85%D8%B9%D8%AF%D9%86%D9%8A%D8%A9&c=84"],
+    ["مؤسسة الأفضل: سقالات للإيجار بالمدينة","https://elafdaal.com/scaffolding-rent-medina/"],
+    ["سقالات الفارس: المدينة المنورة","https://www.elfares-scaffolding.com/%D8%B3%D9%82%D8%A7%D9%84%D8%A7%D8%AA-%D9%84%D9%84%D8%A7%D9%8A%D8%AC%D8%A7%D8%B1-%D8%A7%D9%84%D9%85%D8%AF%D9%8A%D9%86%D9%87-%D8%A7%D9%84%D9%85%D9%86%D9%88%D8%B1%D8%A9/"],
+    ["رافعات الشموخ المتقدمة","https://rafaat-alshmookh.com.sa/"],
+    ["نيو هيفيك: المدينة المنورة","https://www.newheveq.com/cities/madinah"],
+    ["روافع نماء: المدينة المنورة","https://rawafinama.com/%D8%A7%D9%84%D9%85%D8%AF%D9%8A%D9%86%D8%A9-%D8%A7%D9%84%D9%85%D9%86%D9%88%D8%B1%D8%A9/%D8%B3%D9%82%D8%A7%D9%84%D8%A9-%D9%83%D9%87%D8%B1%D8%A8%D8%A7%D8%A6%D9%8A%D8%A9"],
+    ["سقالات الرواد","https://rowadsc.com.sa/"],
+    ["حراج: إعلانات سقالات","https://haraj.com.sa/search.php?key=سقالات&comefromtagpage=true"],
+    ["Rafe Global","https://rafeglobal.com/pages/scaffolding-en.html"],
+    ["Wosol","https://wosolksa.com/Our-services/Scaffolding-rental"],
+    ["Gulf Orbit","https://www.gulforbit.sa/en/services/scaffolding-rental-erection"],
+    ["ARMCO","https://www.armco-ksa.com/services/scaffolding-services"],
+    ["CDHORIZON","https://www.cdhorizon-sa.com/"],
+    ["أفضل شركات السقالات في السعودية 2026","https://earthgeneral.sa/articles/best-scaffolding-companies-in-saudi-arabia/"],
+    ["Byrne Group Overview 2026","https://byrnerental.com/wp-content/uploads/2026/05/Byrne-Group-Overview-Brochure-01May26.pdf"],
+    ["سوق تأجير معدات البناء (IMARC)","https://www.imarcgroup.com/saudi-arabia-construction-equipment-rental-market"],
+    ["سوق تأجير معدات البناء (Vyansa)","https://www.vyansaintelligence.com/industry-report/saudi-arabia-construction-equipment-rental-market-analysis"],
+    ["قيود لشركات تأجير المعدات","https://www.qoyod.com/fields/accounting-software-for-equipment-rental-companies/"],
+    ["دفترة: تأجير المعدات","https://www.daftra.com/%D8%A8%D8%B1%D9%86%D8%A7%D9%85%D8%AC-%D8%A5%D8%AF%D8%A7%D8%B1%D8%A9-%D8%B4%D8%B1%D9%83%D8%A7%D8%AA-%D8%AA%D8%A3%D8%AC%D9%8A%D8%B1-%D8%A7%D9%84%D9%85%D8%B9%D8%AF%D8%A7%D8%AA/"],
+    ["Odoo Rental","https://www.odoo.com/ar/app/rental"],
+  ];
+  const ph=v=>/^05\d{8}/.test(v)?`<span class="mono" dir="ltr">${esc(v.slice(0,10))}</span>${esc(v.slice(10))}`:esc(v);
+  document.getElementById("tMad").innerHTML=mad.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="ph">${ph(r[3])}</td><td>${P[r[4]]}</td></tr>`).join("");
+  document.getElementById("tOut").innerHTML=out.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="ph">${ph(r[3])}</td><td>${P[r[4]]}</td></tr>`).join("");
+  document.getElementById("tBig").innerHTML=big.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join("");
+  document.getElementById("tRiv").innerHTML=riv.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join("");
+  document.getElementById("srcs").innerHTML=srcs.map(([t,u])=>`<li><a href="${esc(u)}">${esc(t)}</a></li>`).join("");
+  const cnt=(a,k)=>a.filter(r=>r[4]===k).length, all=[...mad,...out];
+  const max=Math.max(...["h","m","l"].map(k=>Math.max(cnt(mad,k),cnt(out,k))));
+  const tier=(t,a)=>`<div class="tier"><h3>${t}</h3>${[["h","أولوية عالية"],["m","متوسطة"],["l","منخفضة"]].map(([k,l])=>`<div class="row"><span>${l}</span><div class="bar"><i class="${k==="l"?"l":""}" style="width:${cnt(a,k)/max*100}%"></i></div><b class="mono">${cnt(a,k)}</b></div>`).join("")}</div>`;
+  document.getElementById("tiers").innerHTML=tier("داخل المدينة",mad)+tier("خارج المدينة",out);
+  document.getElementById("cp").addEventListener("click",async e=>{try{await navigator.clipboard.writeText(document.getElementById("msg").textContent.trim());e.target.textContent="تم النسخ"}catch(_){e.target.textContent="انسخها يدويًا"}});
+}
+</script>
+</body>
+</html>
